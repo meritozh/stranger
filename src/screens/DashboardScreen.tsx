@@ -83,12 +83,12 @@ export function DashboardScreen() {
 
   return (
     <Scroll class="flex-1" contentClass="p-4 md:p-6 gap-4 pb-10">
-      {/* Stash-style Hero Control Card */}
-      <Card class="p-5 gap-4">
+      {/* macOS 27 Liquid Glass Hero Control Card */}
+      <Card glass class="p-5 gap-4">
         <View class="flex-row items-center justify-between gap-3 flex-wrap">
           <View class="flex-1 gap-1">
             <View class="flex-row items-center gap-2 flex-wrap">
-              <Text class="text-xl font-extrabold text-slate-950 dark:text-white">
+              <Text class="text-xl font-bold text-neutral-950 dark:text-white">
                 {coreStatus().running ? "已接管网络" : "未启动"}
               </Text>
               <StatusPill
@@ -118,8 +118,13 @@ export function DashboardScreen() {
           <Button
             disabled={busyAction() === "start" || busyAction() === "stop"}
             onPress={() => toggleCoreRunning()}
-            class={`rounded-full px-6 py-3 items-center justify-center active:opacity-80 ${
-              coreStatus().running ? "bg-rose-500" : "bg-stash-500"
+            style={{
+              glassEffect: "regular interactive",
+              glassTintColor: coreStatus().running ? "#ff3b30" : "#007aff",
+              backdropFilter: "blur(18px)",
+            }}
+            class={`rounded-full px-6 py-2.5 items-center justify-center active:opacity-80 ${
+              coreStatus().running ? "bg-rose-500/90" : "bg-stash-500/90"
             }`}
           >
             <Text class="text-sm font-bold text-white">
@@ -155,7 +160,7 @@ export function DashboardScreen() {
             const total = () => info().total;
             const pct = () => subUsagePct() ?? 0;
             return (
-              <View class="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 gap-2">
+              <View class="rounded-xl bg-black/[0.035] dark:bg-white/[0.06] p-3 gap-2">
                 <View class="flex-row items-center justify-between">
                   <Text class="text-xs font-semibold text-slate-700 dark:text-slate-200">
                     订阅流量：{formatBytes(used())} / {formatBytes(total())}
@@ -229,7 +234,7 @@ export function DashboardScreen() {
         >
           <Grid
             y={[0, Math.round(maxChartY() / 2), maxChartY()]}
-            class="stroke-slate-200 dark:stroke-slate-800"
+            class="stroke-black/[0.08] dark:stroke-white/[0.1]"
           />
           <Area y1="downKb" class="fill-stash-500/20" />
           <Line y="downKb" class="stroke-stash-500 stroke-2" />
@@ -294,7 +299,7 @@ export function DashboardScreen() {
                 {(g) => (
                   <Button
                     onPress={() => activeTab.set("proxies")}
-                    class="flex-row items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5 active:opacity-75"
+                    class="flex-row items-center justify-between rounded-xl bg-black/[0.035] dark:bg-white/[0.06] px-3 py-2.5 active:opacity-75"
                   >
                     <View class="gap-0.5">
                       <Text class="text-xs font-bold text-slate-800 dark:text-slate-100">
@@ -335,7 +340,7 @@ export function DashboardScreen() {
             <View class="gap-2">
               <Each of={enabledOverrides()} key={(o) => o.id}>
                 {(o) => (
-                  <View class="flex-row items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2">
+                  <View class="flex-row items-center justify-between rounded-xl bg-black/[0.035] dark:bg-white/[0.06] px-3 py-2">
                     <View class="flex-1 gap-0.5">
                       <Text class="text-xs font-semibold text-slate-800 dark:text-slate-100">
                         {o().name}

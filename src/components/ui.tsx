@@ -1,12 +1,42 @@
-import { Text, View } from "nsh";
-import type { JSX } from "nsh";
+import { colorScheme, Text, View } from "nsh";
+import type { JSX, ViewStyle } from "nsh";
 import { Button, Switch } from "nsh/base";
 import { toastNotice } from "../store/appStore";
 
-export function Card(props: { class?: string; children?: JSX.Element }) {
+export const GLASS_REGULAR_STYLE: ViewStyle = {
+  glassEffect: "regular",
+  backdropFilter: "blur(24px)",
+};
+
+export const GLASS_CLEAR_STYLE: ViewStyle = {
+  glassEffect: "clear",
+  backdropFilter: "blur(18px)",
+};
+
+export const GLASS_INTERACTIVE_STYLE: ViewStyle = {
+  glassEffect: "regular interactive",
+  backdropFilter: "blur(20px)",
+};
+
+export const INPUT_WELL_CLASS =
+  "rounded-xl bg-black/[0.045] dark:bg-white/[0.08] border border-black/[0.07] dark:border-white/[0.1] px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100";
+
+export const GLASS_DIALOG_CLASS =
+  "w-full rounded-[22px] border border-white/50 dark:border-white/15 bg-white/75 dark:bg-neutral-900/75 p-5 gap-4";
+
+export function Card(props: {
+  class?: string;
+  glass?: boolean;
+  children?: JSX.Element;
+}) {
   return (
     <View
-      class={`rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 ${props.class ?? ""}`}
+      style={props.glass ? GLASS_REGULAR_STYLE : undefined}
+      class={
+        props.glass
+          ? `rounded-[20px] border border-white/55 dark:border-white/[0.12] bg-white/55 dark:bg-white/[0.07] p-4 ${props.class ?? ""}`
+          : `rounded-[18px] border border-black/[0.06] dark:border-white/[0.09] bg-white/75 dark:bg-white/[0.06] p-4 ${props.class ?? ""}`
+      }
     >
       {props.children}
     </View>
@@ -21,11 +51,13 @@ export function SectionHeader(props: {
   return (
     <View class="flex-row items-center justify-between gap-3 mb-3">
       <View class="flex-1 gap-0.5">
-        <Text class="text-base font-bold text-slate-900 dark:text-slate-50">
+        <Text class="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
           {props.title}
         </Text>
         <If when={props.subtitle}>
-          <Text class="text-xs text-slate-500 dark:text-slate-400">{props.subtitle}</Text>
+          <Text class="text-xs text-neutral-500 dark:text-neutral-400">
+            {props.subtitle}
+          </Text>
         </If>
       </View>
       <If when={props.right}>{props.right}</If>
@@ -41,33 +73,33 @@ export function StatusPill(props: {
     switch (props.tone ?? "slate") {
       case "emerald":
         return {
-          wrap: "bg-emerald-500/12 border-emerald-500/25",
+          wrap: "bg-emerald-500/14 border-emerald-500/25",
           dot: "bg-emerald-500",
           text: "text-emerald-700 dark:text-emerald-300",
         };
       case "blue":
         return {
-          wrap: "bg-stash-500/12 border-stash-500/25",
+          wrap: "bg-stash-500/14 border-stash-500/25",
           dot: "bg-stash-500",
           text: "text-stash-600 dark:text-stash-400",
         };
       case "amber":
         return {
-          wrap: "bg-amber-500/12 border-amber-500/25",
+          wrap: "bg-amber-500/14 border-amber-500/25",
           dot: "bg-amber-500",
           text: "text-amber-700 dark:text-amber-300",
         };
       case "rose":
         return {
-          wrap: "bg-rose-500/12 border-rose-500/25",
+          wrap: "bg-rose-500/14 border-rose-500/25",
           dot: "bg-rose-500",
           text: "text-rose-700 dark:text-rose-300",
         };
       default:
         return {
-          wrap: "bg-slate-500/10 border-slate-500/20",
-          dot: "bg-slate-400",
-          text: "text-slate-600 dark:text-slate-300",
+          wrap: "bg-black/[0.05] dark:bg-white/[0.08] border-black/[0.07] dark:border-white/[0.1]",
+          dot: "bg-neutral-400",
+          text: "text-neutral-600 dark:text-neutral-300",
         };
     }
   };
@@ -75,7 +107,7 @@ export function StatusPill(props: {
   return (
     <View class={`flex-row items-center gap-1.5 rounded-full border px-2.5 py-1 ${palette().wrap}`}>
       <View class={`size-1.5 rounded-full ${palette().dot}`} />
-      <Text class={`text-xs font-semibold ${palette().text}`}>{props.label}</Text>
+      <Text class={`text-[11px] font-semibold ${palette().text}`}>{props.label}</Text>
     </View>
   );
 }
@@ -88,29 +120,52 @@ export function ActionButton(props: {
   busy?: boolean;
   onPress?: () => void;
 }) {
+  const glassStyle = (): ViewStyle | undefined => {
+    const v = props.variant ?? "secondary";
+    if (v === "ghost") return undefined;
+    if (v === "primary") {
+      return {
+        glassEffect: "regular interactive",
+        glassTintColor: "#007aff",
+        backdropFilter: "blur(16px)",
+      };
+    }
+    if (v === "danger") {
+      return {
+        glassEffect: "regular interactive",
+        glassTintColor: "rgba(255, 59, 48, 0.16)",
+        backdropFilter: "blur(16px)",
+      };
+    }
+    return {
+      glassEffect: "regular interactive",
+      backdropFilter: "blur(16px)",
+    };
+  };
+
   const cls = () => {
-    const pad = props.size === "sm" ? "px-3 py-1.5 rounded-lg" : "px-4 py-2.5 rounded-xl";
+    const pad = props.size === "sm" ? "px-3.5 py-1.5 rounded-full" : "px-4.5 py-2 rounded-full";
     switch (props.variant ?? "secondary") {
       case "primary":
-        return `${pad} bg-stash-500 active:opacity-80 disabled:opacity-50`;
+        return `${pad} bg-stash-500/90 active:opacity-80 disabled:opacity-50`;
       case "danger":
         return `${pad} bg-rose-500/12 border border-rose-500/25 active:opacity-75 disabled:opacity-50`;
       case "ghost":
-        return `${pad} bg-transparent hover:bg-slate-100 dark:hover:bg-slate-800 active:opacity-70 disabled:opacity-50`;
+        return `${pad} bg-transparent hover:bg-black/[0.05] dark:hover:bg-white/[0.08] active:opacity-70 disabled:opacity-50`;
       default:
-        return `${pad} bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 active:opacity-75 disabled:opacity-50`;
+        return `${pad} bg-white/65 dark:bg-white/[0.1] border border-black/[0.08] dark:border-white/[0.14] active:opacity-75 disabled:opacity-50`;
     }
   };
 
   const txtCls = () => {
-    const sz = props.size === "sm" ? "text-xs" : "text-sm";
+    const sz = props.size === "sm" ? "text-xs" : "text-[13px]";
     switch (props.variant ?? "secondary") {
       case "primary":
         return `${sz} font-semibold text-white`;
       case "danger":
         return `${sz} font-semibold text-rose-600 dark:text-rose-400`;
       default:
-        return `${sz} font-semibold text-slate-800 dark:text-slate-100`;
+        return `${sz} font-medium text-neutral-800 dark:text-neutral-100`;
     }
   };
 
@@ -119,6 +174,7 @@ export function ActionButton(props: {
       disabled={props.disabled || props.busy}
       busy={props.busy}
       onPress={props.onPress}
+      style={glassStyle()}
       class={`items-center justify-center ${cls()}`}
     >
       <Text class={txtCls()}>{props.busy ? `${props.label}…` : props.label}</Text>
@@ -132,7 +188,10 @@ export function SegmentedControl<T extends string>(props: {
   onChange: (value: T) => void;
 }) {
   return (
-    <View class="flex-row rounded-xl bg-slate-100 dark:bg-slate-800/90 p-1 gap-1">
+    <View
+      style={GLASS_CLEAR_STYLE}
+      class="flex-row rounded-full bg-black/[0.055] dark:bg-white/[0.08] border border-black/[0.06] dark:border-white/[0.08] p-1 gap-1"
+    >
       <Each of={props.options} key={(o) => o.value}>
         {(opt) => {
           const active = () => props.value() === opt().value;
@@ -140,17 +199,25 @@ export function SegmentedControl<T extends string>(props: {
             <Button
               selected={active()}
               onPress={() => props.onChange(opt().value)}
-              class={`flex-1 items-center justify-center rounded-lg py-1.5 px-2.5 ${
+              style={
                 active()
-                  ? "bg-white dark:bg-slate-700 border border-slate-200/70 dark:border-slate-600"
-                  : "bg-transparent"
+                  ? {
+                      glassEffect: "regular",
+                      backdropFilter: "blur(16px)",
+                    }
+                  : undefined
+              }
+              class={`flex-1 items-center justify-center rounded-full py-1.5 px-3 ${
+                active()
+                  ? "bg-white/90 dark:bg-white/[0.18] border border-black/[0.06] dark:border-white/[0.14]"
+                  : "bg-transparent hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
               }`}
             >
               <Text
                 class={`text-xs font-semibold ${
                   active()
-                    ? "text-stash-600 dark:text-white"
-                    : "text-slate-600 dark:text-slate-400"
+                    ? "text-neutral-950 dark:text-white"
+                    : "text-neutral-600 dark:text-neutral-400"
                 }`}
               >
                 {opt().label}
@@ -175,20 +242,22 @@ export function ToggleRow(props: {
     <View class="flex-row items-center justify-between gap-3 py-2.5">
       <View class="flex-1 gap-0.5">
         <View class="flex-row items-center gap-2">
-          <Text class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+          <Text class="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
             {props.title}
           </Text>
           <If when={props.extra}>{props.extra}</If>
         </View>
         <If when={props.description}>
-          <Text class="text-xs text-slate-500 dark:text-slate-400">{props.description}</Text>
+          <Text class="text-xs text-neutral-500 dark:text-neutral-400">
+            {props.description}
+          </Text>
         </If>
       </View>
       <Switch
         checked={props.checked}
         disabled={props.disabled}
         onChange={({ checked }) => props.onChange(checked)}
-        trackClass="w-11 h-6 rounded-full bg-slate-300 dark:bg-slate-700 checked:bg-stash-500 p-0.5 justify-center"
+        trackClass="w-11 h-6 rounded-full bg-black/[0.15] dark:bg-white/[0.18] checked:bg-emerald-500 p-0.5 justify-center"
         thumbClass="size-5 rounded-full bg-white checked:translate-x-5"
       />
     </View>
@@ -202,18 +271,23 @@ export function MetricTile(props: {
   accent?: string;
 }) {
   return (
-    <View class="flex-1 min-w-[135px] rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 gap-1">
+    <View
+      style={GLASS_CLEAR_STYLE}
+      class="flex-1 min-w-[135px] rounded-[18px] border border-black/[0.06] dark:border-white/[0.09] bg-white/70 dark:bg-white/[0.06] p-3.5 gap-1"
+    >
       <View class="flex-row items-center gap-1.5">
         <View class={`size-2 rounded-full ${props.accent ?? "bg-stash-500"}`} />
-        <Text class="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <Text class="text-xs font-medium text-neutral-500 dark:text-neutral-400">
           {props.label}
         </Text>
       </View>
-      <Text class="text-xl font-bold text-slate-900 dark:text-slate-50 tabular-nums">
+      <Text class="text-xl font-bold text-neutral-950 dark:text-white tabular-nums">
         {props.value}
       </Text>
       <If when={props.sub}>
-        <Text class="text-xs text-slate-400 dark:text-slate-500 tabular-nums">{props.sub}</Text>
+        <Text class="text-[11px] text-neutral-500 dark:text-neutral-400 tabular-nums">
+          {props.sub}
+        </Text>
       </If>
     </View>
   );
@@ -226,13 +300,20 @@ export function EmptyState(props: {
   onAction?: () => void;
 }) {
   return (
-    <View class="items-center justify-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 py-10 px-6 gap-3">
-      <Text class="text-base font-bold text-slate-800 dark:text-slate-100">{props.title}</Text>
-      <Text class="text-xs text-center text-slate-500 dark:text-slate-400 max-w-sm">
+    <View class="items-center justify-center rounded-[20px] border border-dashed border-black/[0.12] dark:border-white/[0.14] bg-white/40 dark:bg-white/[0.03] py-10 px-6 gap-3">
+      <Text class="text-[15px] font-semibold text-neutral-800 dark:text-neutral-100">
+        {props.title}
+      </Text>
+      <Text class="text-xs text-center text-neutral-500 dark:text-neutral-400 max-w-sm">
         {props.description}
       </Text>
       <If when={props.actionLabel && props.onAction}>
-        <ActionButton label={props.actionLabel!} variant="primary" size="sm" onPress={props.onAction} />
+        <ActionButton
+          label={props.actionLabel!}
+          variant="primary"
+          size="sm"
+          onPress={props.onAction}
+        />
       </If>
     </View>
   );
@@ -242,23 +323,37 @@ export function ToastBanner() {
   return (
     <If when={toastNotice()}>
       {(notice) => {
-        const bg = () => {
+        const dotColor = () => {
           switch (notice().tone) {
             case "success":
-              return "bg-emerald-600";
+              return "bg-emerald-500";
             case "error":
-              return "bg-rose-600";
+              return "bg-rose-500";
             default:
-              return "bg-slate-900 dark:bg-slate-700";
+              return "bg-stash-500";
           }
         };
+        const tint = () =>
+          colorScheme() === "dark"
+            ? "rgba(28, 28, 30, 0.72)"
+            : "rgba(255, 255, 255, 0.78)";
         return (
           <View
             style={{ pointerEvents: "none" }}
-            class="absolute bottom-5 left-4 right-4 items-center justify-center"
+            class="absolute bottom-6 left-4 right-4 items-center justify-center"
           >
-            <View class={`rounded-full px-4 py-2.5 ${bg()}`}>
-              <Text class="text-xs font-semibold text-white">{notice().message}</Text>
+            <View
+              style={{
+                glassEffect: "regular",
+                glassTintColor: tint(),
+                backdropFilter: "blur(24px)",
+              }}
+              class="flex-row items-center gap-2 rounded-full border border-white/50 dark:border-white/15 bg-white/80 dark:bg-neutral-900/80 px-4 py-2.5"
+            >
+              <View class={`size-2 rounded-full ${dotColor()}`} />
+              <Text class="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                {notice().message}
+              </Text>
             </View>
           </View>
         );

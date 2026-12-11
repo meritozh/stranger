@@ -4,6 +4,7 @@ import { api } from "../api/native";
 import {
   ActionButton,
   Card,
+  INPUT_WELL_CLASS,
   SectionHeader,
   SegmentedControl,
   StatusPill,
@@ -106,7 +107,7 @@ export function ToolboxScreen() {
             placeholder="输入域名，如 google.com"
             autoCapitalize="none"
             autoCorrect={false}
-            class="flex-1 min-w-[180px] rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+            class={`flex-1 min-w-[180px] ${INPUT_WELL_CLASS}`}
           />
           <ActionButton
             label="查询 DNS"
@@ -186,7 +187,7 @@ export function ToolboxScreen() {
           <View class="flex-row flex-wrap gap-2.5">
             <Each of={probeItems()} key={(item) => item.name}>
               {(item) => (
-                <View class="w-[48%] md:w-[31.8%] rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-3 gap-1.5">
+                <View class="w-[48%] md:w-[31.8%] rounded-xl border border-black/[0.06] dark:border-white/[0.08] bg-black/[0.025] dark:bg-white/[0.045] p-3 gap-1.5">
                   <View class="flex-row items-center justify-between gap-2">
                     <Text class="text-sm font-bold text-slate-900 dark:text-slate-50">
                       {item().name}

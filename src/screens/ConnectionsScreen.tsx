@@ -5,6 +5,9 @@ import {
   ActionButton,
   Card,
   EmptyState,
+  GLASS_DIALOG_CLASS,
+  GLASS_REGULAR_STYLE,
+  INPUT_WELL_CLASS,
   SectionHeader,
   SegmentedControl,
   StatusPill,
@@ -123,7 +126,7 @@ export function ConnectionsScreen() {
                   ? "按域名、进程、规则或出站链过滤…"
                   : "按关键词搜索日志…"
               }
-              class="flex-1 min-w-[180px] rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+              class={`flex-1 min-w-[180px] ${INPUT_WELL_CLASS}`}
             />
             <If
               when={subView() === "connections"}
@@ -185,7 +188,7 @@ export function ConnectionsScreen() {
                   return (
                     <Button
                       onPress={() => selectedConn.set(conn())}
-                      class="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 gap-1.5 active:opacity-80"
+                      class="rounded-[16px] border border-black/[0.06] dark:border-white/[0.09] bg-white/75 dark:bg-white/[0.06] p-3.5 gap-1.5 active:opacity-80"
                     >
                       <View class="flex-row items-center justify-between gap-2">
                         <Text
@@ -265,7 +268,8 @@ export function ConnectionsScreen() {
           if (!open) selectedConn.set(null);
         }}
         backdropClass="bg-black/45 items-center justify-center p-4"
-        class="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 gap-3"
+        style={GLASS_REGULAR_STYLE}
+        class={`max-w-md ${GLASS_DIALOG_CLASS}`}
       >
         <If when={selectedConn()}>
           {(c) => (

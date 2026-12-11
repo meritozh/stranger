@@ -10,6 +10,8 @@ import {
   ActionButton,
   Card,
   EmptyState,
+  GLASS_INTERACTIVE_STYLE,
+  INPUT_WELL_CLASS,
   SectionHeader,
   SegmentedControl,
   StatusPill,
@@ -106,7 +108,7 @@ export function ProxiesScreen() {
             value={search()}
             onChange={({ value }) => search.set(value)}
             placeholder="搜索节点或策略组名称…"
-            class="flex-1 min-w-[180px] rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+            class={`flex-1 min-w-[180px] ${INPUT_WELL_CLASS}`}
           />
           <ActionButton label="刷新" size="sm" onPress={() => refreshProxies()} />
         </View>
@@ -239,6 +241,7 @@ export function ProxiesScreen() {
                           return (
                             <Button
                               selected={selected()}
+                              style={selected() ? GLASS_INTERACTIVE_STYLE : undefined}
                               onPress={() => {
                                 if (group().selectable) {
                                   selectProxyNode(group().name, nodeName());
@@ -250,10 +253,10 @@ export function ProxiesScreen() {
                                 viewStyle() === "grid"
                                   ? "w-[48%] md:w-[31.8%] lg:w-[23.8%]"
                                   : "w-full"
-                              } rounded-xl border p-3 gap-1.5 active:opacity-80 ${
+                              } rounded-[14px] border p-3 gap-1.5 active:opacity-80 ${
                                 selected()
-                                  ? "border-stash-500 bg-stash-500/8 dark:bg-stash-500/15"
-                                  : "border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40"
+                                  ? "border-stash-500/60 bg-stash-500/12 dark:bg-stash-500/20"
+                                  : "border-black/[0.06] dark:border-white/[0.08] bg-black/[0.025] dark:bg-white/[0.045] hover:bg-black/[0.045] dark:hover:bg-white/[0.07]"
                               }`}
                             >
                               <View class="flex-row items-center justify-between gap-2">

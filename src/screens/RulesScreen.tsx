@@ -5,6 +5,7 @@ import {
   ActionButton,
   Card,
   EmptyState,
+  INPUT_WELL_CLASS,
   SectionHeader,
   SegmentedControl,
   StatusPill,
@@ -96,7 +97,7 @@ export function RulesScreen() {
           placeholder="例如 openai.com / apple.com / github.com"
           autoCapitalize="none"
           autoCorrect={false}
-          class="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+          class={INPUT_WELL_CLASS}
         />
         <If when={testDomain().trim().length > 0}>
           <If
@@ -158,7 +159,7 @@ export function RulesScreen() {
             value={search()}
             onChange={({ value }) => search.set(value)}
             placeholder={`搜索 ${rules().length} 条规则…`}
-            class="flex-1 rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+            class={`flex-1 ${INPUT_WELL_CLASS}`}
           />
           <ActionButton label="刷新" size="sm" onPress={() => refreshRules()} />
         </View>
@@ -188,7 +189,7 @@ export function RulesScreen() {
           <View>
             <Each of={filteredRules()} key={(r, i) => `${i}-${r.type}-${r.payload}`}>
               {(r) => (
-                <View class="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-800">
+                <View class="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-black/[0.05] dark:border-white/[0.07]">
                   <View class="flex-1 gap-0.5">
                     <Text class="text-xs font-bold text-slate-800 dark:text-slate-100">
                       {r().payload || "(全局兜底)"}

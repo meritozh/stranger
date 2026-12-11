@@ -5,6 +5,9 @@ import {
   ActionButton,
   Card,
   EmptyState,
+  GLASS_DIALOG_CLASS,
+  GLASS_REGULAR_STYLE,
+  INPUT_WELL_CLASS,
   SectionHeader,
   SegmentedControl,
   StatusPill,
@@ -475,7 +478,8 @@ export function ProfilesScreen() {
         open={showUrlModal()}
         onOpenChange={({ open }) => showUrlModal.set(open)}
         backdropClass="bg-black/45 items-center justify-center p-4"
-        class="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 gap-4"
+        style={GLASS_REGULAR_STYLE}
+        class={`max-w-md ${GLASS_DIALOG_CLASS}`}
       >
         <SectionHeader title="从 URL 导入订阅" subtitle="兼容 Clash / Mihomo / Stash YAML 订阅链接" />
         <View class="gap-3">
@@ -487,7 +491,7 @@ export function ProfilesScreen() {
               placeholder="https://example.com/subscribe?token=..."
               autoCapitalize="none"
               autoCorrect={false}
-              class="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+              class={INPUT_WELL_CLASS}
             />
           </View>
           <View class="gap-1">
@@ -496,7 +500,7 @@ export function ProfilesScreen() {
               value={nameInput()}
               onChange={({ value }) => nameInput.set(value)}
               placeholder="自动识别或自定义名称"
-              class="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100"
+              class={INPUT_WELL_CLASS}
             />
           </View>
         </View>
@@ -518,7 +522,8 @@ export function ProfilesScreen() {
           if (!open) showCreateModal.set(null);
         }}
         backdropClass="bg-black/45 items-center justify-center p-4"
-        class="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 gap-3"
+        style={GLASS_REGULAR_STYLE}
+        class={`max-w-lg ${GLASS_DIALOG_CLASS}`}
       >
         <SectionHeader
           title={showCreateModal() === "override" ? "新建覆写规则" : "新建本地配置文件"}
@@ -527,14 +532,14 @@ export function ProfilesScreen() {
           value={createName()}
           onChange={({ value }) => createName.set(value)}
           placeholder="名称"
-          class="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+          class={INPUT_WELL_CLASS}
         />
         <If when={showCreateModal() === "override"}>
           <Input
             value={createDesc()}
             onChange={({ value }) => createDesc.set(value)}
             placeholder="说明（可选）"
-            class="rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-slate-100"
+            class={INPUT_WELL_CLASS}
           />
         </If>
         <Input
@@ -564,7 +569,8 @@ export function ProfilesScreen() {
           if (!open) editorTarget.set(null);
         }}
         backdropClass="bg-black/50 items-center justify-center p-4"
-        class="w-full max-w-2xl rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 gap-3"
+        style={GLASS_REGULAR_STYLE}
+        class={`max-w-2xl ${GLASS_DIALOG_CLASS}`}
       >
         <SectionHeader
           title={editorTarget()?.title ?? "YAML 编辑器"}
