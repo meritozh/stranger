@@ -1,0 +1,67 @@
+{
+  "name": "Stranger",
+  "id": "com.stranger.app",
+  "version": "1.0.0",
+  "build": 1,
+  "dependencies": {
+    "stranger-native": {
+      "path": "ext/stranger-native"
+    }
+  },
+  "tailwind": {
+    "colors": {
+      "stash": {
+        "50": "#eef2ff",
+        "100": "#e0e7ff",
+        "400": "#6e8bff",
+        "500": "#4d6eff",
+        "600": "#3b5bdb",
+        "700": "#2f4bc4"
+      }
+    }
+  },
+  "macos": {
+    "infoPlist": {
+      "StrangerAppGroup": "group.com.stranger.app"
+    },
+    "entitlements": {
+      "com.apple.security.app-sandbox": true,
+      "com.apple.security.network.client": true,
+      "com.apple.security.network.server": true,
+      "com.apple.security.application-groups": ["group.com.stranger.app"],
+      "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
+    },
+    "extensions": [
+      {
+        "path": "apple/build/macos/PacketTunnel.appex",
+        "entitlements": {
+          "com.apple.security.app-sandbox": true,
+          "com.apple.security.network.client": true,
+          "com.apple.security.network.server": true,
+          "com.apple.security.application-groups": ["group.com.stranger.app"],
+          "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
+        }
+      }
+    ]
+  },
+  "ios": {
+    "infoPlist": {
+      "StrangerAppGroup": "group.com.stranger.app",
+      "NSLocalNetworkUsageDescription": "Stranger 需要访问局域网以连接本地或局域网内的代理控制器。"
+    },
+    "entitlements": {
+      "com.apple.security.application-groups": ["group.com.stranger.app"],
+      "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
+    },
+    "extensions": [
+      {
+        "path": "apple/build/ios-iphoneos/PacketTunnel.appex",
+        "simulatorPath": "apple/build/ios-iphonesimulator/PacketTunnel.appex",
+        "entitlements": {
+          "com.apple.security.application-groups": ["group.com.stranger.app"],
+          "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,291 @@
+import { batch, setColorScheme, signal } from "nsh";
+import { api, formatSpeed } from "../api/native";
+import type {
+  AppSettings,
+  ConnectionItem,
+  CoreStatus,
+  OutboundMode,
+  OverrideMeta,
+  ProfileMeta,
+  ProxyProviderItem,
+  RawProxyNode,
+  RuleItem,
+  RuleProviderItem,
+  TabId,
+  TelemetrySnapshot,
+} from "../types";
+
+export interface ToastNotice {
+  id: number;
+  message: string;
+  tone: "info" | "success" | "error";
+}
+
+const DEFAULT_STATUS: CoreStatus = {
+  running: false,
+  controllerReachable: false,
+  coreVersion: null,
+  platform: "macos",
+  systemProxyEnabled: false,
+  tunEnabled: true,
+  vpnOnDemand: false,
+  controllerUrl: "http://127.0.0.1:9090",
+  controllerMode: "local",
+  mode: "rule",
+  vpnStatus: "disconnected",
+  dataDir: "",
+  lastError: null,
+};
+
+const DEFAULT_SETTINGS: AppSettings = {
+  controllerMode: "local",
+  controllerHost: "127.0.0.1",
+  controllerPort: 9090,
+  controllerSecret: "",
+  mixedPort: 7890,
+  allowLan: false,
+  ipv6: true,
+  outboundMode: "rule",
+  logLevel: "info",
+  systemProxyEnabled: false,
+  tunEnabled: true,
+  tunStack: "gvisor",
+  vpnOnDemand: false,
+  theme: "system",
+  coreRepo: "meritozh/stranger-core",
+  latencyTestUrl: "https://www.gstatic.com/generate_204",
+  activeProfileId: null,
+};
+
+const DEFAULT_TELEMETRY: TelemetrySnapshot = {
+  up: 0,
+  down: 0,
+  upTotal: 0,
+  downTotal: 0,
+  memory: 0,
+  activeConnections: 0,
+  history: [],
+  logs: [],
+};
+
+export const activeTab = signal<TabId>("dashboard");
+export const coreStatus = signal<CoreStatus>(DEFAULT_STATUS);
+export const appSettings = signal<AppSettings>(DEFAULT_SETTINGS);
+export const telemetry = signal<TelemetrySnapshot>(DEFAULT_TELEMETRY);
+
+export const profiles = signal<ProfileMeta[]>([]);
+export const activeProfileId = signal<string | null>(null);
+export const overrides = signal<OverrideMeta[]>([]);
+
+export const proxiesMap = signal<Record<string, RawProxyNode>>({});
+export const proxyProviders = signal<Record<string, ProxyProviderItem>>({});
+export const delayOverrides = signal<Record<string, number>>({});
+
+export const connections = signal<ConnectionItem[]>([]);
+export const connectionsTotals = signal<{ up: number; down: number }>({ up: 0, down: 0 });
+
+export const rules = signal<RuleItem[]>([]);
+export const ruleProviders = signal<Record<string, RuleProviderItem>>({});
+
+export const busyAction = signal<string | null>(null);
+export const toastNotice = signal<ToastNotice | null>(null);
+
+let toastSeq = 1;
+let toastTimer: number | undefined;
+
+export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
+  const id = toastSeq++;
+  toastNotice.set({ id, message, tone });
+  if (toastTimer !== undefined) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    if (toastNotice()?.id === id) {
+      toastNotice.set(null);
+    }
+  }, 3400);
+}
+
+export async function refreshStatusAndSettings() {
+  try {
+    const [cfg, profRes, ovrRes] = await Promise.all([
+      api.getSettings(),
+      api.listProfiles(),
+      api.listOverrides(),
+    ]);
+    batch(() => {
+      appSettings.set(cfg);
+      profiles.set(profRes.profiles);
+      activeProfileId.set(profRes.activeProfileId);
+      overrides.set(ovrRes.overrides);
+    });
+    setColorScheme(cfg.theme);
+    const st = await api.status();
+    coreStatus.set(st);
+  } catch (err) {
+    showToast(`初始化状态失败: ${String(err)}`, "error");
+  }
+}
+
+export async function refreshProxies() {
+  try {
+    const res = await api.listProxies();
+    batch(() => {
+      proxiesMap.set(res.proxies ?? {});
+      proxyProviders.set(res.providers ?? {});
+    });
+  } catch {
+    // Core may be stopped
+  }
+}
+
+export async function refreshConnections() {
+  try {
+    const res = await api.listConnections();
+    batch(() => {
+      connections.set(res.connections ?? []);
+      connectionsTotals.set({
+        up: res.uploadTotal ?? 0,
+        down: res.downloadTotal ?? 0,
+      });
+    });
+  } catch {
+    connections.set([]);
+  }
+}
+
+export async function refreshRules() {
+  try {
+    const res = await api.listRules();
+    batch(() => {
+      rules.set(res.rules ?? []);
+      ruleProviders.set(res.providers ?? {});
+    });
+  } catch {
+    rules.set([]);
+  }
+}
+
+export async function refreshTelemetry() {
+  try {
+    const [snap, st] = await Promise.all([api.telemetrySnapshot(), api.status()]);
+    batch(() => {
+      telemetry.set(snap);
+      coreStatus.set(st);
+    });
+  } catch {
+    // ignore transient poll failures
+  }
+}
+
+export async function toggleCoreRunning() {
+  if (busyAction()) return;
+  const currentlyRunning = coreStatus().running;
+  busyAction.set(currentlyRunning ? "stop" : "start");
+  try {
+    const st = currentlyRunning ? await api.stopCore() : await api.startCore();
+    coreStatus.set(st);
+    if (st.running) {
+      showToast("代理核心已启动", "success");
+      await Promise.all([refreshProxies(), refreshRules(), refreshTelemetry()]);
+    } else {
+      showToast("代理核心已停止", "info");
+      batch(() => {
+        proxiesMap.set({});
+        connections.set([]);
+      });
+    }
+  } catch (err) {
+    showToast(String(err), "error");
+  } finally {
+    busyAction.set(null);
+  }
+}
+
+export async function switchOutboundMode(mode: OutboundMode) {
+  try {
+    const st = await api.setMode(mode);
+    batch(() => {
+      coreStatus.set(st);
+      appSettings.update((s) => ({ ...s, outboundMode: mode }));
+    });
+    const labels: Record<OutboundMode, string> = {
+      rule: "规则模式",
+      global: "全局模式",
+      direct: "直连模式",
+    };
+    showToast(`已切换至${labels[mode]}`, "success");
+  } catch (err) {
+    showToast(`切换模式失败: ${String(err)}`, "error");
+  }
+}
+
+export async function toggleSystemProxy(enabled: boolean) {
+  try {
+    const st = await api.setSystemProxy(enabled);
+    batch(() => {
+      coreStatus.set(st);
+      appSettings.update((s) => ({ ...s, systemProxyEnabled: enabled }));
+    });
+    showToast(enabled ? "已开启 macOS 系统代理" : "已关闭 macOS 系统代理", "success");
+  } catch (err) {
+    showToast(`系统代理设置失败: ${String(err)}`, "error");
+  }
+}
+
+
+
+export async function selectProxyNode(group: string, name: string) {
+  try {
+    await api.selectProxy(group, name);
+    proxiesMap.update((prev) => {
+      const target = prev[group];
+      if (!target) return prev;
+      return { ...prev, [group]: { ...target, now: name } };
+    });
+    showToast(`${group} → ${name}`, "success");
+  } catch (err) {
+    showToast(`切换节点失败: ${String(err)}`, "error");
+  }
+}
+
+export async function testSingleNodeDelay(name: string) {
+  try {
+    const res = await api.testProxyDelay(name);
+    const delay = typeof res.delay === "number" ? res.delay : 0;
+    delayOverrides.update((m) => ({ ...m, [name]: delay }));
+  } catch {
+    delayOverrides.update((m) => ({ ...m, [name]: 0 }));
+  }
+}
+
+export async function testGroupNodesDelay(group: string) {
+  busyAction.set(`delay:${group}`);
+  try {
+    const res = await api.testGroupDelay(group);
+    delayOverrides.update((m) => ({ ...m, ...res }));
+    await refreshProxies();
+    showToast(`${group} 测速完成`, "success");
+  } catch (err) {
+    showToast(`测速失败: ${String(err)}`, "error");
+  } finally {
+    busyAction.set(null);
+  }
+}
+
+export async function updateAppSettings(patch: Partial<AppSettings>) {
+  try {
+    const updated = await api.updateSettings(patch);
+    appSettings.set(updated);
+    if (patch.theme) setColorScheme(patch.theme);
+    await refreshStatusAndSettings();
+    showToast("设置已保存", "success");
+  } catch (err) {
+    showToast(`保存设置失败: ${String(err)}`, "error");
+  }
+}
+
+export function traySummaryText(): string {
+  const st = coreStatus();
+  if (!st.running) return "未运行";
+  const t = telemetry();
+  return `↓ ${formatSpeed(t.down)}`;
+}

@@ -1,0 +1,5 @@
+.nsh/
+target/
+apple/build/
+apple/Frameworks/
+.DS_Store

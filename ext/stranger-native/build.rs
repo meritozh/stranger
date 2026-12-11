@@ -1,0 +1,106 @@
+use std::env;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn main() {
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os != "macos" && target_os != "ios" {
+        return;
+    }
+
+    println!("cargo:rerun-if-changed=src/apple_bridge.swift");
+
+    let target = env::var("TARGET").unwrap_or_default();
+    let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "aarch64".into());
+    let swift_arch = if arch == "aarch64" { "arm64" } else { "x86_64" };
+
+    let (sdk, swift_target) = if target_os == "macos" {
+        ("macosx", format!("{swift_arch}-apple-macos15.0"))
+    } else if target.contains("sim") || swift_arch == "x86_64" {
+        ("iphonesimulator", format!("{swift_arch}-apple-ios15.0-simulator"))
+    } else {
+        ("iphoneos", format!("{swift_arch}-apple-ios15.0"))
+    };
+
+    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set"));
+    let lib_path = out_dir.join("libstranger_apple_bridge.a");
+
+    let status = Command::new("xcrun")
+        .args([
+            "-sdk",
+            sdk,
+            "swiftc",
+            "-target",
+            &swift_target,
+            "-parse-as-library",
+            "-emit-library",
+            "-static",
+            "-O",
+            "-module-name",
+            "StrangerAppleBridge",
+            "src/apple_bridge.swift",
+            "-o",
+            lib_path.to_str().expect("valid utf8 lib path"),
+        ])
+        .status()
+        .expect("failed to invoke xcrun swiftc");
+
+    if !status.success() {
+        panic!("swiftc failed building src/apple_bridge.swift for {swift_target}");
+    }
+
+    println!("cargo:rustc-link-search=native={}", out_dir.display());
+
+    // Add SDK and Xcode toolchain Swift library search paths for ABI-stable Swift stdlib linking
+    if let Ok(out) = Command::new("xcrun")
+        .args(["--sdk", sdk, "--show-sdk-path"])
+        .output()
+    {
+        if out.status.success() {
+            let sdk_path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            let swift_dir = Path::new(&sdk_path).join("usr/lib/swift");
+            if swift_dir.is_dir() {
+                println!("cargo:rustc-link-search=native={}", swift_dir.display());
+            }
+        }
+    }
+
+    if let Ok(out) = Command::new("xcrun").args(["--find", "swiftc"]).output() {
+        if out.status.success() {
+            let swiftc_path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if let Some(toolchain_usr) = Path::new(&swiftc_path).parent().and_then(|p| p.parent()) {
+                let swift_lib = toolchain_usr.join("lib/swift").join(sdk);
+                if swift_lib.is_dir() {
+                    println!("cargo:rustc-link-search=native={}", swift_lib.display());
+                }
+            }
+        }
+    }
+
+    // Rust passes -nodefaultlibs on Apple targets, so Swift's ___isPlatformVersionAtLeast
+    // needs clang's Darwin compiler-rt static archive explicitly on iOS / iOS Simulator.
+    if target_os == "ios" {
+        if let Ok(out) = Command::new("xcrun")
+            .args(["--sdk", sdk, "clang", "--print-resource-dir"])
+            .output()
+        {
+            if out.status.success() {
+                let res_dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                let darwin_rt = Path::new(&res_dir).join("lib/darwin");
+                if darwin_rt.is_dir() {
+                    println!("cargo:rustc-link-search=native={}", darwin_rt.display());
+                    let rt_name = if sdk == "iphonesimulator" {
+                        "clang_rt.iossim"
+                    } else {
+                        "clang_rt.ios"
+                    };
+                    println!("cargo:rustc-link-lib={rt_name}");
+                }
+            }
+        }
+    }
+
+    println!("cargo:rustc-link-lib=static=stranger_apple_bridge");
+    println!("cargo:rustc-link-lib=framework=Foundation");
+    println!("cargo:rustc-link-lib=framework=NetworkExtension");
+}

@@ -1,0 +1,226 @@
+import { StrangerCore } from "stranger-native";
+import type {
+  AppSettings,
+  ConnectionsResponse,
+  CoreStatus,
+  DnsQueryResult,
+  IpCheckResult,
+  MergePreview,
+  OutboundMode,
+  OverrideMeta,
+  ProfileMeta,
+  ProxyGroupView,
+  ProxyProviderItem,
+  RawProxyNode,
+  RuleItem,
+  RuleProviderItem,
+  SiteProbeItem,
+  TelemetrySnapshot,
+} from "../types";
+
+export async function nativeCall<T>(route: string, body: Record<string, unknown> = {}): Promise<T> {
+  const raw = await StrangerCore.request(route, JSON.stringify(body));
+  return JSON.parse(raw) as T;
+}
+
+export const api = {
+  status: () => nativeCall<CoreStatus>("/status"),
+  startCore: () => nativeCall<CoreStatus>("/core/start"),
+  stopCore: () => nativeCall<CoreStatus>("/core/stop"),
+  reloadCore: () => nativeCall<CoreStatus>("/core/reload"),
+  setSystemProxy: (enabled: boolean) =>
+    nativeCall<CoreStatus>("/core/system-proxy", { enabled }),
+  setMode: (mode: OutboundMode) => nativeCall<CoreStatus>("/core/mode", { mode }),
+
+  getSettings: () => nativeCall<AppSettings>("/settings/get"),
+  updateSettings: (patch: Partial<AppSettings>) =>
+    nativeCall<AppSettings>("/settings/update", patch as Record<string, unknown>),
+
+  telemetrySnapshot: () => nativeCall<TelemetrySnapshot>("/telemetry/snapshot"),
+  clearLogs: () => nativeCall<{ ok: boolean }>("/logs/clear"),
+
+  listProxies: () =>
+    nativeCall<{
+      proxies: Record<string, RawProxyNode>;
+      providers: Record<string, ProxyProviderItem>;
+    }>("/proxies/list"),
+  selectProxy: (group: string, name: string) =>
+    nativeCall<{ ok: boolean }>("/proxies/select", { group, name }),
+  testProxyDelay: (name: string, timeout = 5000) =>
+    nativeCall<{ delay?: number; message?: string }>("/proxies/delay", { name, timeout }),
+  testGroupDelay: (group: string, timeout = 5000) =>
+    nativeCall<Record<string, number>>("/proxies/group-delay", { group, timeout }),
+  updateProxyProvider: (name: string) =>
+    nativeCall<{ ok: boolean }>("/providers/proxies/update", { name }),
+
+  listConnections: () => nativeCall<ConnectionsResponse>("/connections/list"),
+  closeConnection: (id: string) => nativeCall<{ ok: boolean }>("/connections/close", { id }),
+  closeAllConnections: () => nativeCall<{ ok: boolean }>("/connections/close-all"),
+
+  listRules: () =>
+    nativeCall<{
+      rules: RuleItem[];
+      providers: Record<string, RuleProviderItem>;
+    }>("/rules/list"),
+  updateRuleProvider: (name: string) =>
+    nativeCall<{ ok: boolean }>("/providers/rules/update", { name }),
+
+  listProfiles: () =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>("/profiles/list"),
+  importProfileUrl: (url: string, name?: string) =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/import-url",
+      { url, name },
+    ),
+  importProfileLocal: (name: string, content: string) =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/import-local",
+      { name, content },
+    ),
+  updateProfile: (id: string) =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/update",
+      { id },
+    ),
+  activateProfile: (id: string) =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/activate",
+      { id },
+    ),
+  getProfileContent: (id: string) =>
+    nativeCall<{ id: string; content: string }>("/profiles/get-content", { id }),
+  saveProfileContent: (id: string, content: string) =>
+    nativeCall<{ ok: boolean; profiles: ProfileMeta[] }>("/profiles/save-content", { id, content }),
+  deleteProfile: (id: string) =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/delete",
+      { id },
+    ),
+  previewMergedConfig: () => nativeCall<MergePreview>("/profiles/preview-merged"),
+
+  listOverrides: () => nativeCall<{ overrides: OverrideMeta[] }>("/overrides/list"),
+  createOverride: (name: string, description: string, content: string) =>
+    nativeCall<{ override: OverrideMeta; overrides: OverrideMeta[] }>("/overrides/create", {
+      name,
+      description,
+      content,
+    }),
+  toggleOverride: (id: string, enabled: boolean) =>
+    nativeCall<{ overrides: OverrideMeta[] }>("/overrides/toggle", { id, enabled }),
+  moveOverride: (id: string, direction: "up" | "down") =>
+    nativeCall<{ overrides: OverrideMeta[] }>("/overrides/move", { id, direction }),
+  getOverrideContent: (id: string) =>
+    nativeCall<{ id: string; content: string }>("/overrides/get-content", { id }),
+  saveOverrideContent: (id: string, content: string) =>
+    nativeCall<{ ok: boolean; overrides: OverrideMeta[] }>("/overrides/save-content", {
+      id,
+      content,
+    }),
+  deleteOverride: (id: string) =>
+    nativeCall<{ overrides: OverrideMeta[] }>("/overrides/delete", { id }),
+
+  checkIp: () => nativeCall<IpCheckResult>("/toolbox/ip"),
+  dnsQuery: (domain: string, type: string) =>
+    nativeCall<DnsQueryResult>("/toolbox/dns", { domain, type }),
+  probeSites: (useProxy = true) =>
+    nativeCall<{ items: SiteProbeItem[] }>("/toolbox/probe", { useProxy }),
+};
+
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let idx = 0;
+  while (value >= 1024 && idx < units.length - 1) {
+    value /= 1024;
+    idx += 1;
+  }
+  return `${value >= 100 || idx === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[idx]}`;
+}
+
+export function formatSpeed(bytesPerSec: number): string {
+  return `${formatBytes(bytesPerSec)}/s`;
+}
+
+export function formatTimeAgo(epochSecs: number): string {
+  if (!epochSecs) return "从未更新";
+  const diff = Math.max(0, Math.floor(Date.now() / 1000) - epochSecs);
+  if (diff < 60) return "刚刚";
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+  return `${Math.floor(diff / 86400)} 天前`;
+}
+
+export function formatExpireDate(epochSecs: number): string {
+  if (!epochSecs) return "长期有效";
+  const d = new Date(epochSecs * 1000);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function getLatestDelay(node: RawProxyNode | undefined): number | null {
+  if (!node || !node.history || node.history.length === 0) return null;
+  const last = node.history[node.history.length - 1];
+  return typeof last?.delay === "number" ? last.delay : null;
+}
+
+export function latencyTone(ms: number | null): "fast" | "medium" | "slow" | "timeout" | "none" {
+  if (ms == null) return "none";
+  if (ms <= 0) return "timeout";
+  if (ms < 180) return "fast";
+  if (ms < 450) return "medium";
+  return "slow";
+}
+
+const GROUP_TYPES = new Set([
+  "Selector",
+  "URLTest",
+  "Fallback",
+  "LoadBalance",
+  "Relay",
+  "Smart",
+]);
+
+export function extractProxyGroups(
+  proxies: Record<string, RawProxyNode>,
+  mode: OutboundMode,
+): ProxyGroupView[] {
+  const global = proxies["GLOBAL"];
+  const orderedNames =
+    global && Array.isArray(global.all)
+      ? global.all.filter((name) => {
+          const item = proxies[name];
+          return item && GROUP_TYPES.has(item.type);
+        })
+      : Object.keys(proxies).filter((name) => {
+          if (name === "GLOBAL") return false;
+          const item = proxies[name];
+          return item && GROUP_TYPES.has(item.type);
+        });
+
+  const groups: ProxyGroupView[] = [];
+  if (mode === "global" && global && Array.isArray(global.all)) {
+    groups.push({
+      name: "GLOBAL",
+      type: global.type,
+      now: global.now ?? "",
+      all: global.all,
+      selectable: true,
+    });
+  }
+
+  for (const name of orderedNames) {
+    const item = proxies[name];
+    if (!item || !Array.isArray(item.all)) continue;
+    groups.push({
+      name,
+      type: item.type,
+      now: item.now ?? "",
+      all: item.all,
+      selectable: item.type === "Selector",
+    });
+  }
+  return groups;
+}

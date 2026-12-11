@@ -1,0 +1,36 @@
+import { describe, expect, open, test } from "nsh/test";
+
+describe("Stranger App", () => {
+  test("renders Stash-style dashboard and navigates across all views", async () => {
+    const app = await open("./App.tsx");
+    expect(app.shows("出站模式")).toBe(true);
+    expect(app.shows("实时网络吞吐")).toBe(true);
+    expect(app.shows("策略组快览")).toBe(true);
+
+    // Navigate to Proxies
+    await app.press("策略");
+    expect(app.shows("代理核心未运行") || app.shows("测速")).toBe(true);
+
+    // Navigate to Connections & Logs
+    await app.press("连接");
+    expect(app.shows("暂无活跃连接") || app.shows("断开全部")).toBe(true);
+
+    // Navigate to Profiles & Overrides
+    await app.press("配置");
+    expect(app.shows("预览最终合成 YAML")).toBe(true);
+    await app.waitFor("Stranger 默认配置");
+    expect(app.shows("Stranger 默认配置")).toBe(true);
+
+    // Navigate to More -> Rules / Toolbox / Settings
+    await app.press("更多");
+    expect(app.shows("分流规则测试器")).toBe(true);
+
+    await app.press("网络工具箱");
+    expect(app.shows("出口 IP 与归属地检测")).toBe(true);
+    expect(app.shows("DNS 解析诊断")).toBe(true);
+
+    await app.press("设置");
+    expect(app.shows("代理核心与控制器")).toBe(true);
+    expect(app.shows("代理端口与 TUN 参数")).toBe(true);
+  });
+});

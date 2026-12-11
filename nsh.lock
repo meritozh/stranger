@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "stranger-native",
+      "version": "0.1.0",
+      "path": "ext/stranger-native",
+      "module": "stranger-native"
+    }
+  ]
+}

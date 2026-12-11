@@ -1,0 +1,229 @@
+export type OutboundMode = "rule" | "global" | "direct";
+export type ControllerMode = "local" | "remote";
+export type TunStack = "gvisor" | "mixed" | "system";
+export type ThemeChoice = "system" | "light" | "dark";
+
+export type TabId =
+  | "dashboard"
+  | "proxies"
+  | "profiles"
+  | "connections"
+  | "rules"
+  | "toolbox"
+  | "settings";
+
+export interface AppSettings {
+  controllerMode: ControllerMode;
+  controllerHost: string;
+  controllerPort: number;
+  controllerSecret: string;
+  mixedPort: number;
+  allowLan: boolean;
+  ipv6: boolean;
+  outboundMode: OutboundMode;
+  logLevel: string;
+  systemProxyEnabled: boolean;
+  tunEnabled: boolean;
+  tunStack: TunStack;
+  vpnOnDemand: boolean;
+  theme: ThemeChoice;
+  coreRepo: string;
+  latencyTestUrl: string;
+  activeProfileId: string | null;
+}
+
+export interface CoreStatus {
+  running: boolean;
+  controllerReachable: boolean;
+  coreVersion: string | null;
+  platform: "macos" | "ios" | "other";
+  systemProxyEnabled: boolean;
+  tunEnabled: boolean;
+  vpnOnDemand: boolean;
+  controllerUrl: string;
+  controllerMode: ControllerMode;
+  mode: OutboundMode;
+  vpnStatus: string;
+  dataDir: string;
+  lastError: string | null;
+}
+
+export interface SubscriptionInfo {
+  upload: number;
+  download: number;
+  total: number;
+  expire: number;
+}
+
+export interface ProfileMeta {
+  id: string;
+  name: string;
+  kind: "remote" | "local";
+  url: string | null;
+  updatedAt: number;
+  subscriptionInfo: SubscriptionInfo | null;
+  nodeCount: number;
+  groupCount: number;
+  ruleCount: number;
+}
+
+export interface OverrideMeta {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  order: number;
+  updatedAt: number;
+}
+
+export interface TrafficPoint {
+  ts: number;
+  up: number;
+  down: number;
+}
+
+export interface LogEntry {
+  id: number;
+  ts: number;
+  level: string;
+  payload: string;
+}
+
+export interface TelemetrySnapshot {
+  up: number;
+  down: number;
+  upTotal: number;
+  downTotal: number;
+  memory: number;
+  activeConnections: number;
+  history: TrafficPoint[];
+  logs: LogEntry[];
+}
+
+export interface MergePreview {
+  yaml: string;
+  nodeCount: number;
+  groupCount: number;
+  ruleCount: number;
+  appliedOverrides: string[];
+}
+
+export interface ProxyHistoryItem {
+  time: string;
+  delay: number;
+}
+
+export interface RawProxyNode {
+  name: string;
+  type: string;
+  now?: string;
+  all?: string[];
+  udp?: boolean;
+  history?: ProxyHistoryItem[];
+}
+
+export interface ProxyProviderItem {
+  name: string;
+  vehicleType?: string;
+  updatedAt?: string;
+  proxies?: RawProxyNode[];
+  subscriptionInfo?: {
+    Upload?: number;
+    Download?: number;
+    Total?: number;
+    Expire?: number;
+  };
+}
+
+export interface ProxyGroupView {
+  name: string;
+  type: string;
+  now: string;
+  all: string[];
+  selectable: boolean;
+}
+
+export interface ConnectionMetadata {
+  network: string;
+  type: string;
+  sourceIP: string;
+  destinationIP: string;
+  sourcePort: string;
+  destinationPort: string;
+  host: string;
+  process?: string;
+  processPath?: string;
+  dnsMode?: string;
+}
+
+export interface ConnectionItem {
+  id: string;
+  metadata: ConnectionMetadata;
+  upload: number;
+  download: number;
+  start: string;
+  chains: string[];
+  rule: string;
+  rulePayload: string;
+}
+
+export interface ConnectionsResponse {
+  downloadTotal: number;
+  uploadTotal: number;
+  memory?: number;
+  connections: ConnectionItem[] | null;
+}
+
+export interface RuleItem {
+  type: string;
+  payload: string;
+  proxy: string;
+  size?: number;
+}
+
+export interface RuleProviderItem {
+  name: string;
+  behavior?: string;
+  ruleCount?: number;
+  vehicleType?: string;
+  updatedAt?: string;
+}
+
+export interface IpEndpointInfo {
+  ip: string;
+  country: string;
+  city: string;
+  isp: string;
+  latencyMs: number;
+  error: string | null;
+}
+
+export interface IpCheckResult {
+  direct: IpEndpointInfo;
+  proxied: IpEndpointInfo;
+}
+
+export interface DnsQueryResult {
+  domain: string;
+  type: string;
+  latencyMs: number;
+  response: {
+    Status?: number;
+    Answer?: Array<{
+      name?: string;
+      type?: number;
+      TTL?: number;
+      data?: string;
+    }>;
+  };
+}
+
+export interface SiteProbeItem {
+  name: string;
+  url: string;
+  category: string;
+  ok: boolean;
+  status: number;
+  latencyMs: number;
+  error: string | null;
+}

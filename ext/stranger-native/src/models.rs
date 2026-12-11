@@ -1,0 +1,193 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSettings {
+    #[serde(default = "default_controller_mode")]
+    pub controller_mode: String, // "local" (PacketTunnel) | "remote"
+    #[serde(default = "default_controller_host")]
+    pub controller_host: String,
+    #[serde(default = "default_controller_port")]
+    pub controller_port: u16,
+    #[serde(default)]
+    pub controller_secret: String,
+    #[serde(default = "default_mixed_port")]
+    pub mixed_port: u16,
+    #[serde(default)]
+    pub allow_lan: bool,
+    #[serde(default = "default_true")]
+    pub ipv6: bool,
+    #[serde(default = "default_outbound_mode")]
+    pub outbound_mode: String, // "rule" | "global" | "direct"
+    #[serde(default = "default_log_level")]
+    pub log_level: String, // "debug" | "info" | "warning" | "error" | "silent"
+    #[serde(default)]
+    pub system_proxy_enabled: bool,
+    #[serde(default = "default_true")]
+    pub tun_enabled: bool,
+    #[serde(default = "default_tun_stack")]
+    pub tun_stack: String, // "gvisor" | "mixed" | "system"
+    #[serde(default)]
+    pub vpn_on_demand: bool,
+    #[serde(default = "default_theme")]
+    pub theme: String, // "system" | "light" | "dark"
+    #[serde(default = "default_core_repo")]
+    pub core_repo: String,
+    #[serde(default = "default_test_url")]
+    pub latency_test_url: String,
+    #[serde(default)]
+    pub active_profile_id: Option<String>,
+}
+
+fn default_controller_mode() -> String { "local".into() }
+fn default_controller_host() -> String { "127.0.0.1".into() }
+fn default_controller_port() -> u16 { 9090 }
+fn default_mixed_port() -> u16 { 7890 }
+fn default_true() -> bool { true }
+fn default_outbound_mode() -> String { "rule".into() }
+fn default_log_level() -> String { "info".into() }
+fn default_tun_stack() -> String { "gvisor".into() }
+fn default_theme() -> String { "system".into() }
+fn default_core_repo() -> String { "meritozh/stranger-core".into() }
+fn default_test_url() -> String { "https://www.gstatic.com/generate_204".into() }
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            controller_mode: default_controller_mode(),
+            controller_host: default_controller_host(),
+            controller_port: default_controller_port(),
+            controller_secret: String::new(),
+            mixed_port: default_mixed_port(),
+            allow_lan: false,
+            ipv6: true,
+            outbound_mode: default_outbound_mode(),
+            log_level: default_log_level(),
+            system_proxy_enabled: false,
+            tun_enabled: true,
+            tun_stack: default_tun_stack(),
+            vpn_on_demand: false,
+            theme: default_theme(),
+            core_repo: default_core_repo(),
+            latency_test_url: default_test_url(),
+            active_profile_id: None,
+        }
+    }
+}
+
+impl AppSettings {
+    pub fn controller_base_url(&self) -> String {
+        let host = if self.controller_mode == "remote" {
+            self.controller_host.trim()
+        } else {
+            "127.0.0.1"
+        };
+        let host = if host.is_empty() { "127.0.0.1" } else { host };
+        if host.starts_with("http://") || host.starts_with("https://") {
+            host.trim_end_matches('/').to_string()
+        } else {
+            format!("http://{}:{}", host, self.controller_port)
+        }
+    }
+
+    pub fn local_controller_addr(&self) -> String {
+        format!("127.0.0.1:{}", self.controller_port)
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubscriptionInfo {
+    pub upload: u64,
+    pub download: u64,
+    pub total: u64,
+    pub expire: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileMeta {
+    pub id: String,
+    pub name: String,
+    pub kind: String, // "remote" | "local"
+    #[serde(default)]
+    pub url: Option<String>,
+    pub updated_at: u64,
+    #[serde(default)]
+    pub subscription_info: Option<SubscriptionInfo>,
+    #[serde(default)]
+    pub node_count: usize,
+    #[serde(default)]
+    pub group_count: usize,
+    #[serde(default)]
+    pub rule_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverrideMeta {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+    pub order: i32,
+    pub updated_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoreStatus {
+    pub running: bool,
+    pub controller_reachable: bool,
+    pub core_version: Option<String>,
+    pub platform: String,
+    pub system_proxy_enabled: bool,
+    pub tun_enabled: bool,
+    pub vpn_on_demand: bool,
+    pub controller_url: String,
+    pub controller_mode: String,
+    pub mode: String,
+    pub vpn_status: String,
+    pub data_dir: String,
+    pub last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrafficPoint {
+    pub ts: u64,
+    pub up: u64,
+    pub down: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogEntry {
+    pub id: u64,
+    pub ts: u64,
+    pub level: String,
+    pub payload: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TelemetrySnapshot {
+    pub up: u64,
+    pub down: u64,
+    pub up_total: u64,
+    pub down_total: u64,
+    pub memory: u64,
+    pub active_connections: usize,
+    pub history: Vec<TrafficPoint>,
+    pub logs: Vec<LogEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergePreview {
+    pub yaml: String,
+    pub node_count: usize,
+    pub group_count: usize,
+    pub rule_count: usize,
+    pub applied_overrides: Vec<String>,
+}
