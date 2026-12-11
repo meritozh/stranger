@@ -1,5 +1,5 @@
 import { batch, setColorScheme, signal } from "nsh";
-import { api, formatSpeed } from "../api/native";
+import { api } from "../api/native";
 import type {
   AppSettings,
   ConnectionItem,
@@ -69,7 +69,9 @@ const DEFAULT_TELEMETRY: TelemetrySnapshot = {
 };
 
 export const activeTab = signal<TabId>("dashboard");
-export const coreStatus = signal<CoreStatus>(DEFAULT_STATUS);
+export const coreStatus = signal<CoreStatus>(DEFAULT_STATUS, {
+  equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
+});
 export const appSettings = signal<AppSettings>(DEFAULT_SETTINGS);
 export const telemetry = signal<TelemetrySnapshot>(DEFAULT_TELEMETRY);
 
@@ -286,6 +288,6 @@ export async function updateAppSettings(patch: Partial<AppSettings>) {
 export function traySummaryText(): string {
   const st = coreStatus();
   if (!st.running) return "未运行";
-  const t = telemetry();
-  return `↓ ${formatSpeed(t.down)}`;
+  const modeLabel = st.mode === "global" ? "全局" : st.mode === "direct" ? "直连" : "规则";
+  return `运行中 · ${modeLabel}`;
 }

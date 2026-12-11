@@ -361,8 +361,15 @@ function StrangerApp() {
   });
 
   // macOS Menu Bar Tray & graceful quit cleanup
+  const trayKey = computed(() => {
+    const st = coreStatus();
+    return `${st.running}|${st.mode}|${st.systemProxyEnabled}`;
+  });
+
   effect(() => {
     if (!desktopAvailable || platform.os !== "macos") return;
+    // Track only tray-relevant state so NSMenu is not rebuilt during 1.5s telemetry polls
+    trayKey();
     const st = coreStatus();
     Tray.set({
       tooltip: "Stranger Proxy",
