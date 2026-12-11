@@ -83,8 +83,8 @@ export function DashboardScreen() {
 
   return (
     <Scroll class="flex-1" contentClass="p-4 md:p-6 gap-4 pb-10">
-      {/* macOS 27 Liquid Glass Hero Control Card */}
-      <Card glass class="p-5 gap-4">
+      {/* Hero Control Card (crisp content surface; button & segmented control use native Liquid Glass) */}
+      <Card class="p-5 gap-4">
         <View class="flex-row items-center justify-between gap-3 flex-wrap">
           <View class="flex-1 gap-1">
             <View class="flex-row items-center gap-2 flex-wrap">
@@ -121,11 +121,9 @@ export function DashboardScreen() {
             style={{
               glassEffect: "regular interactive",
               glassTintColor: coreStatus().running ? "#ff3b30" : "#007aff",
-              backdropFilter: "blur(18px)",
+              backdropFilter: "blur(20px)",
             }}
-            class={`rounded-full px-6 py-2.5 items-center justify-center active:opacity-80 ${
-              coreStatus().running ? "bg-rose-500/90" : "bg-stash-500/90"
-            }`}
+            class="h-9 px-6 rounded-full items-center justify-center disabled:opacity-45"
           >
             <Text class="text-sm font-bold text-white">
               {busyAction() === "start"

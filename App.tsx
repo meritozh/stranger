@@ -1,11 +1,11 @@
 import { cleanup, computed, effect, mount, platform, signal, Text, View } from "nsh";
-import { Button, TitleBar } from "nsh/base";
+import { Button, Tab, Tabs, TitleBar } from "nsh/base";
 import { Application, isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
 import { api, formatSpeed } from "./src/api/native";
 import {
-  GLASS_CLEAR_STYLE,
   GLASS_INTERACTIVE_STYLE,
   GLASS_REGULAR_STYLE,
+  SegmentedControl,
   ToastBanner,
 } from "./src/components/ui";
 import { ConnectionsScreen } from "./src/screens/ConnectionsScreen";
@@ -19,11 +19,13 @@ import {
   activeTab,
   busyAction,
   coreStatus,
+  profiles,
   refreshConnections,
   refreshProxies,
   refreshRules,
   refreshStatusAndSettings,
   refreshTelemetry,
+  rules,
   switchOutboundMode,
   telemetry,
   toggleCoreRunning,
@@ -36,25 +38,34 @@ interface NavItem {
   id: TabId;
   label: string;
   symbol: string;
-  section: "main" | "tools";
-  badge?: () => string | null;
+  section: "top" | "library" | "tools";
+  count?: () => number | null;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "dashboard", label: "仪表盘", symbol: "◉", section: "main" },
-  { id: "proxies", label: "策略组", symbol: "⇄", section: "main" },
-  { id: "profiles", label: "配置与覆写", symbol: "▤", section: "main" },
+  { id: "dashboard", label: "仪表盘", symbol: "◉", section: "top" },
+  { id: "proxies", label: "策略组", symbol: "⇄", section: "top" },
+  {
+    id: "profiles",
+    label: "配置与覆写",
+    symbol: "▤",
+    section: "library",
+    count: () => profiles().length || null,
+  },
   {
     id: "connections",
     label: "连接与日志",
     symbol: "⇅",
-    section: "main",
-    badge: () => {
-      const n = telemetry().activeConnections;
-      return n > 0 ? String(n) : null;
-    },
+    section: "library",
+    count: () => telemetry().activeConnections || null,
   },
-  { id: "rules", label: "分流规则", symbol: "⎇", section: "tools" },
+  {
+    id: "rules",
+    label: "分流规则",
+    symbol: "⎇",
+    section: "library",
+    count: () => rules().length || null,
+  },
   { id: "toolbox", label: "网络工具箱", symbol: "✦", section: "tools" },
   { id: "settings", label: "设置", symbol: "⚙", section: "tools" },
 ];
@@ -105,34 +116,28 @@ function ScreenContent() {
   );
 }
 
+/**
+ * Native macOS sidebar row (Apple HIG / Shortcuts style):
+ * Selected = solid Apple system blue pill + white icon/text/count.
+ * Unselected = blue accent icon + primary label + muted right count.
+ */
 function SidebarNavRow(props: { item: NavItem }) {
   const selected = () => activeTab() === props.item.id;
-  const badgeVal = () => props.item.badge?.() ?? null;
+  const countVal = () => props.item.count?.() ?? null;
   return (
     <Button
       selected={selected()}
       onPress={() => activeTab.set(props.item.id)}
-      style={
+      class={`h-[30px] flex-row items-center justify-between rounded-[8px] px-2.5 ${
         selected()
-          ? {
-              glassEffect: "regular interactive",
-              glassTintColor: "rgba(0, 122, 255, 0.14)",
-              backdropFilter: "blur(14px)",
-            }
-          : undefined
-      }
-      class={`flex-row items-center justify-between rounded-[11px] px-3 py-2 active:opacity-80 ${
-        selected()
-          ? "bg-stash-500/14 dark:bg-stash-500/22"
-          : "bg-transparent hover:bg-black/[0.045] dark:hover:bg-white/[0.07]"
+          ? "bg-[#007aff]"
+          : "bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.06]"
       }`}
     >
-      <View class="flex-row items-center gap-2.5">
+      <View class="flex-row items-center gap-2">
         <Text
-          class={`text-xs w-4 text-center ${
-            selected()
-              ? "text-stash-600 dark:text-stash-400"
-              : "text-neutral-500 dark:text-neutral-400"
+          class={`text-[13px] w-4 text-center ${
+            selected() ? "text-white" : "text-[#007aff] dark:text-[#0a84ff]"
           }`}
         >
           {props.item.symbol}
@@ -140,48 +145,36 @@ function SidebarNavRow(props: { item: NavItem }) {
         <Text
           class={`text-[13px] ${
             selected()
-              ? "font-semibold text-stash-600 dark:text-white"
-              : "font-medium text-neutral-800 dark:text-neutral-200"
+              ? "font-medium text-white"
+              : "font-normal text-[#1d1d1f] dark:text-white/90"
           }`}
         >
           {props.item.label}
         </Text>
       </View>
-      <If when={badgeVal()}>
-        <View class="rounded-full bg-stash-500/18 px-2 py-0.5">
-          <Text class="text-[10px] font-semibold text-stash-600 dark:text-stash-400 tabular-nums">
-            {badgeVal()}
-          </Text>
-        </View>
+      <If when={countVal() !== null}>
+        <Text
+          class={`text-xs tabular-nums ${
+            selected() ? "text-white/90 font-medium" : "text-black/40 dark:text-white/40"
+          }`}
+        >
+          {String(countVal())}
+        </Text>
       </If>
     </Button>
   );
 }
 
 function DesktopShell() {
-  const mainItems = NAV_ITEMS.filter((i) => i.section === "main");
+  const sidebarOpen = signal(true);
+  const topItems = NAV_ITEMS.filter((i) => i.section === "top");
+  const libraryItems = NAV_ITEMS.filter((i) => i.section === "library");
   const toolItems = NAV_ITEMS.filter((i) => i.section === "tools");
 
-  const nextMode = (): OutboundMode => {
-    const cur = coreStatus().mode;
-    if (cur === "rule") return "global";
-    if (cur === "global") return "direct";
-    return "rule";
-  };
-
   return (
-    <View
-      macos={{
-        backdrop: {
-          material: "underWindowBackground",
-          blending: "behindWindow",
-          state: "followsWindowActiveState",
-        },
-      }}
-      class="flex-1 flex-row bg-[#f4f5f7]/80 dark:bg-[#161618]/82"
-    >
-      {/* macOS 27 Floating Liquid Glass Sidebar */}
-      <View class="w-60 p-2.5 pr-1.5">
+    <View class="flex-1 flex-row">
+      {/* Native macOS Edge-to-Edge Translucent Sidebar (NSVisualEffectMaterial.sidebar) */}
+      <If when={sidebarOpen()}>
         <View
           macos={{
             backdrop: {
@@ -190,103 +183,103 @@ function DesktopShell() {
               state: "followsWindowActiveState",
             },
           }}
-          style={GLASS_REGULAR_STYLE}
-          class="flex-1 rounded-[20px] border border-white/60 dark:border-white/[0.12] bg-white/50 dark:bg-white/[0.06] overflow-hidden"
+          class="w-[228px] border-r border-black/[0.08] dark:border-white/[0.08]"
         >
-          {/* Traffic-light safe title bar inside floating sidebar */}
-          <TitleBar class="h-11 px-3 flex-row items-center justify-end">
-            <View
-              class={`size-2 rounded-full ${
-                coreStatus().running ? "bg-emerald-500" : "bg-neutral-400/70"
-              }`}
-            />
+          {/* Sidebar TitleBar: traffic lights on left, circular Liquid Glass icon controls on right */}
+          <TitleBar class="h-[52px] px-3 flex-row items-center justify-end gap-1.5">
+            <Button
+              accessibilityLabel="切换侧边栏"
+              onPress={() => sidebarOpen.set(false)}
+              style={GLASS_INTERACTIVE_STYLE}
+              class="size-8 rounded-full items-center justify-center"
+            >
+              <Text class="text-[13px] text-[#1d1d1f] dark:text-white/90">◧</Text>
+            </Button>
           </TitleBar>
 
-          {/* Brand Header */}
-          <View class="px-4 pb-3 gap-0.5">
-            <Text class="text-[17px] font-bold text-neutral-950 dark:text-white">
-              Stranger
+          {/* Navigation Sections (matching macOS Shortcuts / Finder rhythm) */}
+          <View class="flex-1 px-2.5 pt-1 gap-0.5">
+            <Each of={topItems} key={(item) => item.id}>
+              {(item) => <SidebarNavRow item={item()} />}
+            </Each>
+
+            <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-black/45 dark:text-white/45">
+              资源库
             </Text>
-            <Text class="text-[11px] text-neutral-500 dark:text-neutral-400">
-              {coreStatus().running
-                ? `PacketTunnel · ${coreStatus().coreVersion ?? "运行中"}`
-                : "PacketTunnel · 未启动"}
+            <Each of={libraryItems} key={(item) => item.id}>
+              {(item) => <SidebarNavRow item={item()} />}
+            </Each>
+
+            <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-black/45 dark:text-white/45">
+              工具与偏好
             </Text>
+            <Each of={toolItems} key={(item) => item.id}>
+              {(item) => <SidebarNavRow item={item()} />}
+            </Each>
           </View>
 
-          {/* Grouped macOS Sidebar Sections */}
-          <View class="flex-1 px-2.5 gap-4">
-            <View class="gap-0.5">
-              <Text class="px-3 pb-1 text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500">
-                网络
-              </Text>
-              <Each of={mainItems} key={(item) => item.id}>
-                {(item) => <SidebarNavRow item={item()} />}
-              </Each>
-            </View>
-
-            <View class="gap-0.5">
-              <Text class="px-3 pb-1 text-[10px] font-semibold uppercase text-neutral-400 dark:text-neutral-500">
-                工具与偏好
-              </Text>
-              <Each of={toolItems} key={(item) => item.id}>
-                {(item) => <SidebarNavRow item={item()} />}
-              </Each>
-            </View>
-          </View>
-
-          {/* Bottom Liquid Glass Telemetry Capsule */}
-          <View class="p-2.5">
-            <View
-              style={GLASS_CLEAR_STYLE}
-              class="rounded-[14px] border border-black/[0.06] dark:border-white/[0.1] bg-white/55 dark:bg-black/25 px-3 py-2.5 gap-1"
-            >
-              <View class="flex-row items-center justify-between">
-                <Text class="text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                  实时吞吐
-                </Text>
-                <Text class="text-[10px] font-semibold text-neutral-400 tabular-nums">
-                  {telemetry().activeConnections} 连接
+          {/* Quiet native footer status line */}
+          <View class="px-4 py-3 border-t border-black/[0.06] dark:border-white/[0.07] gap-1">
+            <View class="flex-row items-center justify-between">
+              <View class="flex-row items-center gap-1.5">
+                <View
+                  class={`size-1.5 rounded-full ${
+                    coreStatus().running ? "bg-[#34c759]" : "bg-black/30 dark:bg-white/30"
+                  }`}
+                />
+                <Text class="text-[11px] font-medium text-black/60 dark:text-white/60">
+                  {coreStatus().running ? "PacketTunnel" : "未启动"}
                 </Text>
               </View>
-              <View class="flex-row items-center justify-between">
-                <Text class="text-xs font-semibold text-stash-600 dark:text-stash-400 tabular-nums">
-                  ↓ {formatSpeed(telemetry().down)}
-                </Text>
-                <Text class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  ↑ {formatSpeed(telemetry().up)}
-                </Text>
-              </View>
+              <Text class="text-[11px] text-black/45 dark:text-white/45 tabular-nums">
+                {coreStatus().coreVersion ?? "mihomo"}
+              </Text>
+            </View>
+            <View class="flex-row items-center justify-between">
+              <Text class="text-[11px] font-medium text-[#007aff] dark:text-[#0a84ff] tabular-nums">
+                ↓ {formatSpeed(telemetry().down)}
+              </Text>
+              <Text class="text-[11px] font-medium text-[#34c759] tabular-nums">
+                ↑ {formatSpeed(telemetry().up)}
+              </Text>
             </View>
           </View>
         </View>
-      </View>
+      </If>
 
-      {/* Main Content Column with Floating Liquid Glass Toolbar */}
-      <View class="flex-1">
-        <TitleBar class="h-14 px-5 flex-row items-center justify-between">
-          <Text class="text-[16px] font-semibold text-neutral-950 dark:text-white">
-            {PAGE_TITLES[activeTab()]}
-          </Text>
+      {/* Crisp Opaque macOS Content Area + Floating Liquid Glass Toolbar */}
+      <View class="flex-1 bg-white dark:bg-[#1e1e1e]">
+        <TitleBar class="h-[52px] px-5 flex-row items-center justify-between gap-3">
+          <View class="flex-row items-center gap-2.5">
+            <If when={!sidebarOpen()}>
+              <Button
+                accessibilityLabel="展开侧边栏"
+                onPress={() => sidebarOpen.set(true)}
+                style={GLASS_INTERACTIVE_STYLE}
+                class="size-8 rounded-full items-center justify-center"
+              >
+                <Text class="text-[13px] text-[#1d1d1f] dark:text-white/90">◧</Text>
+              </Button>
+            </If>
+            <Text class="text-[15px] font-bold text-[#1d1d1f] dark:text-white">
+              {PAGE_TITLES[activeTab()]}
+            </Text>
+          </View>
 
-          {/* Floating Liquid Glass Toolbar Capsule (macOS 27 style) */}
-          <View
-            style={GLASS_REGULAR_STYLE}
-            class="flex-row items-center gap-1.5 rounded-full border border-white/60 dark:border-white/[0.14] bg-white/60 dark:bg-white/[0.08] p-1"
-          >
-            <Button
-              onPress={() => void switchOutboundMode(nextMode())}
-              style={GLASS_INTERACTIVE_STYLE}
-              class="rounded-full px-3 py-1 bg-black/[0.04] dark:bg-white/[0.08] active:opacity-75"
-            >
-              <Text class="text-xs font-semibold text-neutral-800 dark:text-neutral-100">
-                {coreStatus().mode === "global"
-                  ? "全局模式"
-                  : coreStatus().mode === "direct"
-                    ? "直连模式"
-                    : "规则模式"}
-              </Text>
-            </Button>
+          {/* Independent Liquid Glass Toolbar Controls (Apple HIG macOS 27) */}
+          <View class="flex-row items-center gap-2.5">
+            <View class="w-[186px]">
+              <SegmentedControl<OutboundMode>
+                compact
+                options={[
+                  { value: "rule", label: "规则" },
+                  { value: "global", label: "全局" },
+                  { value: "direct", label: "直连" },
+                ]}
+                value={() => coreStatus().mode}
+                onChange={(m) => void switchOutboundMode(m)}
+              />
+            </View>
 
             <Button
               disabled={busyAction() === "start" || busyAction() === "stop"}
@@ -294,15 +287,19 @@ function DesktopShell() {
               style={{
                 glassEffect: "regular interactive",
                 glassTintColor: coreStatus().running ? "#34c759" : "#007aff",
-                backdropFilter: "blur(16px)",
+                backdropFilter: "blur(20px)",
               }}
-              class={`flex-row items-center gap-1.5 rounded-full px-3.5 py-1 active:opacity-80 ${
-                coreStatus().running ? "bg-emerald-500/90" : "bg-stash-500/90"
-              }`}
+              class="h-8 px-4 rounded-full flex-row items-center justify-center gap-1.5 disabled:opacity-45"
             >
               <View class="size-1.5 rounded-full bg-white" />
               <Text class="text-xs font-semibold text-white">
-                {coreStatus().running ? "运行中" : "启动"}
+                {busyAction() === "start"
+                  ? "启动中…"
+                  : busyAction() === "stop"
+                    ? "停止中…"
+                    : coreStatus().running
+                      ? "运行中"
+                      : "启动"}
               </Text>
             </Button>
           </View>
@@ -326,18 +323,15 @@ function MobileShell() {
 
   return (
     <View
-      class="flex-1 bg-[#f2f2f7] dark:bg-[#0d0d0f]"
+      class="flex-1 bg-white dark:bg-[#1c1c1e]"
       style={{
         paddingTop: "env(safe-area-inset-top)",
         paddingBottom: "env(safe-area-inset-bottom)",
       }}
     >
-      {/* iOS 27 Translucent Glass Header */}
-      <View
-        style={GLASS_REGULAR_STYLE}
-        class="h-12 px-4 border-b border-black/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-neutral-900/70 flex-row items-center justify-between"
-      >
-        <Text class="text-[17px] font-bold text-neutral-950 dark:text-white">
+      {/* iOS Top Navigation Header */}
+      <View class="h-12 px-4 flex-row items-center justify-between">
+        <Text class="text-[20px] font-bold text-[#1d1d1f] dark:text-white">
           {PAGE_TITLES[activeTab()]}
         </Text>
         <Button
@@ -345,24 +339,20 @@ function MobileShell() {
           style={{
             glassEffect: "regular interactive",
             glassTintColor: coreStatus().running ? "#34c759" : undefined,
-            backdropFilter: "blur(14px)",
+            backdropFilter: "blur(20px)",
           }}
-          class={`flex-row items-center gap-1.5 rounded-full px-3 py-1 border ${
-            coreStatus().running
-              ? "bg-emerald-500/18 border-emerald-500/30"
-              : "bg-black/[0.05] dark:bg-white/[0.08] border-black/[0.07] dark:border-white/[0.1]"
-          }`}
+          class="h-8 px-3.5 rounded-full flex-row items-center gap-1.5"
         >
           <View
             class={`size-1.5 rounded-full ${
-              coreStatus().running ? "bg-emerald-500" : "bg-neutral-400"
+              coreStatus().running ? "bg-white" : "bg-black/40 dark:bg-white/40"
             }`}
           />
           <Text
             class={`text-xs font-semibold ${
               coreStatus().running
-                ? "text-emerald-700 dark:text-emerald-300"
-                : "text-neutral-600 dark:text-neutral-300"
+                ? "text-white"
+                : "text-[#1d1d1f] dark:text-white/90"
             }`}
           >
             {coreStatus().running ? "已连接" : "未连接"}
@@ -370,67 +360,42 @@ function MobileShell() {
         </Button>
       </View>
 
-      {/* Secondary Glass Pill Switcher for More Section */}
+      {/* Secondary Liquid Glass Segmented Switcher for More Section */}
       <If when={isMoreTab() || showMoreMenu()}>
-        <View class="px-4 pt-2.5 pb-1">
-          <View
-            style={GLASS_CLEAR_STYLE}
-            class="flex-row items-center gap-1 rounded-full bg-black/[0.055] dark:bg-white/[0.08] p-1"
-          >
-            <Each
-              of={[
-                { id: "rules" as TabId, label: "分流规则" },
-                { id: "toolbox" as TabId, label: "网络工具箱" },
-                { id: "settings" as TabId, label: "设置" },
-              ]}
-              key={(x) => x.id}
-            >
-              {(sub) => {
-                const sel = () => activeTab() === sub().id;
-                return (
-                  <Button
-                    selected={sel()}
-                    onPress={() => {
-                      activeTab.set(sub().id);
-                      showMoreMenu.set(false);
-                    }}
-                    style={sel() ? GLASS_REGULAR_STYLE : undefined}
-                    class={`flex-1 items-center rounded-full py-1.5 ${
-                      sel() ? "bg-white/90 dark:bg-white/[0.18]" : "bg-transparent"
-                    }`}
-                  >
-                    <Text
-                      class={`text-xs font-semibold ${
-                        sel()
-                          ? "text-neutral-950 dark:text-white"
-                          : "text-neutral-600 dark:text-neutral-400"
-                      }`}
-                    >
-                      {sub().label}
-                    </Text>
-                  </Button>
-                );
-              }}
-            </Each>
-          </View>
+        <View class="px-4 pb-2">
+          <SegmentedControl<TabId>
+            compact
+            options={[
+              { value: "rules", label: "分流规则" },
+              { value: "toolbox", label: "网络工具箱" },
+              { value: "settings", label: "设置" },
+            ]}
+            value={() => (isMoreTab() ? activeTab() : "rules")}
+            onChange={(id) => {
+              activeTab.set(id);
+              showMoreMenu.set(false);
+            }}
+          />
         </View>
       </If>
 
       {/* Screen Content */}
       <ScreenContent />
 
-      {/* iOS 27 Floating Liquid Glass Capsule Tab Bar */}
-      <View class="px-4 pt-1.5 pb-2">
-        <View
+      {/* iOS 27 Floating Liquid Glass Tab Bar (pure NSGlassEffectView / UIGlassEffect) */}
+      <View class="px-4 pt-1 pb-2">
+        <Tabs
+          orientation="horizontal"
           style={GLASS_REGULAR_STYLE}
-          class="flex-row rounded-full border border-white/60 dark:border-white/[0.14] bg-white/72 dark:bg-neutral-900/72 p-1.5 gap-1"
+          indicatorClass="inset-y-[4px] rounded-full bg-black/[0.08] dark:bg-white/[0.16]"
+          class="flex-row rounded-full p-[4px]"
         >
           <Each of={MOBILE_PRIMARY_TABS} key={(t) => t.id}>
             {(tab) => {
               const active = () =>
                 tab().id === "more" ? isMoreTab() : activeTab() === tab().id;
               return (
-                <Button
+                <Tab
                   selected={active()}
                   onPress={() => {
                     const id = tab().id;
@@ -442,24 +407,13 @@ function MobileShell() {
                       activeTab.set(id);
                     }
                   }}
-                  style={
-                    active()
-                      ? {
-                          glassEffect: "regular interactive",
-                          glassTintColor: "rgba(0, 122, 255, 0.14)",
-                          backdropFilter: "blur(14px)",
-                        }
-                      : undefined
-                  }
-                  class={`flex-1 items-center justify-center py-1.5 rounded-full active:opacity-75 ${
-                    active() ? "bg-stash-500/14 dark:bg-stash-500/24" : "bg-transparent"
-                  }`}
+                  class="flex-1 items-center justify-center py-1.5 rounded-full"
                 >
                   <Text
                     class={`text-xs ${
                       active()
-                        ? "text-stash-600 dark:text-stash-400"
-                        : "text-neutral-500 dark:text-neutral-400"
+                        ? "text-[#007aff] dark:text-[#0a84ff]"
+                        : "text-black/55 dark:text-white/55"
                     }`}
                   >
                     {tab().symbol}
@@ -467,17 +421,17 @@ function MobileShell() {
                   <Text
                     class={`text-[10px] font-semibold ${
                       active()
-                        ? "text-stash-600 dark:text-stash-400"
-                        : "text-neutral-500 dark:text-neutral-400"
+                        ? "text-[#007aff] dark:text-[#0a84ff]"
+                        : "text-black/55 dark:text-white/55"
                     }`}
                   >
                     {tab().label}
                   </Text>
-                </Button>
+                </Tab>
               );
             }}
           </Each>
-        </View>
+        </Tabs>
       </View>
     </View>
   );
@@ -579,7 +533,7 @@ mount(() => (
     title="Stranger"
     titleBar={{ style: "hidden", height: 52 }}
     transparent
-    backdrop="window"
+    backdrop="sidebar"
     defaultSize={{ width: 1120, height: 740 }}
     minSize={{ width: 840, height: 580 }}
   >

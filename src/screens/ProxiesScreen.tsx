@@ -10,7 +10,6 @@ import {
   ActionButton,
   Card,
   EmptyState,
-  GLASS_INTERACTIVE_STYLE,
   INPUT_WELL_CLASS,
   SectionHeader,
   SegmentedControl,
@@ -241,7 +240,6 @@ export function ProxiesScreen() {
                           return (
                             <Button
                               selected={selected()}
-                              style={selected() ? GLASS_INTERACTIVE_STYLE : undefined}
                               onPress={() => {
                                 if (group().selectable) {
                                   selectProxyNode(group().name, nodeName());
@@ -253,10 +251,10 @@ export function ProxiesScreen() {
                                 viewStyle() === "grid"
                                   ? "w-[48%] md:w-[31.8%] lg:w-[23.8%]"
                                   : "w-full"
-                              } rounded-[14px] border p-3 gap-1.5 active:opacity-80 ${
+                              } rounded-[12px] border p-3 gap-1.5 active:opacity-80 ${
                                 selected()
-                                  ? "border-stash-500/60 bg-stash-500/12 dark:bg-stash-500/20"
-                                  : "border-black/[0.06] dark:border-white/[0.08] bg-black/[0.025] dark:bg-white/[0.045] hover:bg-black/[0.045] dark:hover:bg-white/[0.07]"
+                                  ? "border-[#007aff] bg-[#007aff]/10 dark:bg-[#0a84ff]/18"
+                                  : "border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#3a3a3c] hover:bg-black/[0.02] dark:hover:bg-white/[0.08]"
                               }`}
                             >
                               <View class="flex-row items-center justify-between gap-2">
