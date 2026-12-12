@@ -1,21 +1,14 @@
-import { nativeComponent, Text } from "nsh";
+import { Text } from "nsh";
 import { Tab, Tabs } from "nsh/base";
-import { StrangerCore } from "stranger-native";
-import { GLASS_REGULAR } from "./Button";
-
-const NativeAppleSegmented = nativeComponent<
-  { labels: string[]; selectedIndex: number; compact?: boolean },
-  { change: { index: number } }
->("stranger.segmented", {
-  props: ["labels", "selectedIndex", "compact"],
-  events: ["change"],
-});
+import { GLASS_INTERACTIVE, GLASS_REGULAR } from "./Button";
 
 /**
- * Native macOS 27 / iOS 27 Segmented Control.
- * Uses real AppKit NSSegmentedControl (macOS) / UIKit UISegmentedControl (iOS)
- * for genuine system Liquid Glass sliding lens & concentric capsule geometry,
- * falling back to nsh/base Tabs in headless tests.
+ * Native macOS 27 / iOS 27 Liquid Glass Segmented Control:
+ * - Built on nsh/base `Tabs` (native UI-thread Spring 280ms / damping 0.85 sliding indicator).
+ * - The sliding selection pill itself is a real NSGlassEffectView / UIGlassEffect
+ *   ("regular interactive") lens that refracts and blooms interactively.
+ * - Outer track uses p-[3px] with rounded-full (r = h/2) and indicator uses
+ *   inset-y-[3px] rounded-full (r = (h-6)/2) — mathematically concentric on all 4 edges.
  */
 export function SegmentedControl<T extends string>(props: {
   options: Array<{ value: T; label: string }>;
@@ -24,40 +17,16 @@ export function SegmentedControl<T extends string>(props: {
   variant?: "glass" | "surface";
   compact?: boolean;
 }) {
-  if (StrangerCore.hasNativeControls()) {
-    const labels = () => props.options.map((o) => o.label);
-    const selectedIndex = () => {
-      const cur = props.value();
-      const idx = props.options.findIndex((o) => o.value === cur);
-      return idx >= 0 ? idx : 0;
-    };
-    return (
-      <NativeAppleSegmented
-        labels={labels()}
-        selectedIndex={selectedIndex()}
-        compact={props.compact ?? false}
-        onChange={(e) => {
-          const opt = props.options[e.index];
-          if (opt) props.onChange(opt.value);
-        }}
-        class={props.compact ? "h-8 w-full" : "h-9 w-full"}
-      />
-    );
-  }
-
   const isGlass = () => (props.variant ?? "surface") === "glass";
   return (
     <Tabs
       orientation="horizontal"
       style={isGlass() ? GLASS_REGULAR : undefined}
-      indicatorClass={
-        isGlass()
-          ? "inset-y-[3px] rounded-full bg-foreground/10"
-          : "inset-y-[3px] rounded-full bg-surface-elevated shadow-xs"
-      }
-      class={`flex-row items-center rounded-full p-[3px] h-8 ${
-        isGlass() ? "" : "bg-muted border border-border"
-      }`}
+      indicatorStyle={GLASS_INTERACTIVE}
+      indicatorClass="inset-y-[3px] rounded-full"
+      class={`flex-row items-center rounded-full p-[3px] ${
+        props.compact ? "h-8" : "h-9"
+      } ${isGlass() ? "" : "bg-muted border border-border"}`}
     >
       <Each of={props.options} key={(o) => o.value}>
         {(opt) => {

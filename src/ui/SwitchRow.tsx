@@ -1,43 +1,171 @@
-import { nativeComponent, Text, View } from "nsh";
+import {
+  Animated,
+  createAnimatedValue,
+  effect,
+  PanResponder,
+  reduceMotion,
+  signal,
+  Text,
+  View,
+} from "nsh";
 import type { JSX } from "nsh";
-import { Switch as BaseSwitch } from "nsh/base";
-import { StrangerCore } from "stranger-native";
 
-const NativeAppleSwitch = nativeComponent<
-  { checked: boolean; disabled?: boolean; accessibilityLabel?: string },
-  { change: { checked: boolean } }
->("stranger.switch", {
-  props: ["checked", "disabled", "accessibilityLabel"],
-  events: ["change"],
-});
+const TRACK_W = 50;
+const TRACK_H = 26;
+const INSET = 2;
+const KNOB_W = 28;
+const KNOB_H = 22;
+const TRAVEL = TRACK_W - INSET * 2 - KNOB_W; // 18pt
 
+/**
+ * Apple macOS 27 / iOS 27 Liquid Glass Toggle Switch:
+ * - Sleek elongated capsule knob (28×22pt in 50×26pt track, exact 2pt inset).
+ * - Native UI-thread Animated.spring glide across the track.
+ * - On press or drag, the white knob dissolves into a clear refractive
+ *   NSGlassEffectView / UIGlassEffect lens ("clear interactive") and swells smoothly.
+ * - Supports tap, click-and-drag across the track, and keyboard Space/Enter.
+ */
 export function ToggleSwitch(props: {
   checked: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
   onChange: (checked: boolean) => void;
 }) {
-  if (StrangerCore.hasNativeControls()) {
-    return (
-      <NativeAppleSwitch
-        checked={props.checked}
-        disabled={props.disabled ?? false}
-        accessibilityLabel={props.accessibilityLabel ?? ""}
-        onChange={(e) => props.onChange(Boolean(e.checked))}
-      />
-    );
-  }
+  const translateX = createAnimatedValue(props.checked ? TRAVEL : 0);
+  const lensScale = createAnimatedValue(1);
+  const solidOpacity = createAnimatedValue(1);
+  const dragging = signal(false);
+
+  let dragStartX = 0;
+  let moved = false;
+
+  // Keep spring position synced whenever controlled `checked` changes
+  effect(() => {
+    const target = props.checked ? TRAVEL : 0;
+    if (dragging()) return;
+    if (reduceMotion()) {
+      translateX.set(target);
+    } else {
+      Animated.spring(translateX, {
+        toValue: target,
+        stiffness: 420,
+        damping: 28,
+        mass: 0.9,
+      }).start();
+    }
+  });
+
+  const enterGlassLens = () => {
+    if (reduceMotion()) return;
+    Animated.parallel([
+      Animated.spring(lensScale, { toValue: 1.18, stiffness: 460, damping: 24 }),
+      Animated.timing(solidOpacity, { toValue: 0.14, duration: 130 }),
+    ]).start();
+  };
+
+  const exitGlassLens = () => {
+    if (reduceMotion()) {
+      lensScale.set(1);
+      solidOpacity.set(1);
+      return;
+    }
+    Animated.parallel([
+      Animated.spring(lensScale, { toValue: 1, stiffness: 420, damping: 26 }),
+      Animated.timing(solidOpacity, { toValue: 1, duration: 180 }),
+    ]).start();
+  };
+
+  const snapTo = (nextChecked: boolean) => {
+    const target = nextChecked ? TRAVEL : 0;
+    if (reduceMotion()) {
+      translateX.set(target);
+    } else {
+      Animated.spring(translateX, {
+        toValue: target,
+        stiffness: 420,
+        damping: 28,
+        mass: 0.9,
+      }).start();
+    }
+  };
+
+  const pan = PanResponder.create({
+    onStartShouldSetPanResponder: () => !props.disabled,
+    onMoveShouldSetPanResponder: () => !props.disabled,
+    onPanResponderGrant: () => {
+      if (props.disabled) return;
+      moved = false;
+      dragStartX = props.checked ? TRAVEL : 0;
+      dragging.set(true);
+      enterGlassLens();
+    },
+    onPanResponderMove: (_e, g) => {
+      if (props.disabled) return;
+      if (Math.abs(g.dx) > 3) moved = true;
+      const next = Math.max(0, Math.min(TRAVEL, dragStartX + g.dx));
+      translateX.set(next);
+    },
+    onPanResponderRelease: (_e, g) => {
+      dragging.set(false);
+      exitGlassLens();
+      if (props.disabled) return;
+      const nextChecked = moved
+        ? dragStartX + g.dx >= TRAVEL / 2
+        : !props.checked;
+      snapTo(nextChecked);
+      if (nextChecked !== props.checked) {
+        props.onChange(nextChecked);
+      }
+    },
+    onPanResponderTerminate: () => {
+      dragging.set(false);
+      exitGlassLens();
+      snapTo(props.checked);
+    },
+  });
+
+  const handlePress = () => {
+    if (props.disabled) return;
+    const next = !props.checked;
+    snapTo(next);
+    props.onChange(next);
+  };
 
   return (
-    <BaseSwitch
-      checked={props.checked}
-      disabled={props.disabled}
+    <View
+      role="switch"
+      focusable={!props.disabled}
       accessibilityLabel={props.accessibilityLabel}
-      onChange={({ checked }) => props.onChange(checked)}
-      class="flex-row items-center"
-      trackClass="w-12 h-6 rounded-full bg-muted-foreground/30 checked:bg-success p-[2px] justify-center transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring"
-      thumbClass="w-7 h-5 rounded-full bg-primary-foreground shadow-sm checked:translate-x-4 transition-transform duration-200"
-    />
+      accessibilityState={{ checked: props.checked, disabled: props.disabled }}
+      onPress={handlePress}
+      {...pan.panHandlers}
+      style={{ width: TRACK_W, height: TRACK_H, padding: INSET }}
+      class={`rounded-full justify-center transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring ${
+        props.disabled ? "opacity-45" : ""
+      } ${props.checked ? "bg-success" : "bg-muted-foreground/30"}`}
+    >
+      {/* Liquid Glass Morphing Capsule Knob */}
+      <View
+        style={{
+          width: KNOB_W,
+          height: KNOB_H,
+          borderRadius: KNOB_H / 2,
+          glassEffect: "clear interactive",
+          backdropFilter: "blur(10px)",
+          transform: [
+            { translateX },
+            { scale: lensScale },
+          ],
+        }}
+        class="shadow-sm overflow-hidden"
+      >
+        {/* Crisp white resting shell that dissolves to reveal pure clear Liquid Glass on press/drag */}
+        <View
+          style={{ opacity: solidOpacity }}
+          class="flex-1 rounded-full bg-primary-foreground"
+        />
+      </View>
+    </View>
   );
 }
 

@@ -9,7 +9,6 @@ fn main() {
     }
 
     println!("cargo:rerun-if-changed=src/apple_bridge.swift");
-    println!("cargo:rerun-if-changed=src/apple_controls.swift");
 
     let target = env::var("TARGET").unwrap_or_default();
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "aarch64".into());
@@ -40,7 +39,6 @@ fn main() {
             "-module-name",
             "StrangerAppleBridge",
             "src/apple_bridge.swift",
-            "src/apple_controls.swift",
             "-o",
             lib_path.to_str().expect("valid utf8 lib path"),
         ])
@@ -48,7 +46,7 @@ fn main() {
         .expect("failed to invoke xcrun swiftc");
 
     if !status.success() {
-        panic!("swiftc failed building Swift Apple bridge/controls for {swift_target}");
+        panic!("swiftc failed building src/apple_bridge.swift for {swift_target}");
     }
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
@@ -97,9 +95,6 @@ fn main() {
                 }
             }
         }
-        println!("cargo:rustc-link-lib=framework=UIKit");
-    } else {
-        println!("cargo:rustc-link-lib=framework=AppKit");
     }
 
     println!("cargo:rustc-link-lib=static=stranger_apple_bridge");
