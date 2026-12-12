@@ -332,6 +332,25 @@ settings:
   allowLanDesc: Share proxy access with other devices on the local network
   ipv6Title: IPv6 Support
   ipv6Desc: Allow IPv6 traffic routing and AAAA record resolution
+  unifiedDelayTitle: Unified Delay
+  unifiedDelayDesc: Remove protocol handshake variance during latency tests for fairer comparison
+  dnsOverrideTitle: DNS Override
+  dnsOverrideDesc: "Override core DNS (%{mode} · %{ns} primary / %{fb} fallback)"
+  dnsConfigure: Configure DNS
+  dnsModalTitle: DNS Override Configuration
+  dnsModalSub: When enabled, overrides the dns section compiled into mihomo runtime config
+  dnsEnhancedMode: Enhanced Mode
+  dnsFakeIpRange: Fake-IP Range
+  dnsIpv6Label: DNS IPv6
+  dnsUseHostsLabel: Use System Hosts
+  dnsDefaultNs: Default DNS (bootstrap for DoH, comma-separated)
+  dnsNameserver: Primary Nameservers (comma-separated)
+  dnsFallback: Fallback Nameservers (comma-separated)
+  dnsFakeIpFilter: Fake-IP Filter Domains (comma-separated)
+  dnsResetDefault: Reset Recommended
+  dnsSaveApply: Save & Apply
+  logLevelLabel: Log Level
+  logLevelDesc: Control verbosity of mihomo logs recorded in Runtime Logs
   saveNetwork: Save Network Options
   appearanceTitle: Appearance & Language
   themeLabel: Appearance

@@ -332,6 +332,25 @@ settings:
   allowLanDesc: 开启后同局域网设备可通过本机地址与端口共享代理
   ipv6Title: IPv6 支持
   ipv6Desc: 允许内核处理与转发 IPv6 流量及 AAAA 记录解析
+  unifiedDelayTitle: 统一延迟
+  unifiedDelayDesc: 测速时剔除协议握手差异，客观比较各协议节点的真实响应延迟
+  dnsOverrideTitle: DNS 覆写
+  dnsOverrideDesc: "启用自定义 DNS（%{mode} · %{ns} 个主上游 / %{fb} 个备用上游）"
+  dnsConfigure: 配置 DNS
+  dnsModalTitle: DNS 覆写配置
+  dnsModalSub: 启用后将直接覆写最终提交给 mihomo 内核的 dns 配置块
+  dnsEnhancedMode: 增强模式
+  dnsFakeIpRange: Fake-IP 网段
+  dnsIpv6Label: DNS IPv6 解析
+  dnsUseHostsLabel: 读取系统 Hosts
+  dnsDefaultNs: 默认 DNS（用于解析 DoH 域名，逗号分隔）
+  dnsNameserver: 主上游 DNS（逗号分隔）
+  dnsFallback: 备用 / 境外 DNS（逗号分隔）
+  dnsFakeIpFilter: Fake-IP 过滤域名（逗号分隔）
+  dnsResetDefault: 恢复推荐值
+  dnsSaveApply: 保存并应用
+  logLevelLabel: 日志等级
+  logLevelDesc: 控制 mihomo 内核输出到「运行日志」的详细程度
   saveNetwork: 保存网络参数
   appearanceTitle: 外观与语言
   themeLabel: 主题外观

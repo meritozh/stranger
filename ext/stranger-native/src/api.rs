@@ -189,10 +189,17 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                         "mixed-port": updated.mixed_port,
                         "allow-lan": updated.allow_lan,
                         "ipv6": updated.ipv6,
+                        "unified-delay": updated.unified_delay,
                         "mode": updated.outbound_mode,
                         "log-level": updated.log_level,
                     }),
                 );
+                if payload.get("dnsOverrideEnabled").is_some()
+                    || payload.get("dnsOverride").is_some()
+                    || payload.get("unifiedDelay").is_some()
+                {
+                    let _ = apply_config_if_running(&updated);
+                }
             }
             log_store::enforce_limits(updated.log_max_entries, updated.log_max_disk_mb);
             mihomo_client::ensure_telemetry_collectors(&updated);

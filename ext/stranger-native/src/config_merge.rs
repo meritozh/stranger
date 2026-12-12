@@ -519,6 +519,60 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
         Value::String("log-level".into()),
         Value::String(settings.log_level.clone()),
     );
+    root.insert(
+        Value::String("unified-delay".into()),
+        Value::Bool(settings.unified_delay),
+    );
+
+    if settings.dns_override_enabled {
+        let d = &settings.dns_override;
+        let mut dns = Mapping::new();
+        dns.insert(Value::String("enable".into()), Value::Bool(true));
+        dns.insert(Value::String("ipv6".into()), Value::Bool(d.ipv6));
+        dns.insert(Value::String("use-hosts".into()), Value::Bool(d.use_hosts));
+        dns.insert(
+            Value::String("enhanced-mode".into()),
+            Value::String(if d.enhanced_mode == "redir-host" {
+                "redir-host".into()
+            } else {
+                "fake-ip".into()
+            }),
+        );
+        if !d.fake_ip_range.trim().is_empty() {
+            dns.insert(
+                Value::String("fake-ip-range".into()),
+                Value::String(d.fake_ip_range.trim().to_string()),
+            );
+        }
+        let to_seq = |list: &[String]| -> Value {
+            Value::Sequence(
+                list.iter()
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| Value::String(s.to_string()))
+                    .collect(),
+            )
+        };
+        if !d.default_nameserver.is_empty() {
+            dns.insert(
+                Value::String("default-nameserver".into()),
+                to_seq(&d.default_nameserver),
+            );
+        }
+        if !d.nameserver.is_empty() {
+            dns.insert(Value::String("nameserver".into()), to_seq(&d.nameserver));
+        }
+        if !d.fallback.is_empty() {
+            dns.insert(Value::String("fallback".into()), to_seq(&d.fallback));
+        }
+        if !d.fake_ip_filter.is_empty() {
+            dns.insert(
+                Value::String("fake-ip-filter".into()),
+                to_seq(&d.fake_ip_filter),
+            );
+        }
+        root.insert(Value::String("dns".into()), Value::Mapping(dns));
+    }
 
     if settings.tun_enabled {
         let mut tun = Mapping::new();

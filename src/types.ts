@@ -1,6 +1,19 @@
 export type OutboundMode = "rule" | "global" | "direct";
 export type ControllerMode = "local" | "remote";
 export type TunStack = "gvisor" | "mixed" | "system";
+export type LogLevelChoice = "debug" | "info" | "warning" | "error" | "silent";
+export type DnsEnhancedMode = "fake-ip" | "redir-host";
+
+export interface DnsOverrideConfig {
+  enhancedMode: DnsEnhancedMode;
+  fakeIpRange: string;
+  ipv6: boolean;
+  useHosts: boolean;
+  defaultNameserver: string[];
+  nameserver: string[];
+  fallback: string[];
+  fakeIpFilter: string[];
+}
 export type ThemeChoice = "system" | "light" | "dark";
 export type LanguageChoice = "system" | "zh" | "en";
 
@@ -23,8 +36,11 @@ export interface AppSettings {
   mixedPort: number;
   allowLan: boolean;
   ipv6: boolean;
+  unifiedDelay: boolean;
+  dnsOverrideEnabled: boolean;
+  dnsOverride: DnsOverrideConfig;
   outboundMode: OutboundMode;
-  logLevel: string;
+  logLevel: LogLevelChoice;
   logMaxEntries: number;
   logMaxDiskMb: number;
   tunEnabled: boolean;

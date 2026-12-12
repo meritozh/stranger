@@ -17,6 +17,12 @@ pub struct AppSettings {
     pub allow_lan: bool,
     #[serde(default = "default_true")]
     pub ipv6: bool,
+    #[serde(default = "default_true")]
+    pub unified_delay: bool,
+    #[serde(default)]
+    pub dns_override_enabled: bool,
+    #[serde(default)]
+    pub dns_override: DnsOverrideConfig,
     #[serde(default = "default_outbound_mode")]
     pub outbound_mode: String, // "rule" | "global" | "direct"
     #[serde(default = "default_log_level")]
@@ -72,6 +78,9 @@ impl Default for AppSettings {
             mixed_port: default_mixed_port(),
             allow_lan: false,
             ipv6: true,
+            unified_delay: true,
+            dns_override_enabled: false,
+            dns_override: DnsOverrideConfig::default(),
             outbound_mode: default_outbound_mode(),
             log_level: default_log_level(),
             log_max_entries: default_log_max_entries(),
@@ -110,6 +119,67 @@ impl AppSettings {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DnsOverrideConfig {
+    #[serde(default = "default_enhanced_mode")]
+    pub enhanced_mode: String, // "fake-ip" | "redir-host"
+    #[serde(default = "default_fake_ip_range")]
+    pub fake_ip_range: String,
+    #[serde(default)]
+    pub ipv6: bool,
+    #[serde(default = "default_true")]
+    pub use_hosts: bool,
+    #[serde(default = "default_dns_bootstrap")]
+    pub default_nameserver: Vec<String>,
+    #[serde(default = "default_dns_nameserver")]
+    pub nameserver: Vec<String>,
+    #[serde(default = "default_dns_fallback")]
+    pub fallback: Vec<String>,
+    #[serde(default = "default_fake_ip_filter")]
+    pub fake_ip_filter: Vec<String>,
+}
+
+fn default_enhanced_mode() -> String { "fake-ip".into() }
+fn default_fake_ip_range() -> String { "198.18.0.1/16".into() }
+fn default_dns_bootstrap() -> Vec<String> {
+    vec!["223.5.5.5".into(), "119.29.29.29".into()]
+}
+fn default_dns_nameserver() -> Vec<String> {
+    vec![
+        "https://doh.pub/dns-query".into(),
+        "https://dns.alidns.com/dns-query".into(),
+    ]
+}
+fn default_dns_fallback() -> Vec<String> {
+    vec![
+        "https://1.1.1.1/dns-query".into(),
+        "https://dns.google/dns-query".into(),
+    ]
+}
+fn default_fake_ip_filter() -> Vec<String> {
+    vec![
+        "*.lan".into(),
+        "*.local".into(),
+        "+.msftconnecttest.com".into(),
+        "localhost.ptlogin2.qq.com".into(),
+    ]
+}
+
+impl Default for DnsOverrideConfig {
+    fn default() -> Self {
+        Self {
+            enhanced_mode: default_enhanced_mode(),
+            fake_ip_range: default_fake_ip_range(),
+            ipv6: false,
+            use_hosts: true,
+            default_nameserver: default_dns_bootstrap(),
+            nameserver: default_dns_nameserver(),
+            fallback: default_dns_fallback(),
+            fake_ip_filter: default_fake_ip_filter(),
+        }
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergePlan {
