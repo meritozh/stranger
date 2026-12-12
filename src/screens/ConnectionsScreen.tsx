@@ -86,7 +86,7 @@ export function ConnectionsScreen() {
     { key: "process", title: t("connections.colProcess"), width: 150, sortable: true },
     { key: "host", title: t("connections.colHost"), width: 190, sortable: true },
     { key: "time", title: t("connections.colTime"), width: 78, sortable: true },
-    { key: "status", title: t("connections.colStatus"), width: 72, sortable: true },
+    { key: "status", title: t("connections.colStatus"), width: 84, sortable: true },
     { key: "rule", title: t("connections.colRule"), width: 200, sortable: true },
     { key: "uploadSpeed", title: t("connections.colUpSpeed"), width: 88, align: "end", sortable: true },
     { key: "downloadSpeed", title: t("connections.colDownSpeed"), width: 88, align: "end", sortable: true },
