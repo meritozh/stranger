@@ -13,7 +13,7 @@ describe("Stranger App", () => {
 
     // Navigate to Connections & Logs
     await app.press("连接");
-    expect(app.shows("暂无活跃连接") || app.shows("断开全部")).toBe(true);
+    expect(app.shows("暂无连接记录") || app.shows("断开全部")).toBe(true);
 
     // Navigate to Profiles & Overrides and open YAML code editor
     await app.press("配置");

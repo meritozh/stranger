@@ -82,6 +82,7 @@ export const proxyProviders = signal<Record<string, ProxyProviderItem>>({});
 export const delayOverrides = signal<Record<string, number>>({});
 
 export const connections = signal<ConnectionItem[]>([]);
+export const connectionsPaused = signal(false);
 export const connectionsTotals = signal<{ up: number; down: number }>({ up: 0, down: 0 });
 
 export const rules = signal<RuleItem[]>([]);
@@ -137,7 +138,8 @@ export async function refreshProxies() {
   }
 }
 
-export async function refreshConnections() {
+export async function refreshConnections(force = false) {
+  if (connectionsPaused() && !force) return;
   try {
     const res = await api.listConnections();
     batch(() => {

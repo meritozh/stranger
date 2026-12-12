@@ -264,13 +264,17 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
         }
 
         // ---- Connections ----
-        "/connections/list" => mihomo_client::get_json(&settings, "/connections", 4)?,
+        "/connections/list" => mihomo_client::list_tracked_connections(&settings),
         "/connections/close" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
             let path = format!("/connections/{}", mihomo_client::percent_encode(id));
             mihomo_client::delete_req(&settings, &path)?
         }
         "/connections/close-all" => mihomo_client::delete_req(&settings, "/connections")?,
+        "/connections/clear-closed" => {
+            mihomo_client::clear_closed_connections();
+            json!({ "ok": true })
+        }
 
         // ---- Rules ----
         "/rules/list" => {

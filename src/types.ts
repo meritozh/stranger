@@ -155,11 +155,18 @@ export interface ConnectionMetadata {
 }
 
 export interface ConnectionItem {
+  seq: number;
   id: string;
+  status: "active" | "closed";
   metadata: ConnectionMetadata;
   upload: number;
   download: number;
+  uploadSpeed: number;
+  downloadSpeed: number;
+  maxUploadSpeed: number;
+  maxDownloadSpeed: number;
   start: string;
+  closedAt?: number | null;
   chains: string[];
   rule: string;
   rulePayload: string;
@@ -168,6 +175,8 @@ export interface ConnectionItem {
 export interface ConnectionsResponse {
   downloadTotal: number;
   uploadTotal: number;
+  activeCount?: number;
+  closedCount?: number;
   memory?: number;
   connections: ConnectionItem[] | null;
 }

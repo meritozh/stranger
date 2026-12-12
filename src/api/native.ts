@@ -54,6 +54,7 @@ export const api = {
   listConnections: () => nativeCall<ConnectionsResponse>("/connections/list"),
   closeConnection: (id: string) => nativeCall<{ ok: boolean }>("/connections/close", { id }),
   closeAllConnections: () => nativeCall<{ ok: boolean }>("/connections/close-all"),
+  clearClosedConnections: () => nativeCall<{ ok: boolean }>("/connections/clear-closed"),
 
   listRules: () =>
     nativeCall<{

@@ -315,3 +315,201 @@ pub fn telemetry_snapshot(settings: &AppSettings) -> TelemetrySnapshot {
         logs: st.logs.iter().cloned().collect(),
     }
 }
+
+// ---- Per-Connection Speed & Closed-History Tracker (Stash-style Connections Monitor) ----
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackedConnection {
+    pub seq: u64,
+    pub id: String,
+    pub status: String, // "active" | "closed"
+    pub metadata: Value,
+    pub upload: u64,
+    pub download: u64,
+    pub upload_speed: u64,
+    pub download_speed: u64,
+    pub max_upload_speed: u64,
+    pub max_download_speed: u64,
+    pub start: String,
+    pub closed_at: Option<u64>,
+    pub chains: Vec<String>,
+    pub rule: String,
+    pub rule_payload: String,
+}
+
+struct ConnectionTrackerState {
+    next_seq: u64,
+    last_sample_ms: u128,
+    items: std::collections::HashMap<String, TrackedConnection>,
+    upload_total: u64,
+    download_total: u64,
+}
+
+impl Default for ConnectionTrackerState {
+    fn default() -> Self {
+        Self {
+            next_seq: 1,
+            last_sample_ms: 0,
+            items: std::collections::HashMap::new(),
+            upload_total: 0,
+            download_total: 0,
+        }
+    }
+}
+
+static CONN_TRACKER: OnceLock<Mutex<ConnectionTrackerState>> = OnceLock::new();
+
+fn conn_tracker() -> &'static Mutex<ConnectionTrackerState> {
+    CONN_TRACKER.get_or_init(|| Mutex::new(ConnectionTrackerState::default()))
+}
+
+fn now_millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0)
+}
+
+pub fn clear_closed_connections() {
+    let mut st = conn_tracker().lock().unwrap();
+    st.items.retain(|_, c| c.status == "active");
+}
+
+pub fn list_tracked_connections(settings: &AppSettings) -> Value {
+    let live = get_json(settings, "/connections", 4).ok();
+    let now_ms = now_millis();
+    let now_s = storage::now_secs();
+
+    let mut st = conn_tracker().lock().unwrap();
+    let dt_ms = if st.last_sample_ms > 0 && now_ms > st.last_sample_ms {
+        (now_ms - st.last_sample_ms).max(100)
+    } else {
+        1000
+    };
+    st.last_sample_ms = now_ms;
+
+    let mut seen_active = std::collections::HashSet::new();
+
+    if let Some(ref resp) = live {
+        st.upload_total = resp.get("uploadTotal").and_then(|v| v.as_u64()).unwrap_or(st.upload_total);
+        st.download_total = resp.get("downloadTotal").and_then(|v| v.as_u64()).unwrap_or(st.download_total);
+
+        if let Some(arr) = resp.get("connections").and_then(|v| v.as_array()) {
+            for raw in arr {
+                let Some(id) = raw.get("id").and_then(|v| v.as_str()) else {
+                    continue;
+                };
+                seen_active.insert(id.to_string());
+                let up = raw.get("upload").and_then(|v| v.as_u64()).unwrap_or(0);
+                let down = raw.get("download").and_then(|v| v.as_u64()).unwrap_or(0);
+                let metadata = raw.get("metadata").cloned().unwrap_or_else(|| json!({}));
+                let start = raw
+                    .get("start")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let chains: Vec<String> = raw
+                    .get("chains")
+                    .and_then(|v| v.as_array())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let rule = raw
+                    .get("rule")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let rule_payload = raw
+                    .get("rulePayload")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+
+                if let Some(existing) = st.items.get_mut(id) {
+                    let up_delta = up.saturating_sub(existing.upload);
+                    let down_delta = down.saturating_sub(existing.download);
+                    let up_spd = ((up_delta as u128) * 1000 / dt_ms) as u64;
+                    let down_spd = ((down_delta as u128) * 1000 / dt_ms) as u64;
+                    existing.status = "active".into();
+                    existing.upload = up;
+                    existing.download = down;
+                    existing.upload_speed = up_spd;
+                    existing.download_speed = down_spd;
+                    existing.max_upload_speed = existing.max_upload_speed.max(up_spd);
+                    existing.max_download_speed = existing.max_download_speed.max(down_spd);
+                    existing.metadata = metadata;
+                    existing.chains = chains;
+                    existing.rule = rule;
+                    existing.rule_payload = rule_payload;
+                    existing.closed_at = None;
+                } else {
+                    let seq = st.next_seq;
+                    st.next_seq += 1;
+                    st.items.insert(
+                        id.to_string(),
+                        TrackedConnection {
+                            seq,
+                            id: id.to_string(),
+                            status: "active".into(),
+                            metadata,
+                            upload: up,
+                            download: down,
+                            upload_speed: 0,
+                            download_speed: 0,
+                            max_upload_speed: 0,
+                            max_download_speed: 0,
+                            start,
+                            closed_at: None,
+                            chains,
+                            rule,
+                            rule_payload,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    // Mark previously active connections that disappeared as closed
+    for (id, item) in st.items.iter_mut() {
+        if item.status == "active" && !seen_active.contains(id) {
+            item.status = "closed".into();
+            item.upload_speed = 0;
+            item.download_speed = 0;
+            item.closed_at = Some(now_s);
+        }
+    }
+
+    // Cap closed history at 400 newest items
+    let mut closed_keys: Vec<(u64, String)> = st
+        .items
+        .iter()
+        .filter(|(_, c)| c.status == "closed")
+        .map(|(k, c)| (c.seq, k.clone()))
+        .collect();
+    if closed_keys.len() > 400 {
+        closed_keys.sort_by_key(|(seq, _)| *seq);
+        let to_remove = closed_keys.len() - 400;
+        for (_, key) in closed_keys.into_iter().take(to_remove) {
+            st.items.remove(&key);
+        }
+    }
+
+    let mut list: Vec<TrackedConnection> = st.items.values().cloned().collect();
+    list.sort_by(|a, b| b.seq.cmp(&a.seq));
+
+    let active_count = list.iter().filter(|c| c.status == "active").count();
+    let closed_count = list.len().saturating_sub(active_count);
+
+    json!({
+        "downloadTotal": st.download_total,
+        "uploadTotal": st.upload_total,
+        "activeCount": active_count,
+        "closedCount": closed_count,
+        "connections": list,
+    })
+}
