@@ -1,4 +1,4 @@
-import { batch, setColorScheme, signal } from "nsh";
+import { batch, setColorScheme, platform, signal } from "nsh";
 import { setLocale, t } from "nsh/i18n";
 import { api } from "../api/native";
 import type {
@@ -86,6 +86,13 @@ const DEFAULT_TELEMETRY: TelemetrySnapshot = {
   history: [],
   logs: [],
 };
+
+/**
+ * iOS NEPacketTunnelProvider runs inside a strict app sandbox and cannot inspect
+ * other apps' process names; automatically disable By-Process / PROCESS-NAME UI on iOS.
+ */
+export const isIOS = platform.os === "ios";
+export const supportsProcessRouting = platform.os !== "ios";
 
 export const activeTab = signal<TabId>("dashboard");
 export const coreStatus = signal<CoreStatus>(DEFAULT_STATUS, {

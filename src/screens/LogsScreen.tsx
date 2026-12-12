@@ -1,4 +1,4 @@
-import { computed, effect, Scroll, signal, Text, View } from "nsh";
+import { computed, effect, Scroll, platform, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { api, formatBytes } from "../api/native";
 import { showToast, telemetry } from "../store/appStore";
@@ -73,7 +73,7 @@ export function LogsScreen() {
 
   return (
     <View class="flex-1 min-h-0 border-t border-border">
-      <View class="h-12 px-6 flex-row items-center justify-between gap-3 border-b border-border">
+      <View class={`min-h-12 py-2 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border ${platform.desktop ? "px-6" : "px-4"}`}>
         <SelectField<LogFilter>
           compact
           options={[
@@ -93,7 +93,7 @@ export function LogsScreen() {
             value={query()}
             onChange={(v) => query.set(v)}
             placeholder={t("logs.searchPlaceholder")}
-            class="w-60"
+            class="flex-1 min-w-[140px] max-w-[240px]"
           />
           <ActionButton
             label={t("logs.clearLogs")}

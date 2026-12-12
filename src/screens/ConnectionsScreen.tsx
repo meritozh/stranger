@@ -10,6 +10,7 @@ import {
   openQuickRuleModal,
   refreshConnections,
   showToast,
+  supportsProcessRouting,
 } from "../store/appStore";
 import type { ConnectionItem } from "../types";
 import type { ContextMenuEntry } from "../ui";
@@ -87,7 +88,9 @@ export function ConnectionsScreen() {
 
   const tableColumns = computed<DataTableColumn[]>(() => [
     { key: "seq", title: t("connections.colId"), width: 54, align: "end", sortable: true },
-    { key: "process", title: t("connections.colProcess"), width: 150, sortable: true },
+    ...(supportsProcessRouting
+      ? [{ key: "process", title: t("connections.colProcess"), width: 150, sortable: true }]
+      : []),
     { key: "host", title: t("connections.colHost"), width: 190, sortable: true },
     { key: "time", title: t("connections.colTime"), width: 78, sortable: true },
     { key: "status", title: t("connections.colStatus"), width: 84, sortable: true },
@@ -458,7 +461,7 @@ export function ConnectionsScreen() {
       </If>
 
       <View class="flex-1 min-w-0 min-h-0">
-        <View class="h-12 px-4 flex-row items-center justify-between gap-3 border-b border-border">
+        <View class="min-h-12 py-2 px-4 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border">
           <SegmentedControl<StatusFilter>
             compact
             options={[
@@ -545,7 +548,7 @@ export function ConnectionsScreen() {
                     openQuickRuleModal({ ruleType: "DOMAIN", payload: host }),
                 },
               ];
-              if (proc) {
+              if (supportsProcessRouting && proc) {
                 menuItems.push({
                   type: "item",
                   id: "rule-proc",
@@ -676,7 +679,7 @@ export function ConnectionsScreen() {
                       })
                     }
                   />
-                  <If when={Boolean(conn().metadata.process)}>
+                  <If when={supportsProcessRouting && Boolean(conn().metadata.process)}>
                     <ActionButton
                       label={t("customRules.ruleForProcess")}
                       icon="plus"

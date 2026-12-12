@@ -1,4 +1,4 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { computed, Scroll, platform, signal, Text, View } from "nsh";
 import type { EditorRef } from "nsh/base";
 import { t } from "nsh/i18n";
 import { api, formatBytes, formatExpireDate, formatTimeAgo } from "../api/native";
@@ -24,6 +24,7 @@ import {
   ProgressBar,
   SectionHeader,
   SegmentedControl,
+  SelectField,
   StatusPill,
   TextField,
   ToggleSwitch,
@@ -316,34 +317,70 @@ export function ProfilesScreen() {
           <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
             <Card class="p-3.5">
               <View class="flex-row items-center justify-between flex-wrap gap-3">
-              <SegmentedControl<SubTab>
-                options={[
-                  {
-                    value: "profiles",
-                    label: t("profiles.tabProfiles", { count: profiles().length }),
-                  },
-                  {
-                    value: "nodes",
-                    label: t("customNodes.tabNodes", { count: customNodes().length }),
-                  },
-                  {
-                    value: "overrides",
-                    label: t("profiles.tabOverrides", {
-                      enabled: overrides().filter((o) => o.enabled).length,
-                      total: overrides().length,
-                    }),
-                  },
-                  {
-                    value: "compose",
-                    label: t("mergePlan.tabCompose"),
-                  },
-                ]}
-                value={subTab}
-                onChange={(v) => {
-                  subTab.set(v);
-                  if (v === "compose") void refreshMergePlan();
-                }}
-              />
+              <If
+                when={platform.desktop}
+                else={
+                  <SelectField<SubTab>
+                    compact
+                    options={[
+                      {
+                        value: "profiles",
+                        label: t("profiles.tabProfiles", { count: profiles().length }),
+                      },
+                      {
+                        value: "nodes",
+                        label: t("customNodes.tabNodes", { count: customNodes().length }),
+                      },
+                      {
+                        value: "overrides",
+                        label: t("profiles.tabOverrides", {
+                          enabled: overrides().filter((o) => o.enabled).length,
+                          total: overrides().length,
+                        }),
+                      },
+                      {
+                        value: "compose",
+                        label: t("mergePlan.tabCompose"),
+                      },
+                    ]}
+                    value={subTab}
+                    onChange={(v) => {
+                      subTab.set(v);
+                      if (v === "compose") void refreshMergePlan();
+                    }}
+                    widthClass="w-44"
+                  />
+                }
+              >
+                <SegmentedControl<SubTab>
+                  options={[
+                    {
+                      value: "profiles",
+                      label: t("profiles.tabProfiles", { count: profiles().length }),
+                    },
+                    {
+                      value: "nodes",
+                      label: t("customNodes.tabNodes", { count: customNodes().length }),
+                    },
+                    {
+                      value: "overrides",
+                      label: t("profiles.tabOverrides", {
+                        enabled: overrides().filter((o) => o.enabled).length,
+                        total: overrides().length,
+                      }),
+                    },
+                    {
+                      value: "compose",
+                      label: t("mergePlan.tabCompose"),
+                    },
+                  ]}
+                  value={subTab}
+                  onChange={(v) => {
+                    subTab.set(v);
+                    if (v === "compose") void refreshMergePlan();
+                  }}
+                />
+              </If>
               <View class="flex-row items-center gap-2 flex-wrap">
                 <If when={subTab() === "profiles"}>
                   <ActionButton

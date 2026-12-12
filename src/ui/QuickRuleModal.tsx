@@ -9,6 +9,7 @@ import {
   quickRuleDraft,
   refreshRules,
   showToast,
+  supportsProcessRouting,
 } from "../store/appStore";
 import type { CustomRuleType } from "../types";
 import { ActionButton } from "./Button";

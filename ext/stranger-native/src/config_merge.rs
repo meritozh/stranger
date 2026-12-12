@@ -464,6 +464,17 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
             let lines: Vec<String> = crate::custom_rules::load_rules()
                 .into_iter()
                 .filter(|r| r.enabled && !r.payload.trim().is_empty() && !r.target.trim().is_empty())
+                .filter(|r| {
+                    #[cfg(target_os = "ios")]
+                    {
+                        !r.rule_type.eq_ignore_ascii_case("PROCESS-NAME")
+                    }
+                    #[cfg(not(target_os = "ios"))]
+                    {
+                        let _ = r;
+                        true
+                    }
+                })
                 .map(|r| r.to_clash_rule_line())
                 .collect();
             rule_sources.push(("custom_rules", None, lines));
