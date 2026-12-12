@@ -108,7 +108,7 @@ export function SettingsScreen() {
         <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
           <Text class="text-xs font-medium text-foreground">App Group 共享配置目录</Text>
           <Text class="text-[11px] text-muted-foreground">
-            {coreStatus().dataDir || "group.com.stranger.app"}
+            {coreStatus().dataDir || "group.io.augite.stranger"}
           </Text>
         </View>
       </Card>

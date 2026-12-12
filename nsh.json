@@ -1,6 +1,6 @@
 {
   "name": "Stranger",
-  "id": "com.stranger.app",
+  "id": "io.augite.stranger",
   "version": "1.0.0",
   "build": 1,
   "theme": "theme.json",
@@ -11,13 +11,13 @@
   },
   "macos": {
     "infoPlist": {
-      "StrangerAppGroup": "group.com.stranger.app"
+      "StrangerAppGroup": "group.io.augite.stranger"
     },
     "entitlements": {
       "com.apple.security.app-sandbox": true,
       "com.apple.security.network.client": true,
       "com.apple.security.network.server": true,
-      "com.apple.security.application-groups": ["group.com.stranger.app"],
+      "com.apple.security.application-groups": ["group.io.augite.stranger"],
       "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
     },
     "extensions": [
@@ -27,7 +27,7 @@
           "com.apple.security.app-sandbox": true,
           "com.apple.security.network.client": true,
           "com.apple.security.network.server": true,
-          "com.apple.security.application-groups": ["group.com.stranger.app"],
+          "com.apple.security.application-groups": ["group.io.augite.stranger"],
           "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
         }
       }
@@ -35,11 +35,11 @@
   },
   "ios": {
     "infoPlist": {
-      "StrangerAppGroup": "group.com.stranger.app",
+      "StrangerAppGroup": "group.io.augite.stranger",
       "NSLocalNetworkUsageDescription": "Stranger 需要访问局域网以连接本地或局域网内的代理控制器。"
     },
     "entitlements": {
-      "com.apple.security.application-groups": ["group.com.stranger.app"],
+      "com.apple.security.application-groups": ["group.io.augite.stranger"],
       "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
     },
     "extensions": [
@@ -47,7 +47,7 @@
         "path": "apple/build/ios-iphoneos/PacketTunnel.appex",
         "simulatorPath": "apple/build/ios-iphonesimulator/PacketTunnel.appex",
         "entitlements": {
-          "com.apple.security.application-groups": ["group.com.stranger.app"],
+          "com.apple.security.application-groups": ["group.io.augite.stranger"],
           "com.apple.developer.networking.networkextension": ["packet-tunnel-provider"]
         }
       }
