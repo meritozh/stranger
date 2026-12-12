@@ -197,95 +197,95 @@ function DesktopShell() {
   };
 
   return (
-    <View class="flex-1 flex-row">
-      {/* Native macOS Edge-to-Edge Translucent Sidebar (NSVisualEffectMaterial.sidebar) */}
-      <If when={sidebarOpen()}>
-        <View
-          macos={{
-            backdrop: {
-              material: "sidebar",
-              blending: "behindWindow",
-              state: "followsWindowActiveState",
-            },
-          }}
-          class="w-[232px] border-r border-sidebar-border"
-        >
-          {/* Sidebar TitleBar: padding lives on inner View so TitleBar preserves macOS traffic-light inset */}
-          <TitleBar class="h-[52px]">
-            <View class="flex-1 flex-row items-center justify-end gap-1.5 px-3">
-              <IconButton
-                icon="sidebar"
-                accessibilityLabel="收起侧边栏"
-                onPress={toggleSidebar}
-              />
-            </View>
-          </TitleBar>
-
-          {/* Navigation Sections */}
-          <View class="flex-1 px-3 pt-2 gap-0.5">
-            <Each of={topItems} key={(item) => item.id}>
-              {(item) => <SidebarNavRow item={item()} />}
-            </Each>
-
-            <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
-              资源库
-            </Text>
-            <Each of={libraryItems} key={(item) => item.id}>
-              {(item) => <SidebarNavRow item={item()} />}
-            </Each>
-
-            <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
-              工具与偏好
-            </Text>
-            <Each of={toolItems} key={(item) => item.id}>
-              {(item) => <SidebarNavRow item={item()} />}
-            </Each>
-          </View>
-
-          {/* Quiet Footer Telemetry Strip */}
-          <View class="px-4 py-3 border-t border-sidebar-border gap-1.5">
-            <View class="flex-row items-center justify-between">
-              <View class="flex-row items-center gap-1.5">
-                <View
-                  class={`size-1.5 rounded-full ${
-                    coreStatus().running ? "bg-success" : "bg-muted-foreground/45"
-                  }`}
-                />
-                <Text class="text-xs font-medium text-muted-foreground">
-                  {coreStatus().running ? "PacketTunnel" : "未启动"}
-                </Text>
-              </View>
-              <Text class="text-[11px] text-muted-foreground tabular-nums">
-                {coreStatus().coreVersion ?? "mihomo"}
-              </Text>
-            </View>
-            <View class="flex-row items-center justify-between">
-              <View class="flex-row items-center gap-1">
-                <Icon name="arrowDown" size={11} tone="primary" />
-                <Text class="text-[11px] font-medium text-primary tabular-nums">
-                  {formatSpeed(telemetry().down)}
-                </Text>
-              </View>
-              <View class="flex-row items-center gap-1">
-                <Icon name="arrowUp" size={11} tone="success" />
-                <Text class="text-[11px] font-medium text-success tabular-nums">
-                  {formatSpeed(telemetry().up)}
-                </Text>
-              </View>
-            </View>
-          </View>
-        </View>
-      </If>
-
-      {/* Crisp Opaque macOS Content Canvas + Pure Liquid Glass Toolbar */}
-      <View class="flex-1 min-w-0 bg-background">
-        <TitleBar class="h-[52px]">
+    <View class="flex-1">
+      <View class="flex-1 flex-row">
+        {/* Native macOS Edge-to-Edge Translucent Sidebar (NSVisualEffectMaterial.sidebar) */}
+        <If when={sidebarOpen()}>
           <View
-            class={`flex-1 flex-row items-center justify-between gap-3 ${
-              sidebarOpen() ? "px-6" : "pl-2 pr-6"
-            }`}
+            macos={{
+              backdrop: {
+                material: "sidebar",
+                blending: "behindWindow",
+                state: "followsWindowActiveState",
+              },
+            }}
+            class="w-[232px] border-r border-sidebar-border"
           >
-            <View class="flex-row items-center gap-2.5">
+            {/* Sidebar TitleBar: padding lives on inner View so TitleBar preserves macOS traffic-light inset */}
+            <TitleBar class="h-[52px]">
+              <View class="flex-1 flex-row items-center justify-end gap-1.5 px-3">
+                <IconButton
+                  icon="sidebar"
+                  accessibilityLabel="收起侧边栏"
+                  onPress={toggleSidebar}
+                />
+              </View>
+            </TitleBar>
+
+            {/* Navigation Sections */}
+            <View class="flex-1 px-3 pt-2 gap-0.5">
+              <Each of={topItems} key={(item) => item.id}>
+                {(item) => <SidebarNavRow item={item()} />}
+              </Each>
+
+              <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
+                资源库
+              </Text>
+              <Each of={libraryItems} key={(item) => item.id}>
+                {(item) => <SidebarNavRow item={item()} />}
+              </Each>
+
+              <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
+                工具与偏好
+              </Text>
+              <Each of={toolItems} key={(item) => item.id}>
+                {(item) => <SidebarNavRow item={item()} />}
+              </Each>
+            </View>
+
+            {/* Quiet Footer Telemetry Strip */}
+            <View class="px-4 py-3 border-t border-sidebar-border gap-1.5">
+              <View class="flex-row items-center justify-between">
+                <View class="flex-row items-center gap-1.5">
+                  <View
+                    class={`size-1.5 rounded-full ${
+                      coreStatus().running ? "bg-success" : "bg-muted-foreground/45"
+                    }`}
+                  />
+                  <Text class="text-xs font-medium text-muted-foreground">
+                    {coreStatus().running ? "PacketTunnel" : "未启动"}
+                  </Text>
+                </View>
+                <Text class="text-[11px] text-muted-foreground tabular-nums">
+                  {coreStatus().coreVersion ?? "mihomo"}
+                </Text>
+              </View>
+              <View class="flex-row items-center justify-between">
+                <View class="flex-row items-center gap-1">
+                  <Icon name="arrowDown" size={11} tone="primary" />
+                  <Text class="text-[11px] font-medium text-primary tabular-nums">
+                    {formatSpeed(telemetry().down)}
+                  </Text>
+                </View>
+                <View class="flex-row items-center gap-1">
+                  <Icon name="arrowUp" size={11} tone="success" />
+                  <Text class="text-[11px] font-medium text-success tabular-nums">
+                    {formatSpeed(telemetry().up)}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </If>
+
+        {/* Crisp Opaque macOS Content Canvas */}
+        <View class="flex-1 min-w-0 bg-background">
+          <TitleBar class="h-[52px]">
+            <View
+              class={`flex-1 flex-row items-center gap-2.5 ${
+                sidebarOpen() ? "pl-6 pr-[340px]" : "pl-2 pr-[340px]"
+              }`}
+            >
               <If when={!sidebarOpen()}>
                 <IconButton
                   icon="sidebar"
@@ -297,39 +297,42 @@ function DesktopShell() {
                 {PAGE_TITLES[activeTab()]}
               </Text>
             </View>
+          </TitleBar>
 
-            {/* Apple macOS 27 Pure Liquid Glass Floating Toolbar Group */}
-            <View class="flex-row items-center gap-2">
-              <IconButton
-                icon="refresh"
-                accessibilityLabel="刷新状态"
-                onPress={handleToolbarRefresh}
-              />
+          <ScreenContent />
+        </View>
+      </View>
 
-              <View class="w-[186px]">
-                <SegmentedControl<OutboundMode>
-                  variant="glass"
-                  compact
-                  options={[
-                    { value: "rule", label: "规则" },
-                    { value: "global", label: "全局" },
-                    { value: "direct", label: "直连" },
-                  ]}
-                  value={() => coreStatus().mode}
-                  onChange={(m) => void switchOutboundMode(m)}
-                />
-              </View>
+      {/* Window-anchored Trailing Liquid Glass Toolbar: stays completely stationary when sidebar toggles */}
+      <View
+        desktop={{ windowDrag: false }}
+        class="absolute top-0 right-6 h-[52px] flex-row items-center gap-2"
+      >
+        <IconButton
+          icon="refresh"
+          accessibilityLabel="刷新状态"
+          onPress={handleToolbarRefresh}
+        />
 
-              <ToolbarStatusButton
-                running={coreStatus().running}
-                busy={busyAction() === "start" || busyAction() === "stop"}
-                onPress={() => void toggleCoreRunning()}
-              />
-            </View>
-          </View>
-        </TitleBar>
+        <View class="w-[186px]">
+          <SegmentedControl<OutboundMode>
+            variant="glass"
+            compact
+            options={[
+              { value: "rule", label: "规则" },
+              { value: "global", label: "全局" },
+              { value: "direct", label: "直连" },
+            ]}
+            value={() => coreStatus().mode}
+            onChange={(m) => void switchOutboundMode(m)}
+          />
+        </View>
 
-        <ScreenContent />
+        <ToolbarStatusButton
+          running={coreStatus().running}
+          busy={busyAction() === "start" || busyAction() === "stop"}
+          onPress={() => void toggleCoreRunning()}
+        />
       </View>
     </View>
   );
