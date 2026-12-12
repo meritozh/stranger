@@ -1,6 +1,7 @@
 export { ActionButton, GLASS_INTERACTIVE, GLASS_REGULAR, IconButton, ToolbarStatusButton } from "./Button";
 export type { ButtonSize, ButtonVariant } from "./Button";
 export { ModalDialog } from "./Dialog";
+export { QuickRuleModal } from "./QuickRuleModal";
 export { Icon } from "./Icon";
 export type { IconName, IconTone } from "./Icon";
 export { CodeEditor } from "./CodeEditor";

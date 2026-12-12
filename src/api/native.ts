@@ -4,6 +4,9 @@ import type {
   AppSettings,
   ConnectionsResponse,
   CoreStatus,
+  CustomNodeMeta,
+  CustomRule,
+  CustomRuleType,
   DnsQueryResult,
   IpCheckResult,
   LogStorageStats,
@@ -110,6 +113,34 @@ export const api = {
       { id },
     ),
   previewMergedConfig: () => nativeCall<MergePreview>("/profiles/preview-merged"),
+  toggleProfileMerge: (id: string, enabled: boolean) =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/toggle-merge",
+      { id, enabled },
+    ),
+
+  listCustomNodes: () => nativeCall<{ nodes: CustomNodeMeta[] }>("/custom-nodes/list"),
+  importCustomNodeUri: (uri: string) =>
+    nativeCall<{ added: number; nodes: CustomNodeMeta[] }>("/custom-nodes/import-uri", { uri }),
+  toggleCustomNode: (id: string, enabled: boolean) =>
+    nativeCall<{ nodes: CustomNodeMeta[] }>("/custom-nodes/toggle", { id, enabled }),
+  deleteCustomNode: (id: string) =>
+    nativeCall<{ nodes: CustomNodeMeta[] }>("/custom-nodes/delete", { id }),
+
+  listCustomRules: () => nativeCall<{ rules: CustomRule[] }>("/custom-rules/list"),
+  createCustomRule: (params: {
+    ruleType: CustomRuleType;
+    payload: string;
+    target: string;
+    note?: string;
+  }) =>
+    nativeCall<{ rule: CustomRule; rules: CustomRule[] }>("/custom-rules/create", params),
+  toggleCustomRule: (id: string, enabled: boolean) =>
+    nativeCall<{ rules: CustomRule[] }>("/custom-rules/toggle", { id, enabled }),
+  moveCustomRule: (id: string, direction: "up" | "down") =>
+    nativeCall<{ rules: CustomRule[] }>("/custom-rules/move", { id, direction }),
+  deleteCustomRule: (id: string) =>
+    nativeCall<{ rules: CustomRule[] }>("/custom-rules/delete", { id }),
 
   listOverrides: () => nativeCall<{ overrides: OverrideMeta[] }>("/overrides/list"),
   createOverride: (name: string, description: string, content: string) =>

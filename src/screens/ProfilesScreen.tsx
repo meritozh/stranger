@@ -4,6 +4,7 @@ import { t } from "nsh/i18n";
 import { api, formatBytes, formatExpireDate, formatTimeAgo } from "../api/native";
 import {
   activeProfileId,
+  customNodes,
   overrides,
   profiles,
   refreshProxies,
@@ -26,7 +27,7 @@ import {
   ToggleSwitch,
 } from "../ui";
 
-type SubTab = "profiles" | "overrides";
+type SubTab = "profiles" | "nodes" | "overrides";
 
 export function ProfilesScreen() {
   const subTab = signal<SubTab>("profiles");
@@ -35,6 +36,9 @@ export function ProfilesScreen() {
   const showUrlModal = signal(false);
   const urlInput = signal("");
   const nameInput = signal("");
+
+  const showNodeModal = signal(false);
+  const nodeUriInput = signal("");
 
   const showCreateModal = signal<"profile" | "override" | null>(null);
   const createName = signal("");
@@ -232,6 +236,65 @@ export function ProfilesScreen() {
     }
   };
 
+  const handleToggleMerge = async (id: string, enabled: boolean) => {
+    try {
+      const res = await api.toggleProfileMerge(id, enabled);
+      profiles.set(res.profiles);
+      showToast(
+        enabled ? t("customNodes.mergeEnabledToast") : t("customNodes.mergeDisabledToast"),
+        "success",
+      );
+      await Promise.all([refreshProxies(), refreshRules()]);
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
+  const handleImportNodeUri = async () => {
+    const uri = nodeUriInput().trim();
+    if (!uri) return;
+    busy.set("import-node");
+    try {
+      const res = await api.importCustomNodeUri(uri);
+      animateLayout("ease");
+      customNodes.set(res.nodes);
+      nodeUriInput.set("");
+      showNodeModal.set(false);
+      showToast(t("customNodes.addedToast", { count: res.added }), "success");
+      await Promise.all([refreshProxies(), refreshRules()]);
+    } catch (err) {
+      showToast(String(err), "error");
+    } finally {
+      busy.set(null);
+    }
+  };
+
+  const handleToggleCustomNode = async (id: string, enabled: boolean) => {
+    try {
+      const res = await api.toggleCustomNode(id, enabled);
+      customNodes.set(res.nodes);
+      showToast(
+        enabled ? t("customNodes.enabledToast") : t("customNodes.disabledToast"),
+        "success",
+      );
+      await refreshProxies();
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
+  const handleDeleteCustomNode = async (id: string) => {
+    try {
+      const res = await api.deleteCustomNode(id);
+      animateLayout("ease");
+      customNodes.set(res.nodes);
+      showToast(t("customNodes.deletedToast"), "info");
+      await refreshProxies();
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
   const handleDeleteOverride = async (id: string) => {
     try {
       const res = await api.deleteOverride(id);
@@ -257,6 +320,10 @@ export function ProfilesScreen() {
                     label: t("profiles.tabProfiles", { count: profiles().length }),
                   },
                   {
+                    value: "nodes",
+                    label: t("customNodes.tabNodes", { count: customNodes().length }),
+                  },
+                  {
                     value: "overrides",
                     label: t("profiles.tabOverrides", {
                       enabled: overrides().filter((o) => o.enabled).length,
@@ -268,25 +335,7 @@ export function ProfilesScreen() {
                 onChange={(v) => subTab.set(v)}
               />
               <View class="flex-row items-center gap-2 flex-wrap">
-                <If
-                  when={subTab() === "profiles"}
-                  else={
-                    <ActionButton
-                      label={t("profiles.newOverride")}
-                      icon="plus"
-                      variant="primary"
-                      size="sm"
-                      onPress={() => {
-                        createName.set("");
-                        createDesc.set("");
-                        createYaml.set(
-                          "prepend-rules:\n  - DOMAIN-SUFFIX,example.com,PROXY\n",
-                        );
-                        showCreateModal.set("override");
-                      }}
-                    />
-                  }
-                >
+                <If when={subTab() === "profiles"}>
                   <ActionButton
                     label={t("profiles.importSub")}
                     icon="plus"
@@ -304,6 +353,31 @@ export function ProfilesScreen() {
                         "proxies: []\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies:\n      - DIRECT\nrules:\n  - MATCH,PROXY\n",
                       );
                       showCreateModal.set("profile");
+                    }}
+                  />
+                </If>
+                <If when={subTab() === "nodes"}>
+                  <ActionButton
+                    label={t("customNodes.importUri")}
+                    icon="plus"
+                    variant="primary"
+                    size="sm"
+                    onPress={() => showNodeModal.set(true)}
+                  />
+                </If>
+                <If when={subTab() === "overrides"}>
+                  <ActionButton
+                    label={t("profiles.newOverride")}
+                    icon="plus"
+                    variant="primary"
+                    size="sm"
+                    onPress={() => {
+                      createName.set("");
+                      createDesc.set("");
+                      createYaml.set(
+                        "prepend-rules:\n  - DOMAIN-SUFFIX,example.com,PROXY\n",
+                      );
+                      showCreateModal.set("override");
                     }}
                   />
                 </If>
@@ -349,6 +423,9 @@ export function ProfilesScreen() {
                                 </Text>
                                 <If when={isActive()}>
                                   <StatusPill label={t("status.inUse")} tone="success" />
+                                </If>
+                                <If when={!isActive() && p().mergeNodes}>
+                                  <StatusPill label={t("customNodes.mergeBadge")} tone="primary" />
                                 </If>
                                 <StatusPill
                                   label={
@@ -405,6 +482,17 @@ export function ProfilesScreen() {
                                   size="sm"
                                   busy={busy() === `act:${p().id}`}
                                   onPress={() => void handleActivateProfile(p().id)}
+                                />
+                                <ActionButton
+                                  label={
+                                    p().mergeNodes
+                                      ? t("customNodes.mergeBadge")
+                                      : t("customNodes.mergeToggle")
+                                  }
+                                  size="sm"
+                                  onPress={() =>
+                                    void handleToggleMerge(p().id, !Boolean(p().mergeNodes))
+                                  }
                                 />
                               </If>
                               <If when={p().kind === "remote"}>
@@ -620,6 +708,36 @@ export function ProfilesScreen() {
             variant="primary"
             busy={busy() === "import-url"}
             onPress={() => void handleImportUrl()}
+          />
+        </View>
+      </ModalDialog>
+
+      <ModalDialog
+        open={showNodeModal()}
+        onClose={() => showNodeModal.set(false)}
+        maxWidthClass="max-w-xl"
+        accessibilityLabel={t("customNodes.modalTitle")}
+      >
+        <SectionHeader
+          title={t("customNodes.modalTitle")}
+          subtitle={t("customNodes.modalSub")}
+        />
+        <CodeEditor
+          value={nodeUriInput()}
+          onChange={(v) => nodeUriInput.set(v)}
+          language="yaml"
+          class="h-44"
+        />
+        <Text class="text-[11px] text-muted-foreground">
+          {t("customNodes.modalPlaceholder")}
+        </Text>
+        <View class="flex-row justify-end gap-2">
+          <ActionButton label={t("common.cancel")} onPress={() => showNodeModal.set(false)} />
+          <ActionButton
+            label={t("customNodes.importBtn")}
+            variant="primary"
+            busy={busy() === "import-node"}
+            onPress={() => void handleImportNodeUri()}
           />
         </View>
       </ModalDialog>

@@ -376,3 +376,55 @@ traffic:
   copyRuleReject: 复制拦截规则
   ruleCopied: "已复制规则：%{rule}"
   statsCleared: 已清空流量统计
+
+customNodes:
+  tabNodes: "自建节点 (%{count})"
+  importUri: 粘贴节点链接
+  hint: 支持粘贴 ss://、trojan://、vless://、vmess://、hysteria2://、hy2://、socks5://、http:// 链接（可一次粘贴多行）或单节点 YAML，启用后自动聚合进统一节点池。
+  emptyTitle: 还没有自建节点
+  emptyDesc: 粘贴任意协议的节点分享链接即可添加，与远程订阅节点自动聚合。
+  modalTitle: 导入自建节点
+  modalSub: 每行一条节点链接，或粘贴单节点 Clash YAML 配置
+  modalPlaceholder: "trojan://password@example.com:443?sni=example.com#我的节点\nhy2://password@jp.example.com:8443#东京自建"
+  importBtn: 解析并添加
+  addedToast: "已导入 %{count} 个自建节点"
+  enabledToast: 自建节点已加入节点池
+  disabledToast: 自建节点已停用
+  deletedToast: 已删除自建节点
+  mergeToggle: 聚合节点
+  mergeBadge: 已聚合
+  mergeEnabledToast: 已将该订阅节点聚合至统一节点池
+  mergeDisabledToast: 已取消聚合该订阅节点
+
+customRules:
+  sectionTitle: "自定义分流规则 (%{count})"
+  sectionSub: 优先级最高，可将指定进程或主机定向至任意策略组、具体节点、直连或拦截
+  addRule: 添加规则
+  emptyHint: 暂无自定义规则。点击「添加规则」，或在「流量统计 / 实时连接」中选中任意主机或进程一键创建。
+  modalTitle: 新建分流规则
+  modalSub: 规则将插入到最高优先级并自动热重载，无需手动编辑 YAML
+  typeLabel: 匹配类型
+  typeDomainSuffix: 域名后缀
+  typeDomain: 精确域名
+  typeKeyword: 关键词
+  typeProcess: 进程名
+  typeIp: IP 网段
+  payloadLabel: 匹配内容 *
+  payloadPlaceholderDomain: 例如 openai.com 或 apple.com
+  payloadPlaceholderProcess: 例如 Cursor、Safari 或 Telegram
+  payloadPlaceholderIp: 例如 192.168.0.0/16
+  targetLabel: 出站目标 *
+  targetSearchPlaceholder: 搜索策略组或具体节点…
+  targetBuiltin: 内置动作
+  targetGroups: 策略组
+  targetNodes: 具体节点
+  targetDirect: 直连 (DIRECT)
+  targetReject: 拦截 (REJECT)
+  noteLabel: 备注（可选）
+  notePlaceholder: 例如 AI 服务走新加坡节点
+  saveRule: 保存并生效
+  createdToast: "已添加规则：%{rule}"
+  deletedToast: 已删除自定义规则
+  ruleForHost: 按主机建规则
+  ruleForProcess: 按进程建规则
+  addRuleFromTraffic: 添加分流规则

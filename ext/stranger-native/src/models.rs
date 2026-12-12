@@ -133,6 +133,8 @@ pub struct ProfileMeta {
     pub group_count: usize,
     #[serde(default)]
     pub rule_count: usize,
+    #[serde(default)]
+    pub merge_nodes: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

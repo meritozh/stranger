@@ -2,6 +2,8 @@ import { computed, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
+  customRules,
+  openQuickRuleModal,
   refreshRules,
   ruleProviders,
   rules,
@@ -11,12 +13,14 @@ import {
 import type { RuleItem } from "../types";
 import {
   ActionButton,
+  animateLayout,
   Card,
   EmptyState,
   SectionHeader,
   SegmentedControl,
   StatusPill,
   TextField,
+  ToggleSwitch,
 } from "../ui";
 
 type TypeFilter = "ALL" | "DOMAIN" | "IP" | "RULE-SET" | "MATCH";
@@ -84,8 +88,126 @@ export function RulesScreen() {
     return "primary";
   };
 
+  const handleToggleCustomRule = async (id: string, enabled: boolean) => {
+    try {
+      const res = await api.toggleCustomRule(id, enabled);
+      customRules.set(res.rules);
+      await refreshRules();
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
+  const handleMoveCustomRule = async (id: string, direction: "up" | "down") => {
+    try {
+      const res = await api.moveCustomRule(id, direction);
+      animateLayout("ease");
+      customRules.set(res.rules);
+      await refreshRules();
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
+  const handleDeleteCustomRule = async (id: string) => {
+    try {
+      const res = await api.deleteCustomRule(id);
+      animateLayout("ease");
+      customRules.set(res.rules);
+      showToast(t("customRules.deletedToast"), "info");
+      await refreshRules();
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+      {/* Visual Custom Routing Rules (highest priority, zero YAML required!) */}
+      <Card class="gap-3">
+        <SectionHeader
+          title={t("customRules.sectionTitle", { count: customRules().length })}
+          subtitle={t("customRules.sectionSub")}
+          right={
+            <ActionButton
+              label={t("customRules.addRule")}
+              icon="plus"
+              variant="primary"
+              size="sm"
+              onPress={() =>
+                openQuickRuleModal({
+                  ruleType: "DOMAIN-SUFFIX",
+                  payload: "",
+                })
+              }
+            />
+          }
+        />
+
+        <If
+          when={customRules().length > 0}
+          else={
+            <Text class="text-xs text-muted-foreground py-1">
+              {t("customRules.emptyHint")}
+            </Text>
+          }
+        >
+          <View class="gap-2">
+            <Each of={customRules()} key={(r) => r.id}>
+              {(r, idx) => (
+                <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
+                  <View class="flex-row items-center justify-between gap-3">
+                    <View class="flex-1 gap-0.5">
+                      <View class="flex-row items-center gap-2 flex-wrap">
+                        <StatusPill label={r().ruleType} tone="neutral" />
+                        <Text class="text-xs font-semibold text-foreground">
+                          {r().payload}
+                        </Text>
+                        <StatusPill
+                          label={r().target}
+                          tone={proxyTone(r().target)}
+                        />
+                      </View>
+                      <If when={r().note}>
+                        <Text class="text-[11px] text-muted-foreground">{r().note}</Text>
+                      </If>
+                    </View>
+                    <ToggleSwitch
+                      checked={r().enabled}
+                      accessibilityLabel={r().payload}
+                      onChange={(checked) => void handleToggleCustomRule(r().id, checked)}
+                    />
+                  </View>
+
+                  <View class="flex-row items-center gap-2 flex-wrap">
+                    <If when={idx() > 0}>
+                      <ActionButton
+                        label={t("common.moveUp")}
+                        size="sm"
+                        onPress={() => void handleMoveCustomRule(r().id, "up")}
+                      />
+                    </If>
+                    <If when={idx() + 1 < customRules().length}>
+                      <ActionButton
+                        label={t("common.moveDown")}
+                        size="sm"
+                        onPress={() => void handleMoveCustomRule(r().id, "down")}
+                      />
+                    </If>
+                    <ActionButton
+                      label={t("common.delete")}
+                      variant="danger"
+                      size="sm"
+                      onPress={() => void handleDeleteCustomRule(r().id)}
+                    />
+                  </View>
+                </View>
+              )}
+            </Each>
+          </View>
+        </If>
+      </Card>
+
       <Card class="gap-3">
         <SectionHeader
           title={t("rules.testerTitle")}

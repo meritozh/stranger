@@ -69,6 +69,42 @@ export interface ProfileMeta {
   nodeCount: number;
   groupCount: number;
   ruleCount: number;
+  mergeNodes?: boolean;
+}
+
+export interface CustomNodeMeta {
+  id: string;
+  name: string;
+  proxyType: string;
+  server: string;
+  port: number;
+  enabled: boolean;
+  createdAt: number;
+}
+
+export type CustomRuleType =
+  | "DOMAIN-SUFFIX"
+  | "DOMAIN"
+  | "DOMAIN-KEYWORD"
+  | "PROCESS-NAME"
+  | "IP-CIDR";
+
+export interface CustomRule {
+  id: string;
+  enabled: boolean;
+  order: number;
+  ruleType: CustomRuleType;
+  payload: string;
+  target: string;
+  note: string;
+  updatedAt: number;
+}
+
+export interface QuickRuleDraft {
+  ruleType: CustomRuleType;
+  payload: string;
+  target?: string;
+  note?: string;
 }
 
 export interface OverrideMeta {

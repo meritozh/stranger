@@ -5,6 +5,9 @@ import type {
   AppSettings,
   ConnectionItem,
   CoreStatus,
+  CustomNodeMeta,
+  CustomRule,
+  QuickRuleDraft,
   LanguageChoice,
   OutboundMode,
   OverrideMeta,
@@ -81,6 +84,13 @@ export const telemetry = signal<TelemetrySnapshot>(DEFAULT_TELEMETRY);
 export const profiles = signal<ProfileMeta[]>([]);
 export const activeProfileId = signal<string | null>(null);
 export const overrides = signal<OverrideMeta[]>([]);
+export const customNodes = signal<CustomNodeMeta[]>([]);
+export const customRules = signal<CustomRule[]>([]);
+export const quickRuleDraft = signal<QuickRuleDraft | null>(null);
+
+export function openQuickRuleModal(draft: QuickRuleDraft) {
+  quickRuleDraft.set(draft);
+}
 
 export const proxiesMap = signal<Record<string, RawProxyNode>>({});
 export const proxyProviders = signal<Record<string, ProxyProviderItem>>({});
@@ -118,16 +128,20 @@ export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
 
 export async function refreshStatusAndSettings() {
   try {
-    const [cfg, profRes, ovrRes] = await Promise.all([
+    const [cfg, profRes, ovrRes, nodesRes, crRes] = await Promise.all([
       api.getSettings(),
       api.listProfiles(),
       api.listOverrides(),
+      api.listCustomNodes(),
+      api.listCustomRules(),
     ]);
     batch(() => {
       appSettings.set(cfg);
       profiles.set(profRes.profiles);
       activeProfileId.set(profRes.activeProfileId);
       overrides.set(ovrRes.overrides);
+      customNodes.set(nodesRes.nodes);
+      customRules.set(crRes.rules);
     });
     setColorScheme(cfg.theme);
     applyLanguage(cfg.language ?? "system");

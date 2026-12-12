@@ -36,6 +36,7 @@ import {
   GLASS_REGULAR,
   Icon,
   IconButton,
+  QuickRuleModal,
   SegmentedControl,
   ToastBanner,
   ToolbarStatusButton,
@@ -531,6 +532,7 @@ function StrangerApp() {
       <If when={platform.desktop} else={<MobileShell />}>
         <DesktopShell />
       </If>
+      <QuickRuleModal />
       <ToastBanner />
     </View>
   );

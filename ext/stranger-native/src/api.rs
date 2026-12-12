@@ -1,4 +1,4 @@
-use crate::{config_merge, log_store, mihomo_client, models::*, storage, toolbox, traffic_stats};
+use crate::{config_merge, custom_nodes, custom_rules, log_store, mihomo_client, models::*, storage, toolbox, traffic_stats};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -409,6 +409,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 node_count,
                 group_count,
                 rule_count,
+                merge_nodes: false,
             };
             let mut list = storage::load_profiles();
             list.push(meta.clone());
@@ -442,6 +443,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 node_count,
                 group_count,
                 rule_count,
+                merge_nodes: false,
             };
             let mut list = storage::load_profiles();
             list.push(meta.clone());
@@ -524,6 +526,178 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             }
             json!({ "profiles": list, "activeProfileId": settings.active_profile_id })
         }
+        "/profiles/toggle-merge" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let enabled = payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or("缺少 enabled")?;
+            let mut list = storage::load_profiles();
+            if let Some(p) = list.iter_mut().find(|p| p.id == id) {
+                p.merge_nodes = enabled;
+            }
+            storage::save_profiles(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "profiles": list, "activeProfileId": settings.active_profile_id })
+        }
+
+        // ---- Custom User Nodes (Multi-Source Proxy Pool) ----
+        "/custom-nodes/list" => {
+            json!({ "nodes": custom_nodes::load_nodes() })
+        }
+        "/custom-nodes/import-uri" => {
+            let text = payload
+                .get("uri")
+                .and_then(|v| v.as_str())
+                .ok_or("请输入节点链接")?;
+            let mut list = custom_nodes::load_nodes();
+            let mut added = Vec::new();
+            let mut errors = Vec::new();
+            for line in text.lines() {
+                let t = line.trim();
+                if t.is_empty() || t.starts_with('#') {
+                    continue;
+                }
+                match custom_nodes::parse_proxy_uri(t) {
+                    Ok(node) => {
+                        added.push(node.clone());
+                        list.push(node);
+                    }
+                    Err(e) => errors.push(e),
+                }
+            }
+            if added.is_empty() {
+                return Err(errors
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "未能解析任何有效节点链接".into()));
+            }
+            custom_nodes::save_nodes(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "added": added.len(), "nodes": list })
+        }
+        "/custom-nodes/toggle" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let enabled = payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or("缺少 enabled")?;
+            let mut list = custom_nodes::load_nodes();
+            if let Some(n) = list.iter_mut().find(|n| n.id == id) {
+                n.enabled = enabled;
+            }
+            custom_nodes::save_nodes(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "nodes": list })
+        }
+        "/custom-nodes/delete" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let mut list = custom_nodes::load_nodes();
+            list.retain(|n| n.id != id);
+            custom_nodes::save_nodes(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "nodes": list })
+        }
+
+        // ---- Visual Custom Routing Rules ----
+        "/custom-rules/list" => {
+            json!({ "rules": custom_rules::load_rules() })
+        }
+        "/custom-rules/create" => {
+            let rule_type = payload
+                .get("ruleType")
+                .and_then(|v| v.as_str())
+                .unwrap_or("DOMAIN-SUFFIX")
+                .trim()
+                .to_ascii_uppercase();
+            let r_payload = payload
+                .get("payload")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .ok_or("请输入匹配内容（域名 / 进程名 / IP）")?;
+            let target = payload
+                .get("target")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .ok_or("请选择出站目标（直连 / 拦截 / 策略组 / 具体节点）")?;
+            let note = payload
+                .get("note")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+
+            let mut list = custom_rules::load_rules();
+            for r in &mut list {
+                r.order += 1;
+            }
+            let item = custom_rules::CustomRule {
+                id: storage::generate_id("rule"),
+                enabled: true,
+                order: 0,
+                rule_type,
+                payload: r_payload.to_string(),
+                target: target.to_string(),
+                note,
+                updated_at: storage::now_secs(),
+            };
+            list.insert(0, item.clone());
+            custom_rules::save_rules(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "rule": item, "rules": list })
+        }
+        "/custom-rules/toggle" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let enabled = payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or("缺少 enabled")?;
+            let mut list = custom_rules::load_rules();
+            if let Some(r) = list.iter_mut().find(|r| r.id == id) {
+                r.enabled = enabled;
+                r.updated_at = storage::now_secs();
+            }
+            custom_rules::save_rules(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "rules": list })
+        }
+        "/custom-rules/move" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let dir = payload.get("direction").and_then(|v| v.as_str()).unwrap_or("up");
+            let mut list = custom_rules::load_rules();
+            if let Some(idx) = list.iter().position(|r| r.id == id) {
+                let target = if dir == "up" && idx > 0 {
+                    Some(idx - 1)
+                } else if dir == "down" && idx + 1 < list.len() {
+                    Some(idx + 1)
+                } else {
+                    None
+                };
+                if let Some(t) = target {
+                    list.swap(idx, t);
+                    for (i, r) in list.iter_mut().enumerate() {
+                        r.order = i as i32;
+                    }
+                    custom_rules::save_rules(&list)?;
+                    let _ = apply_config_if_running(&settings);
+                }
+            }
+            json!({ "rules": list })
+        }
+        "/custom-rules/delete" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let mut list = custom_rules::load_rules();
+            list.retain(|r| r.id != id);
+            for (i, r) in list.iter_mut().enumerate() {
+                r.order = i as i32;
+            }
+            custom_rules::save_rules(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "rules": list })
+        }
+
         "/profiles/preview-merged" => {
             let preview = config_merge::render_runtime_config(&settings)?;
             serde_json::to_value(preview).map_err(|e| e.to_string())?

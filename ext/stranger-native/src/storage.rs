@@ -94,6 +94,7 @@ pub fn ensure_initialized() {
             node_count: nodes,
             group_count: groups,
             rule_count: rules,
+            merge_nodes: false,
         };
         let _ = save_profiles(&[meta]);
         let mut settings = load_settings();

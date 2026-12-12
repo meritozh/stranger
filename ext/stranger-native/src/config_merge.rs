@@ -108,6 +108,120 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
         _ => Mapping::new(),
     };
 
+    // 1. Aggregate nodes from additional enabled subscriptions (merge_nodes: true)
+    //    and enabled custom user nodes into a single unified proxies pool.
+    let mut existing_names: std::collections::HashSet<String> = root
+        .get(Value::String("proxies".into()))
+        .and_then(|v| v.as_sequence())
+        .map(|seq| {
+            seq.iter()
+                .filter_map(|p| p.as_mapping())
+                .filter_map(|m| m.get(Value::String("name".into())).and_then(|n| n.as_str()))
+                .map(|s| s.to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let mut extra_proxies: Vec<Value> = Vec::new();
+    let mut extra_node_names: Vec<String> = Vec::new();
+
+    for prof in profiles.iter().filter(|p| p.merge_nodes && p.id != active_id) {
+        if let Ok(yaml) = storage::read_profile_yaml(&prof.id) {
+            if let Ok(Value::Mapping(pmap)) = serde_yaml::from_str::<Value>(&yaml) {
+                if let Some(Value::Sequence(pseq)) = pmap.get(Value::String("proxies".into())) {
+                    for item in pseq {
+                        let Some(mut node_map) = item.as_mapping().cloned() else {
+                            continue;
+                        };
+                        let Some(orig_name) = node_map
+                            .get(Value::String("name".into()))
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                        else {
+                            continue;
+                        };
+                        let unique_name = if existing_names.contains(&orig_name) {
+                            format!("[{}] {}", prof.name, orig_name)
+                        } else {
+                            orig_name
+                        };
+                        existing_names.insert(unique_name.clone());
+                        node_map.insert(
+                            Value::String("name".into()),
+                            Value::String(unique_name.clone()),
+                        );
+                        extra_node_names.push(unique_name);
+                        extra_proxies.push(Value::Mapping(node_map));
+                    }
+                }
+            }
+        }
+    }
+
+    for node in crate::custom_nodes::load_nodes().into_iter().filter(|n| n.enabled) {
+        if let Some(Value::Mapping(mut node_map)) = crate::custom_nodes::to_yaml_value(&node) {
+            let unique_name = if existing_names.contains(&node.name) {
+                format!("[Custom] {}", node.name)
+            } else {
+                node.name.clone()
+            };
+            existing_names.insert(unique_name.clone());
+            node_map.insert(
+                Value::String("name".into()),
+                Value::String(unique_name.clone()),
+            );
+            extra_node_names.push(unique_name);
+            extra_proxies.push(Value::Mapping(node_map));
+        }
+    }
+
+    if !extra_proxies.is_empty() {
+        apply_list_patch(&mut root, "proxies", None, Some(Value::Sequence(extra_proxies)));
+
+        let mut injected_any = false;
+        if let Some(Value::Sequence(groups)) = root.get_mut(Value::String("proxy-groups".into())) {
+            for g in groups.iter_mut() {
+                let Some(gmap) = g.as_mapping_mut() else { continue };
+                let gtype = gmap
+                    .get(Value::String("type".into()))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if matches!(gtype.as_str(), "select" | "url-test" | "fallback" | "load-balance") {
+                    if let Some(Value::Sequence(gproxies)) =
+                        gmap.get_mut(Value::String("proxies".into()))
+                    {
+                        for name in &extra_node_names {
+                            let val = Value::String(name.clone());
+                            if !gproxies.contains(&val) {
+                                gproxies.push(val);
+                            }
+                        }
+                        injected_any = true;
+                    }
+                }
+            }
+        }
+        if !injected_any {
+            let mut default_group = Mapping::new();
+            default_group.insert(Value::String("name".into()), Value::String("PROXY".into()));
+            default_group.insert(Value::String("type".into()), Value::String("select".into()));
+            let mut members: Vec<Value> = extra_node_names
+                .iter()
+                .map(|n| Value::String(n.clone()))
+                .collect();
+            members.push(Value::String("DIRECT".into()));
+            default_group.insert(Value::String("proxies".into()), Value::Sequence(members));
+            apply_list_patch(
+                &mut root,
+                "proxy-groups",
+                Some(Value::Sequence(vec![Value::Mapping(default_group)])),
+                None,
+            );
+        }
+    }
+
+    // 2. Apply YAML overrides in user-defined order
     let overrides = storage::load_overrides();
     let mut applied = Vec::new();
     for ovr in overrides.into_iter().filter(|o| o.enabled) {
@@ -115,6 +229,16 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
             apply_override_yaml(&mut root, &yaml)?;
             applied.push(ovr.name);
         }
+    }
+
+    // 3. Prepend visual Custom Routing Rules at highest priority
+    let custom_rules: Vec<Value> = crate::custom_rules::load_rules()
+        .into_iter()
+        .filter(|r| r.enabled && !r.payload.trim().is_empty() && !r.target.trim().is_empty())
+        .map(|r| Value::String(r.to_clash_rule_line()))
+        .collect();
+    if !custom_rules.is_empty() {
+        apply_list_patch(&mut root, "rules", Some(Value::Sequence(custom_rules)), None);
     }
 
     // Apply Stranger managed runtime settings

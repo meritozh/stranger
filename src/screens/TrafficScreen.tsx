@@ -3,7 +3,7 @@ import { DataTable } from "nsh/base";
 import type { DataTableColumn, DataTableSort } from "nsh/base";
 import { t } from "nsh/i18n";
 import { api, formatBytes } from "../api/native";
-import { showToast } from "../store/appStore";
+import { openQuickRuleModal, showToast } from "../store/appStore";
 import type { TrafficRankItem, TrafficStatsReport } from "../types";
 import {
   ActionButton,
@@ -280,6 +280,18 @@ export function TrafficScreen() {
               </Text>
             </View>
             <View class="flex-row items-center gap-2">
+              <ActionButton
+                label={t("customRules.addRuleFromTraffic")}
+                icon="plus"
+                variant="primary"
+                size="sm"
+                onPress={() =>
+                  openQuickRuleModal({
+                    ruleType: groupBy() === "host" ? "DOMAIN-SUFFIX" : "PROCESS-NAME",
+                    payload: item().name,
+                  })
+                }
+              />
               <ActionButton
                 label={t("traffic.copyRuleDirect")}
                 size="sm"

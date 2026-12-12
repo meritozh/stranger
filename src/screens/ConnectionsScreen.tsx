@@ -7,6 +7,7 @@ import {
   connections,
   connectionsPaused,
   connectionsTotals,
+  openQuickRuleModal,
   refreshConnections,
   showToast,
 } from "../store/appStore";
@@ -473,7 +474,31 @@ export function ConnectionsScreen() {
                   </View>
                 </View>
 
-                <View class="flex-row items-center gap-2">
+                <View class="flex-row items-center gap-2 flex-wrap">
+                  <ActionButton
+                    label={t("customRules.ruleForHost")}
+                    icon="plus"
+                    size="sm"
+                    onPress={() =>
+                      openQuickRuleModal({
+                        ruleType: "DOMAIN-SUFFIX",
+                        payload: hostDisplayName(conn()),
+                      })
+                    }
+                  />
+                  <If when={Boolean(conn().metadata.process)}>
+                    <ActionButton
+                      label={t("customRules.ruleForProcess")}
+                      icon="plus"
+                      size="sm"
+                      onPress={() =>
+                        openQuickRuleModal({
+                          ruleType: "PROCESS-NAME",
+                          payload: processDisplayName(conn()),
+                        })
+                      }
+                    />
+                  </If>
                   <If when={conn().status === "active"}>
                     <ActionButton
                       label={t("connections.closeOne")}

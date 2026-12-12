@@ -376,3 +376,55 @@ traffic:
   copyRuleReject: Copy Reject Rule
   ruleCopied: "Copied rule: %{rule}"
   statsCleared: Traffic statistics cleared
+
+customNodes:
+  tabNodes: "Custom Nodes (%{count})"
+  importUri: Import Node URI
+  hint: Paste ss://, trojan://, vless://, vmess://, hysteria2://, hy2://, socks5://, or http:// links (multi-line supported) or single-node YAML. Enabled nodes merge automatically into the unified proxy pool.
+  emptyTitle: No Custom Nodes Yet
+  emptyDesc: Paste any share URI to add your own servers alongside remote subscriptions.
+  modalTitle: Import Custom Nodes
+  modalSub: One proxy URI per line, or a single Clash proxy YAML snippet
+  modalPlaceholder: "trojan://password@example.com:443?sni=example.com#MyNode\nhy2://password@jp.example.com:8443#Tokyo"
+  importBtn: Parse & Add
+  addedToast: "Imported %{count} custom node(s)"
+  enabledToast: Custom node added to proxy pool
+  disabledToast: Custom node disabled
+  deletedToast: Custom node deleted
+  mergeToggle: Merge Nodes
+  mergeBadge: Merged
+  mergeEnabledToast: Merged subscription nodes into unified pool
+  mergeDisabledToast: Removed subscription from merged pool
+
+customRules:
+  sectionTitle: "Custom Routing Rules (%{count})"
+  sectionSub: Highest priority — route any process or host to a policy group, specific node, Direct, or Reject
+  addRule: Add Rule
+  emptyHint: No custom rules yet. Click Add Rule or create one directly from Traffic or Connections.
+  modalTitle: New Routing Rule
+  modalSub: Inserted at top priority and hot-reloaded automatically without editing YAML
+  typeLabel: Match Type
+  typeDomainSuffix: Domain Suffix
+  typeDomain: Exact Domain
+  typeKeyword: Keyword
+  typeProcess: Process
+  typeIp: IP CIDR
+  payloadLabel: Match Value *
+  payloadPlaceholderDomain: e.g. openai.com or apple.com
+  payloadPlaceholderProcess: e.g. Cursor, Safari, or Telegram
+  payloadPlaceholderIp: e.g. 192.168.0.0/16
+  targetLabel: Outbound Target *
+  targetSearchPlaceholder: Search policy groups or specific nodes…
+  targetBuiltin: Built-in
+  targetGroups: Policy Groups
+  targetNodes: Individual Nodes
+  targetDirect: Direct
+  targetReject: Reject
+  noteLabel: Note (Optional)
+  notePlaceholder: e.g. Route AI traffic to Singapore
+  saveRule: Save & Apply
+  createdToast: "Added rule: %{rule}"
+  deletedToast: Custom rule deleted
+  ruleForHost: Rule for Host
+  ruleForProcess: Rule for Process
+  addRuleFromTraffic: Add Routing Rule
