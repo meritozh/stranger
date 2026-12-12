@@ -324,7 +324,7 @@ function DesktopShell() {
           onPress={handleToolbarRefresh}
         />
 
-        <View class="w-[186px]">
+        <View class="w-[216px]">
           <SegmentedControl<OutboundMode>
             variant="glass"
             compact
