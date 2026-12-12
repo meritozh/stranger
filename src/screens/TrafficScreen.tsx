@@ -9,9 +9,11 @@ import {
   ActionButton,
   EmptyState,
   MetricTile,
+  openTableContextMenu,
   SegmentedControl,
   TextField,
 } from "../ui";
+import type { ContextMenuEntry } from "../ui";
 
 type RangeOption = "1" | "3" | "7";
 type GroupBy = "host" | "process";
@@ -234,6 +236,109 @@ export function TrafficScreen() {
           onRowPress={({ row }) => {
             const item = report().items[row];
             if (item) selectedName.set(item.name);
+          }}
+          onContextMenu={({ row, x, y }) => {
+            if (row == null) return;
+            const item = report().items[row];
+            if (!item) return;
+            selectedName.set(item.name);
+            const isHost = groupBy() === "host";
+            const menuItems: ContextMenuEntry[] = isHost
+              ? [
+                  {
+                    type: "item",
+                    id: "rule-host-suffix",
+                    label: t("contextMenu.addRuleDomainSuffix"),
+                    icon: "plus",
+                    onSelect: () =>
+                      openQuickRuleModal({ ruleType: "DOMAIN-SUFFIX", payload: item.name }),
+                  },
+                  {
+                    type: "item",
+                    id: "rule-host-exact",
+                    label: t("contextMenu.addRuleDomain"),
+                    icon: "plus",
+                    onSelect: () =>
+                      openQuickRuleModal({ ruleType: "DOMAIN", payload: item.name }),
+                  },
+                  { type: "separator", id: "sep-quick" },
+                  {
+                    type: "item",
+                    id: "quick-direct",
+                    label: t("contextMenu.quickDirect"),
+                    onSelect: () =>
+                      openQuickRuleModal({
+                        ruleType: "DOMAIN-SUFFIX",
+                        payload: item.name,
+                        target: "DIRECT",
+                      }),
+                  },
+                  {
+                    type: "item",
+                    id: "quick-reject",
+                    label: t("contextMenu.quickReject"),
+                    onSelect: () =>
+                      openQuickRuleModal({
+                        ruleType: "DOMAIN-SUFFIX",
+                        payload: item.name,
+                        target: "REJECT",
+                      }),
+                  },
+                  { type: "separator", id: "sep-copy" },
+                  {
+                    type: "item",
+                    id: "copy-host",
+                    label: t("contextMenu.copyHost"),
+                    onSelect: () => {
+                      void Clipboard.writeText(item.name);
+                      showToast(t("contextMenu.copied", { value: item.name }), "info");
+                    },
+                  },
+                ]
+              : [
+                  {
+                    type: "item",
+                    id: "rule-proc",
+                    label: t("contextMenu.addRuleProcess"),
+                    icon: "plus",
+                    onSelect: () =>
+                      openQuickRuleModal({ ruleType: "PROCESS-NAME", payload: item.name }),
+                  },
+                  { type: "separator", id: "sep-quick" },
+                  {
+                    type: "item",
+                    id: "quick-direct",
+                    label: t("contextMenu.quickDirect"),
+                    onSelect: () =>
+                      openQuickRuleModal({
+                        ruleType: "PROCESS-NAME",
+                        payload: item.name,
+                        target: "DIRECT",
+                      }),
+                  },
+                  {
+                    type: "item",
+                    id: "quick-reject",
+                    label: t("contextMenu.quickReject"),
+                    onSelect: () =>
+                      openQuickRuleModal({
+                        ruleType: "PROCESS-NAME",
+                        payload: item.name,
+                        target: "REJECT",
+                      }),
+                  },
+                  { type: "separator", id: "sep-copy" },
+                  {
+                    type: "item",
+                    id: "copy-proc",
+                    label: t("contextMenu.copyProcess"),
+                    onSelect: () => {
+                      void Clipboard.writeText(item.name);
+                      showToast(t("contextMenu.copied", { value: item.name }), "info");
+                    },
+                  },
+                ];
+            openTableContextMenu(x, y, menuItems);
           }}
           onSelectionChange={({ selection }) => {
             if (selection && typeof selection.row === "number") {

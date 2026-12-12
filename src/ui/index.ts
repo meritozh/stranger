@@ -2,6 +2,13 @@ export { ActionButton, GLASS_INTERACTIVE, GLASS_REGULAR, IconButton, ToolbarStat
 export type { ButtonSize, ButtonVariant } from "./Button";
 export { ModalDialog } from "./Dialog";
 export { QuickRuleModal } from "./QuickRuleModal";
+export {
+  closeTableContextMenu,
+  openTableContextMenu,
+  RowContextMenu,
+  TableContextMenu,
+} from "./ContextMenu";
+export type { ContextMenuEntry } from "./ContextMenu";
 export { Icon } from "./Icon";
 export type { IconName, IconTone } from "./Icon";
 export { CodeEditor } from "./CodeEditor";

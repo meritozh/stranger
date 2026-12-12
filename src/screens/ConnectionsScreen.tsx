@@ -1,4 +1,4 @@
-import { computed, platform, Scroll, signal, Text, View } from "nsh";
+import { Clipboard, computed, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, DataTable } from "nsh/base";
 import type { DataTableColumn, DataTableSort } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -12,11 +12,14 @@ import {
   showToast,
 } from "../store/appStore";
 import type { ConnectionItem } from "../types";
+import type { ContextMenuEntry } from "../ui";
 import {
   ActionButton,
   DetailRow,
   EmptyState,
   Icon,
+  openTableContextMenu,
+  RowContextMenu,
   SegmentedControl,
   StatusPill,
   TextField,
@@ -302,7 +305,109 @@ export function ConnectionsScreen() {
             <Each of={groupFacets()} key={(f) => f.name}>
               {(facet) => {
                 const isSel = () => selectedGroupKey() === facet().name;
+                const buildSidebarMenu = (): ContextMenuEntry[] => {
+                  const name = facet().name;
+                  if (groupMode() === "process") {
+                    return [
+                      {
+                        type: "item",
+                        id: "rule-proc",
+                        label: t("contextMenu.addRuleProcess"),
+                        icon: "plus",
+                        onSelect: () =>
+                          openQuickRuleModal({ ruleType: "PROCESS-NAME", payload: name }),
+                      },
+                      { type: "separator", id: "sep-1" },
+                      {
+                        type: "item",
+                        id: "direct-proc",
+                        label: t("contextMenu.quickDirect"),
+                        onSelect: () =>
+                          openQuickRuleModal({
+                            ruleType: "PROCESS-NAME",
+                            payload: name,
+                            target: "DIRECT",
+                          }),
+                      },
+                      {
+                        type: "item",
+                        id: "reject-proc",
+                        label: t("contextMenu.quickReject"),
+                        onSelect: () =>
+                          openQuickRuleModal({
+                            ruleType: "PROCESS-NAME",
+                            payload: name,
+                            target: "REJECT",
+                          }),
+                      },
+                      { type: "separator", id: "sep-2" },
+                      {
+                        type: "item",
+                        id: "copy-proc",
+                        label: t("contextMenu.copyProcess"),
+                        onSelect: () => {
+                          void Clipboard.writeText(name);
+                          showToast(t("contextMenu.copied", { value: name }), "info");
+                        },
+                      },
+                    ];
+                  }
+                  return [
+                    {
+                      type: "item",
+                      id: "rule-suffix",
+                      label: t("contextMenu.addRuleDomainSuffix"),
+                      icon: "plus",
+                      onSelect: () =>
+                        openQuickRuleModal({ ruleType: "DOMAIN-SUFFIX", payload: name }),
+                    },
+                    {
+                      type: "item",
+                      id: "rule-exact",
+                      label: t("contextMenu.addRuleDomain"),
+                      icon: "plus",
+                      onSelect: () =>
+                        openQuickRuleModal({ ruleType: "DOMAIN", payload: name }),
+                    },
+                    { type: "separator", id: "sep-1" },
+                    {
+                      type: "item",
+                      id: "direct-host",
+                      label: t("contextMenu.quickDirect"),
+                      onSelect: () =>
+                        openQuickRuleModal({
+                          ruleType: "DOMAIN-SUFFIX",
+                          payload: name,
+                          target: "DIRECT",
+                        }),
+                    },
+                    {
+                      type: "item",
+                      id: "reject-host",
+                      label: t("contextMenu.quickReject"),
+                      onSelect: () =>
+                        openQuickRuleModal({
+                          ruleType: "DOMAIN-SUFFIX",
+                          payload: name,
+                          target: "REJECT",
+                        }),
+                    },
+                    { type: "separator", id: "sep-2" },
+                    {
+                      type: "item",
+                      id: "copy-host",
+                      label: t("contextMenu.copyHost"),
+                      onSelect: () => {
+                        void Clipboard.writeText(name);
+                        showToast(t("contextMenu.copied", { value: name }), "info");
+                      },
+                    },
+                  ];
+                };
                 return (
+                  <RowContextMenu
+                    items={buildSidebarMenu}
+                    trigger={
                   <Button
                     selected={isSel()}
                     onPress={() => selectedGroupKey.set(facet().name)}
@@ -334,6 +439,8 @@ export function ConnectionsScreen() {
                       {String(facet().total)}
                     </Text>
                   </Button>
+                    }
+                  />
                 );
               }}
             </Each>
@@ -412,6 +519,90 @@ export function ConnectionsScreen() {
             onRowPress={({ row }) => {
               const item = filteredConnections()[row];
               if (item) selectedConnId.set(item.id);
+            }}
+            onContextMenu={({ row, x, y }) => {
+              if (row == null) return;
+              const conn = filteredConnections()[row];
+              if (!conn) return;
+              selectedConnId.set(conn.id);
+              const host = hostDisplayName(conn);
+              const proc = conn.metadata.process ? processDisplayName(conn) : "";
+              const menuItems: ContextMenuEntry[] = [
+                {
+                  type: "item",
+                  id: "rule-host-suffix",
+                  label: t("contextMenu.addRuleDomainSuffix"),
+                  icon: "plus",
+                  onSelect: () =>
+                    openQuickRuleModal({ ruleType: "DOMAIN-SUFFIX", payload: host }),
+                },
+                {
+                  type: "item",
+                  id: "rule-host-exact",
+                  label: t("contextMenu.addRuleDomain"),
+                  icon: "plus",
+                  onSelect: () =>
+                    openQuickRuleModal({ ruleType: "DOMAIN", payload: host }),
+                },
+              ];
+              if (proc) {
+                menuItems.push({
+                  type: "item",
+                  id: "rule-proc",
+                  label: t("contextMenu.addRuleProcess"),
+                  icon: "plus",
+                  onSelect: () =>
+                    openQuickRuleModal({ ruleType: "PROCESS-NAME", payload: proc }),
+                });
+              }
+              menuItems.push(
+                { type: "separator", id: "sep-quick" },
+                {
+                  type: "item",
+                  id: "quick-direct",
+                  label: t("contextMenu.quickDirect"),
+                  onSelect: () =>
+                    openQuickRuleModal({
+                      ruleType: "DOMAIN-SUFFIX",
+                      payload: host,
+                      target: "DIRECT",
+                    }),
+                },
+                {
+                  type: "item",
+                  id: "quick-reject",
+                  label: t("contextMenu.quickReject"),
+                  onSelect: () =>
+                    openQuickRuleModal({
+                      ruleType: "DOMAIN-SUFFIX",
+                      payload: host,
+                      target: "REJECT",
+                    }),
+                },
+                { type: "separator", id: "sep-copy" },
+                {
+                  type: "item",
+                  id: "copy-host",
+                  label: t("contextMenu.copyHost"),
+                  onSelect: () => {
+                    void Clipboard.writeText(host);
+                    showToast(t("contextMenu.copied", { value: host }), "info");
+                  },
+                },
+              );
+              if (conn.status === "active") {
+                menuItems.push(
+                  { type: "separator", id: "sep-close" },
+                  {
+                    type: "item",
+                    id: "close-conn",
+                    label: t("connections.closeOne"),
+                    destructive: true,
+                    onSelect: () => void handleCloseOne(conn.id),
+                  },
+                );
+              }
+              openTableContextMenu(x, y, menuItems);
             }}
             onSelectionChange={({ selection }) => {
               if (selection && typeof selection.row === "number") {

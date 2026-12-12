@@ -38,6 +38,7 @@ import {
   IconButton,
   QuickRuleModal,
   SegmentedControl,
+  TableContextMenu,
   ToastBanner,
   ToolbarStatusButton,
 } from "./src/ui";
@@ -531,6 +532,7 @@ function StrangerApp() {
       <If when={platform.desktop} else={<MobileShell />}>
         <DesktopShell />
       </If>
+      <TableContextMenu />
       <QuickRuleModal />
       <ToastBanner />
     </View>
