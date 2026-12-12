@@ -12,6 +12,7 @@ import { ProxiesScreen } from "./src/screens/ProxiesScreen";
 import { RulesScreen } from "./src/screens/RulesScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { ToolboxScreen } from "./src/screens/ToolboxScreen";
+import { TrafficScreen } from "./src/screens/TrafficScreen";
 import {
   activeTab,
   busyAction,
@@ -67,6 +68,12 @@ const NAV_ITEMS: NavItem[] = [
     count: () => telemetry().activeConnections || null,
   },
   {
+    id: "traffic",
+    labelKey: "nav.traffic",
+    icon: "barChart",
+    section: "library",
+  },
+  {
     id: "logs",
     labelKey: "nav.logs",
     icon: "terminal",
@@ -97,6 +104,7 @@ const PAGE_TITLE_KEYS: Record<TabId, TranslationKey> = {
   proxies: "nav.proxies",
   profiles: "nav.profiles",
   connections: "nav.connections",
+  traffic: "nav.traffic",
   logs: "nav.logs",
   rules: "nav.rules",
   toolbox: "nav.toolbox",
@@ -126,6 +134,9 @@ function ScreenContent() {
       </If>
       <If when={activeTab() === "connections"}>
         <ScreenHost><ConnectionsScreen /></ScreenHost>
+      </If>
+      <If when={activeTab() === "traffic"}>
+        <ScreenHost><TrafficScreen /></ScreenHost>
       </If>
       <If when={activeTab() === "logs"}>
         <ScreenHost><LogsScreen /></ScreenHost>
@@ -353,6 +364,7 @@ function MobileShell() {
 
   const isMoreTab = computed(
     () =>
+      activeTab() === "traffic" ||
       activeTab() === "logs" ||
       activeTab() === "rules" ||
       activeTab() === "toolbox" ||
@@ -384,6 +396,7 @@ function MobileShell() {
             variant="glass"
             compact
             options={[
+              { value: "traffic", label: t("nav.mobileTraffic") },
               { value: "logs", label: t("nav.mobileLogs") },
               { value: "rules", label: t("nav.mobileRules") },
               { value: "toolbox", label: t("nav.mobileToolbox") },

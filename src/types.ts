@@ -9,6 +9,7 @@ export type TabId =
   | "proxies"
   | "profiles"
   | "connections"
+  | "traffic"
   | "logs"
   | "rules"
   | "toolbox"
@@ -24,6 +25,8 @@ export interface AppSettings {
   ipv6: boolean;
   outboundMode: OutboundMode;
   logLevel: string;
+  logMaxEntries: number;
+  logMaxDiskMb: number;
   tunEnabled: boolean;
   tunStack: TunStack;
   vpnOnDemand: boolean;
@@ -226,6 +229,32 @@ export interface DnsQueryResult {
       data?: string;
     }>;
   };
+}
+
+export interface LogStorageStats {
+  memoryCount: number;
+  maxEntries: number;
+  diskBytes: number;
+  maxDiskBytes: number;
+}
+
+export interface TrafficRankItem {
+  name: string;
+  upload: number;
+  download: number;
+  total: number;
+  connections: number;
+  sharePct: number;
+}
+
+export interface TrafficStatsReport {
+  rangeDays: 1 | 3 | 7;
+  groupBy: "process" | "host";
+  totalUpload: number;
+  totalDownload: number;
+  totalBytes: number;
+  totalConnections: number;
+  items: TrafficRankItem[];
 }
 
 export interface SiteProbeItem {

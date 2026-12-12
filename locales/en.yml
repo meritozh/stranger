@@ -3,6 +3,7 @@ nav:
   proxies: Proxies
   profiles: Profiles
   connections: Connections
+  traffic: Traffic
   logs: Logs
   rules: Rules
   toolbox: Toolbox
@@ -14,6 +15,7 @@ nav:
   mobileConnections: Connections
   mobileProfiles: Profiles
   mobileMore: More
+  mobileTraffic: Traffic
   mobileLogs: Logs
   mobileRules: Rules
   mobileToolbox: Toolbox
@@ -262,6 +264,7 @@ logs:
   levelError: Error
   searchPlaceholder: Search kernel logs…
   clearLogs: Clear Logs
+  storageStatus: "Memory %{count}/%{max} · Disk %{disk}/%{maxDisk}"
   emptyTitle: No Logs Yet
   emptyDesc: Start the network extension to stream live mihomo kernel logs, rule matches, and diagnostics here.
 
@@ -336,5 +339,37 @@ settings:
   langSystem: System
   langZh: 简体中文
   langEn: English
+  logRetentionTitle: Log Retention Limits
+  logRetentionSub: Cap in-memory entries and 2-file rotating disk logs to prevent unbounded storage growth
+  logMaxEntriesLabel: In-Memory Entry Limit
+  logEntriesOpt: "%{count} entries"
+  logMaxDiskLabel: Rotating Disk Cap
+  logDiskOpt: "%{mb} MB"
   aboutTitle: Stranger 1.0.0 · Native Network Utility
   aboutDesc: "Powered by Apple Network Extension & mihomo core · CI repo: github.com/%{repo}"
+traffic:
+  range1d: 24h
+  range3d: 3 Days
+  range7d: 7 Days
+  byHost: By Host
+  byProcess: By Process
+  searchPlaceholder: Search host or process…
+  clearStats: Clear Stats
+  summaryTotal: Total Traffic
+  summaryDownload: Total Download
+  summaryUpload: Total Upload
+  summaryConnections: "%{count} connections"
+  colRank: "#"
+  colHost: Host
+  colProcess: Process
+  colTotal: Total
+  colDownload: Download
+  colUpload: Upload
+  colShare: Share
+  colConnections: Conns
+  emptyTitle: No Traffic Statistics Yet
+  emptyDesc: Once the proxy handles traffic, Stranger records hourly upload and download consumption per host and process for the last 7 days so you can spot anomalies and refine rules.
+  copyRuleDirect: Copy Direct Rule
+  copyRuleReject: Copy Reject Rule
+  ruleCopied: "Copied rule: %{rule}"
+  statsCleared: Traffic statistics cleared

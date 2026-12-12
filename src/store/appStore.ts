@@ -48,6 +48,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   ipv6: true,
   outboundMode: "rule",
   logLevel: "info",
+  logMaxEntries: 1000,
+  logMaxDiskMb: 4,
   tunEnabled: true,
   tunStack: "gvisor",
   vpnOnDemand: false,

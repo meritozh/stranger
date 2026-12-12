@@ -21,6 +21,10 @@ pub struct AppSettings {
     pub outbound_mode: String, // "rule" | "global" | "direct"
     #[serde(default = "default_log_level")]
     pub log_level: String, // "debug" | "info" | "warning" | "error" | "silent"
+    #[serde(default = "default_log_max_entries")]
+    pub log_max_entries: usize,
+    #[serde(default = "default_log_max_disk_mb")]
+    pub log_max_disk_mb: u32,
     #[serde(default = "default_true")]
     pub tun_enabled: bool,
     #[serde(default = "default_tun_stack")]
@@ -46,6 +50,8 @@ fn default_mixed_port() -> u16 { 7890 }
 fn default_true() -> bool { true }
 fn default_outbound_mode() -> String { "rule".into() }
 fn default_log_level() -> String { "info".into() }
+fn default_log_max_entries() -> usize { 1000 }
+fn default_log_max_disk_mb() -> u32 { 4 }
 fn default_tun_stack() -> String { "gvisor".into() }
 fn default_theme() -> String { "system".into() }
 fn default_language() -> String { "system".into() }
@@ -64,6 +70,8 @@ impl Default for AppSettings {
             ipv6: true,
             outbound_mode: default_outbound_mode(),
             log_level: default_log_level(),
+            log_max_entries: default_log_max_entries(),
+            log_max_disk_mb: default_log_max_disk_mb(),
             tun_enabled: true,
             tun_stack: default_tun_stack(),
             vpn_on_demand: false,

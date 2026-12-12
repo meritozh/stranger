@@ -1,7 +1,8 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { computed, effect, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { api } from "../api/native";
+import { api, formatBytes } from "../api/native";
 import { showToast, telemetry } from "../store/appStore";
+import type { LogStorageStats } from "../types";
 import {
   ActionButton,
   Card,
@@ -24,6 +25,20 @@ function formatEpochClock(ts: number): string {
 export function LogsScreen() {
   const query = signal("");
   const logLevel = signal<LogFilter>("all");
+  const logStats = signal<LogStorageStats | null>(null);
+
+  const refreshLogStats = async () => {
+    try {
+      logStats.set(await api.logStats());
+    } catch {
+      // ignore
+    }
+  };
+
+  effect(() => {
+    telemetry().logs.length;
+    void refreshLogStats();
+  });
 
   const filteredLogs = computed(() => {
     const q = query().trim().toLowerCase();
@@ -34,12 +49,12 @@ export function LogsScreen() {
         if (q && !entry.payload.toLowerCase().includes(q)) return false;
         return true;
       })
-      .slice(-250)
       .reverse();
   });
 
   const handleClearLogs = async () => {
     await api.clearLogs();
+    await refreshLogStats();
     showToast(t("toast.logsCleared"), "info");
   };
 
@@ -57,7 +72,7 @@ export function LogsScreen() {
   };
 
   return (
-    <View class="flex-1 min-h-0">
+    <View class="flex-1 min-h-0 border-t border-border">
       <View class="h-12 px-6 flex-row items-center justify-between gap-3 border-b border-border">
         <View class="w-72">
           <SegmentedControl<LogFilter>
@@ -79,7 +94,7 @@ export function LogsScreen() {
             value={query()}
             onChange={(v) => query.set(v)}
             placeholder={t("logs.searchPlaceholder")}
-            class="w-64"
+            class="w-60"
           />
           <ActionButton
             label={t("logs.clearLogs")}
@@ -128,6 +143,22 @@ export function LogsScreen() {
           </Card>
         </If>
       </Scroll>
+
+      {/* Bottom Status Strip showing exact Memory & Disk Rotation Limits */}
+      <If when={logStats()}>
+        {(st) => (
+          <View class="h-[58px] px-6 justify-center border-t border-border bg-card/45">
+            <Text class="text-xs text-muted-foreground tabular-nums">
+              {t("logs.storageStatus", {
+                count: st().memoryCount,
+                max: st().maxEntries,
+                disk: formatBytes(st().diskBytes),
+                maxDisk: formatBytes(st().maxDiskBytes),
+              })}
+            </Text>
+          </View>
+        )}
+      </If>
     </View>
   );
 }

@@ -6,6 +6,7 @@ import type {
   CoreStatus,
   DnsQueryResult,
   IpCheckResult,
+  LogStorageStats,
   MergePreview,
   OutboundMode,
   OverrideMeta,
@@ -17,6 +18,7 @@ import type {
   RuleProviderItem,
   SiteProbeItem,
   TelemetrySnapshot,
+  TrafficStatsReport,
 } from "../types";
 
 export async function nativeCall<T>(route: string, body: Record<string, unknown> = {}): Promise<T> {
@@ -37,6 +39,15 @@ export const api = {
 
   telemetrySnapshot: () => nativeCall<TelemetrySnapshot>("/telemetry/snapshot"),
   clearLogs: () => nativeCall<{ ok: boolean }>("/logs/clear"),
+  logStats: () => nativeCall<LogStorageStats>("/logs/stats"),
+  trafficStats: (params: {
+    rangeDays: 1 | 3 | 7;
+    groupBy: "process" | "host";
+    sortBy: "total" | "download" | "upload" | "connections" | "name";
+    descending: boolean;
+    query?: string;
+  }) => nativeCall<TrafficStatsReport>("/stats/traffic", params as Record<string, unknown>),
+  clearTrafficStats: () => nativeCall<{ ok: boolean }>("/stats/clear"),
 
   listProxies: () =>
     nativeCall<{

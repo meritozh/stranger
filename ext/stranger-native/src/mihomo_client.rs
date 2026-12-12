@@ -1,4 +1,6 @@
-use crate::models::{AppSettings, LogEntry, TelemetrySnapshot, TrafficPoint};
+use crate::log_store;
+use crate::models::{AppSettings, TelemetrySnapshot, TrafficPoint};
+use crate::traffic_stats;
 use crate::storage;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -9,13 +11,13 @@ use std::time::Duration;
 struct TelemetryState {
     target_url: String,
     target_secret: String,
+    log_max_entries: usize,
+    log_max_disk_mb: u32,
     running_threads: bool,
     up: u64,
     down: u64,
     memory: u64,
     history: VecDeque<TrafficPoint>,
-    logs: VecDeque<LogEntry>,
-    next_log_id: u64,
 }
 
 impl Default for TelemetryState {
@@ -23,13 +25,13 @@ impl Default for TelemetryState {
         Self {
             target_url: String::new(),
             target_secret: String::new(),
+            log_max_entries: 1000,
+            log_max_disk_mb: 4,
             running_threads: false,
             up: 0,
             down: 0,
             memory: 0,
             history: VecDeque::with_capacity(64),
-            logs: VecDeque::with_capacity(320),
-            next_log_id: 1,
         }
     }
 }
@@ -130,6 +132,8 @@ pub fn ensure_telemetry_collectors(settings: &AppSettings) {
     let mut st = telemetry_state().lock().unwrap();
     st.target_url = base;
     st.target_secret = secret;
+    st.log_max_entries = settings.log_max_entries;
+    st.log_max_disk_mb = settings.log_max_disk_mb;
     if st.running_threads {
         return;
     }
@@ -263,27 +267,29 @@ pub fn ensure_telemetry_collectors(settings: &AppSettings) {
                         .and_then(|x| x.as_str())
                         .unwrap_or("")
                         .to_string();
-                    let mut st = telemetry_state().lock().unwrap();
-                    let id = st.next_log_id;
-                    st.next_log_id += 1;
-                    if st.logs.len() >= 300 {
-                        st.logs.pop_front();
-                    }
-                    st.logs.push_back(LogEntry {
-                        id,
-                        ts: storage::now_secs(),
-                        level,
-                        payload,
-                    });
+                    let (max_entries, max_disk_mb) = {
+                        let st = telemetry_state().lock().unwrap();
+                        (st.log_max_entries, st.log_max_disk_mb)
+                    };
+                    log_store::push(level, payload, max_entries, max_disk_mb);
                 }
             }
         }
         std::thread::sleep(Duration::from_secs(3));
     });
+
+    // 4. Background connection sampler (feeds 1d/3d/7d traffic stats even when UI is on other screens)
+    std::thread::spawn(|| loop {
+        std::thread::sleep(Duration::from_secs(5));
+        let settings = storage::load_settings();
+        if get_version(&settings).is_some() {
+            let _ = list_tracked_connections(&settings);
+        }
+    });
 }
 
 pub fn clear_logs() {
-    telemetry_state().lock().unwrap().logs.clear();
+    log_store::clear();
 }
 
 pub fn telemetry_snapshot(settings: &AppSettings) -> TelemetrySnapshot {
@@ -303,16 +309,25 @@ pub fn telemetry_snapshot(settings: &AppSettings) -> TelemetrySnapshot {
         Err(_) => (0, 0, 0),
     };
 
-    let st = telemetry_state().lock().unwrap();
+    let (up, down, memory, history, max_entries) = {
+        let st = telemetry_state().lock().unwrap();
+        (
+            st.up,
+            st.down,
+            st.memory,
+            st.history.iter().cloned().collect(),
+            st.log_max_entries,
+        )
+    };
     TelemetrySnapshot {
-        up: st.up,
-        down: st.down,
+        up,
+        down,
         up_total,
         down_total,
-        memory: st.memory,
+        memory,
         active_connections,
-        history: st.history.iter().cloned().collect(),
-        logs: st.logs.iter().cloned().collect(),
+        history,
+        logs: log_store::snapshot(max_entries),
     }
 }
 
@@ -362,6 +377,34 @@ static CONN_TRACKER: OnceLock<Mutex<ConnectionTrackerState>> = OnceLock::new();
 
 fn conn_tracker() -> &'static Mutex<ConnectionTrackerState> {
     CONN_TRACKER.get_or_init(|| Mutex::new(ConnectionTrackerState::default()))
+}
+
+fn extract_process_name(meta: &Value) -> String {
+    if let Some(p) = meta.get("process").and_then(|v| v.as_str()).map(|s| s.trim()) {
+        if !p.is_empty() {
+            return p.to_string();
+        }
+    }
+    if let Some(path) = meta.get("processPath").and_then(|v| v.as_str()).map(|s| s.trim()) {
+        if !path.is_empty() {
+            return path.rsplit('/').next().unwrap_or(path).to_string();
+        }
+    }
+    "Unknown".to_string()
+}
+
+fn extract_host_name(meta: &Value) -> String {
+    if let Some(h) = meta.get("host").and_then(|v| v.as_str()).map(|s| s.trim()) {
+        if !h.is_empty() {
+            return h.to_string();
+        }
+    }
+    if let Some(ip) = meta.get("destinationIP").and_then(|v| v.as_str()).map(|s| s.trim()) {
+        if !ip.is_empty() {
+            return ip.to_string();
+        }
+    }
+    "-".to_string()
 }
 
 fn now_millis() -> u128 {
@@ -429,11 +472,17 @@ pub fn list_tracked_connections(settings: &AppSettings) -> Value {
                     .unwrap_or("")
                     .to_string();
 
+                let proc_name = extract_process_name(&metadata);
+                let host_name = extract_host_name(&metadata);
+
                 if let Some(existing) = st.items.get_mut(id) {
                     let up_delta = up.saturating_sub(existing.upload);
                     let down_delta = down.saturating_sub(existing.download);
                     let up_spd = ((up_delta as u128) * 1000 / dt_ms) as u64;
                     let down_spd = ((down_delta as u128) * 1000 / dt_ms) as u64;
+                    if up_delta > 0 || down_delta > 0 {
+                        traffic_stats::record_delta(&proc_name, &host_name, up_delta, down_delta, false);
+                    }
                     existing.status = "active".into();
                     existing.upload = up;
                     existing.download = down;
@@ -447,6 +496,7 @@ pub fn list_tracked_connections(settings: &AppSettings) -> Value {
                     existing.rule_payload = rule_payload;
                     existing.closed_at = None;
                 } else {
+                    traffic_stats::record_delta(&proc_name, &host_name, up, down, true);
                     let seq = st.next_seq;
                     st.next_seq += 1;
                     st.items.insert(

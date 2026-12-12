@@ -3,6 +3,7 @@ nav:
   proxies: 策略组
   profiles: 配置与覆写
   connections: 实时连接
+  traffic: 流量统计
   logs: 运行日志
   rules: 分流规则
   toolbox: 网络工具箱
@@ -14,6 +15,7 @@ nav:
   mobileConnections: 连接
   mobileProfiles: 配置
   mobileMore: 更多
+  mobileTraffic: 统计
   mobileLogs: 日志
   mobileRules: 规则
   mobileToolbox: 工具箱
@@ -262,6 +264,7 @@ logs:
   levelError: 错误
   searchPlaceholder: 按关键词搜索内核日志…
   clearLogs: 清空日志
+  storageStatus: "内存 %{count}/%{max} 条 · 磁盘 %{disk}/%{maxDisk}"
   emptyTitle: 暂无运行日志
   emptyDesc: 启动网络扩展后，mihomo 内核的实时运行日志、规则匹配与诊断记录将显示在这里。
 
@@ -336,5 +339,37 @@ settings:
   langSystem: 跟随系统
   langZh: 简体中文
   langEn: English
+  logRetentionTitle: 日志存储限制
+  logRetentionSub: 限制内存缓冲条数与双文件磁盘轮转容量，避免长期运行占用过多空间
+  logMaxEntriesLabel: 内存保留条数
+  logEntriesOpt: "%{count} 条"
+  logMaxDiskLabel: 磁盘轮转上限
+  logDiskOpt: "%{mb} MB"
   aboutTitle: Stranger 1.0.0 · 原生网络工具
   aboutDesc: "基于系统网络扩展与 mihomo 核心构建 · 自动同步仓库：github.com/%{repo}"
+traffic:
+  range1d: 最近 1 天
+  range3d: 最近 3 天
+  range7d: 最近 7 天
+  byHost: 按主机
+  byProcess: 按进程
+  searchPlaceholder: 搜索主机或进程…
+  clearStats: 清空统计
+  summaryTotal: 区间总流量
+  summaryDownload: 区间总下载
+  summaryUpload: 区间总上传
+  summaryConnections: "共 %{count} 次连接"
+  colRank: 排名
+  colHost: 主机
+  colProcess: 进程
+  colTotal: 总流量
+  colDownload: 下载
+  colUpload: 上传
+  colShare: 占比
+  colConnections: 连接数
+  emptyTitle: 暂无流量统计数据
+  emptyDesc: 启动代理产生网络流量后，系统将按小时自动记录最近 7 天每个主机与进程的上传下载消耗，助您发现异常流量并优化分流规则。
+  copyRuleDirect: 复制直连规则
+  copyRuleReject: 复制拦截规则
+  ruleCopied: "已复制规则：%{rule}"
+  statsCleared: 已清空流量统计

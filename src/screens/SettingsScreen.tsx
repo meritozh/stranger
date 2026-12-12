@@ -234,6 +234,52 @@ export function SettingsScreen() {
         </View>
       </Card>
 
+      {/* Log Retention Limits */}
+      <Card class="gap-3">
+        <SectionHeader
+          title={t("settings.logRetentionTitle")}
+          subtitle={t("settings.logRetentionSub")}
+        />
+        <View class="gap-1.5">
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("settings.logMaxEntriesLabel")}
+          </Text>
+          <SegmentedControl<"500" | "1000" | "2000">
+            options={[
+              { value: "500", label: t("settings.logEntriesOpt", { count: 500 }) },
+              { value: "1000", label: t("settings.logEntriesOpt", { count: 1000 }) },
+              { value: "2000", label: t("settings.logEntriesOpt", { count: 2000 }) },
+            ]}
+            value={() => {
+              const n = appSettings().logMaxEntries;
+              if (n <= 500) return "500";
+              if (n >= 2000) return "2000";
+              return "1000";
+            }}
+            onChange={(v) => void updateAppSettings({ logMaxEntries: Number(v) })}
+          />
+        </View>
+        <View class="gap-1.5">
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("settings.logMaxDiskLabel")}
+          </Text>
+          <SegmentedControl<"2" | "4" | "10">
+            options={[
+              { value: "2", label: t("settings.logDiskOpt", { mb: 2 }) },
+              { value: "4", label: t("settings.logDiskOpt", { mb: 4 }) },
+              { value: "10", label: t("settings.logDiskOpt", { mb: 10 }) },
+            ]}
+            value={() => {
+              const mb = appSettings().logMaxDiskMb;
+              if (mb <= 2) return "2";
+              if (mb >= 10) return "10";
+              return "4";
+            }}
+            onChange={(v) => void updateAppSettings({ logMaxDiskMb: Number(v) })}
+          />
+        </View>
+      </Card>
+
       {/* About */}
       <Card class="gap-1">
         <Text class="text-xs font-semibold text-foreground">

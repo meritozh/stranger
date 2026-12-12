@@ -1,4 +1,4 @@
-use crate::{config_merge, mihomo_client, models::*, storage, toolbox};
+use crate::{config_merge, log_store, mihomo_client, models::*, storage, toolbox, traffic_stats};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -178,6 +178,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     }),
                 );
             }
+            log_store::enforce_limits(updated.log_max_entries, updated.log_max_disk_mb);
             mihomo_client::ensure_telemetry_collectors(&updated);
             serde_json::to_value(&updated).map_err(|e| e.to_string())?
         }
@@ -189,6 +190,43 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
         }
         "/logs/clear" => {
             mihomo_client::clear_logs();
+            json!({ "ok": true })
+        }
+        "/logs/stats" => {
+            serde_json::to_value(log_store::stats(
+                settings.log_max_entries,
+                settings.log_max_disk_mb,
+            ))
+            .map_err(|e| e.to_string())?
+        }
+
+        // ---- 1d / 3d / 7d Traffic Consumption Stats ----
+        "/stats/traffic" => {
+            let range_days = payload
+                .get("rangeDays")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1) as u32;
+            let group_by = payload
+                .get("groupBy")
+                .and_then(|v| v.as_str())
+                .unwrap_or("host");
+            let sort_by = payload
+                .get("sortBy")
+                .and_then(|v| v.as_str())
+                .unwrap_or("total");
+            let descending = payload
+                .get("descending")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let query_text = payload
+                .get("query")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let report = traffic_stats::query(range_days, group_by, sort_by, descending, query_text);
+            serde_json::to_value(report).map_err(|e| e.to_string())?
+        }
+        "/stats/clear" => {
+            traffic_stats::clear();
             json!({ "ok": true })
         }
 

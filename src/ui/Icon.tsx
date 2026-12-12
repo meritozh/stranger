@@ -3,6 +3,7 @@ import type { ImageAsset } from "nsh";
 import activitySvg from "../../assets/icons/activity.svg";
 import arrowDownSvg from "../../assets/icons/arrow-down.svg";
 import arrowUpSvg from "../../assets/icons/arrow-up.svg";
+import barChartSvg from "../../assets/icons/bar-chart.svg";
 import boltSvg from "../../assets/icons/bolt.svg";
 import chevronDownSvg from "../../assets/icons/chevron-down.svg";
 import chevronRightSvg from "../../assets/icons/chevron-right.svg";
@@ -39,6 +40,7 @@ export type IconName =
   | "chevronRight"
   | "arrowDown"
   | "arrowUp"
+  | "barChart"
   | "bolt"
   | "shield"
   | "globe"
@@ -72,6 +74,7 @@ const ICON_MAP: Record<IconName, ImageAsset> = {
   chevronRight: chevronRightSvg,
   arrowDown: arrowDownSvg,
   arrowUp: arrowUpSvg,
+  barChart: barChartSvg,
   bolt: boltSvg,
   shield: shieldSvg,
   globe: globeSvg,
