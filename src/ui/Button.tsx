@@ -1,0 +1,148 @@
+import { Text, View } from "nsh";
+import type { ViewStyle } from "nsh";
+import { Button as BaseButton } from "nsh/base";
+import { Icon } from "./Icon";
+import type { IconName, IconTone } from "./Icon";
+
+export const GLASS_REGULAR: ViewStyle = {
+  glassEffect: "regular",
+  backdropFilter: "blur(20px)",
+};
+
+export const GLASS_INTERACTIVE: ViewStyle = {
+  glassEffect: "regular interactive",
+  backdropFilter: "blur(20px)",
+};
+
+export type ButtonVariant = "primary" | "glass" | "secondary" | "ghost" | "danger" | "success";
+export type ButtonSize = "sm" | "md";
+
+/**
+ * Stranger unified button following Apple macOS 27 & iOS 27 HIG:
+ * - `glass`: Pure unobstructed NSGlassEffectView / UIGlassEffect (for toolbars & floating controls).
+ * - `primary` / `success` / `danger`: High-contrast solid semantic capsule (stays crisp even in inactive windows).
+ * - `secondary` / `ghost`: Quiet content-layer buttons with hover wash and native press scale.
+ */
+export function ActionButton(props: {
+  label: string;
+  icon?: IconName;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  disabled?: boolean;
+  busy?: boolean;
+  onPress?: () => void;
+}) {
+  const variant = () => props.variant ?? "secondary";
+  const size = () => props.size ?? "md";
+
+  const style = (): ViewStyle | undefined =>
+    variant() === "glass" ? GLASS_INTERACTIVE : undefined;
+
+  const containerClass = () => {
+    const dim = size() === "sm" ? "h-7 px-3 rounded-full gap-1.5" : "h-8 px-4 rounded-full gap-1.5";
+    const base = `${dim} flex-row items-center justify-center transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45`;
+    switch (variant()) {
+      case "glass":
+        return base;
+      case "primary":
+        return `${base} bg-primary hover:bg-primary/90`;
+      case "success":
+        return `${base} bg-success hover:bg-success/90`;
+      case "danger":
+        return `${base} bg-destructive/12 hover:bg-destructive/18`;
+      case "ghost":
+        return `${base} bg-transparent hover:bg-accent`;
+      default:
+        return `${base} bg-secondary hover:bg-accent border border-border`;
+    }
+  };
+
+  const textClass = () => {
+    const sz = size() === "sm" ? "text-xs" : "text-[13px]";
+    switch (variant()) {
+      case "primary":
+        return `${sz} font-semibold text-primary-foreground`;
+      case "success":
+        return `${sz} font-semibold text-success-foreground`;
+      case "danger":
+        return `${sz} font-semibold text-destructive`;
+      default:
+        return `${sz} font-medium text-foreground`;
+    }
+  };
+
+  const iconTone = (): IconTone => {
+    switch (variant()) {
+      case "primary":
+      case "success":
+        return "primaryForeground";
+      case "danger":
+        return "destructive";
+      default:
+        return "foreground";
+    }
+  };
+
+  return (
+    <BaseButton
+      disabled={props.disabled || props.busy}
+      busy={props.busy}
+      onPress={props.onPress}
+      style={style()}
+      class={containerClass()}
+    >
+      <If when={props.icon}>
+        <Icon name={props.icon!} size={size() === "sm" ? 13 : 14} tone={iconTone()} />
+      </If>
+      <Text class={textClass()}>{props.busy ? `${props.label}…` : props.label}</Text>
+    </BaseButton>
+  );
+}
+
+/** Circular Liquid Glass icon button (Apple macOS 27 toolbar style, e.g. Shortcuts `+` / sidebar toggle). */
+export function IconButton(props: {
+  icon: IconName;
+  accessibilityLabel: string;
+  tone?: IconTone;
+  glass?: boolean;
+  disabled?: boolean;
+  onPress?: () => void;
+}) {
+  const useGlass = () => props.glass !== false;
+  return (
+    <BaseButton
+      accessibilityLabel={props.accessibilityLabel}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={useGlass() ? GLASS_INTERACTIVE : undefined}
+      class={`size-8 rounded-full items-center justify-center transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 ${
+        useGlass() ? "" : "hover:bg-accent"
+      }`}
+    >
+      <Icon name={props.icon} size={15} tone={props.tone ?? "foreground"} />
+    </BaseButton>
+  );
+}
+
+/** Toolbar Liquid Glass status capsule (dot + label, untinted glass so it stays crisp active or inactive). */
+export function ToolbarStatusButton(props: {
+  running: boolean;
+  busy?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <BaseButton
+      disabled={props.busy}
+      busy={props.busy}
+      accessibilityLabel={props.running ? "停止代理" : "启动代理"}
+      onPress={props.onPress}
+      style={GLASS_INTERACTIVE}
+      class="h-8 px-3.5 rounded-full flex-row items-center justify-center gap-2 transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
+    >
+      <View class={`size-2 rounded-full ${props.running ? "bg-success" : "bg-muted-foreground/50"}`} />
+      <Text class="text-xs font-semibold text-foreground">
+        {props.busy ? "处理中…" : props.running ? "运行中" : "未启动"}
+      </Text>
+    </BaseButton>
+  );
+}

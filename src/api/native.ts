@@ -151,6 +151,27 @@ export function formatTimeAgo(epochSecs: number): string {
   return `${Math.floor(diff / 86400)} 天前`;
 }
 
+export function formatVpnStatus(status: string): string {
+  switch (status) {
+    case "connected":
+    case "running":
+      return "已连接";
+    case "connecting":
+      return "连接中";
+    case "reasserting":
+      return "重连中";
+    case "disconnecting":
+      return "断开中";
+    case "disconnected":
+    case "stopped":
+      return "已断开";
+    case "unconfigured":
+      return "未配置隧道";
+    default:
+      return status || "未知";
+  }
+}
+
 export function formatExpireDate(epochSecs: number): string {
   if (!epochSecs) return "长期有效";
   const d = new Date(epochSecs * 1000);

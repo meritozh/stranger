@@ -3,21 +3,10 @@
   "id": "com.stranger.app",
   "version": "1.0.0",
   "build": 1,
+  "theme": "theme.json",
   "dependencies": {
     "stranger-native": {
       "path": "ext/stranger-native"
-    }
-  },
-  "tailwind": {
-    "colors": {
-      "stash": {
-        "50": "#ebf5ff",
-        "100": "#d6ebff",
-        "400": "#3b9eff",
-        "500": "#007aff",
-        "600": "#0066d6",
-        "700": "#0051ab"
-      }
     }
   },
   "macos": {

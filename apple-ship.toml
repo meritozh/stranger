@@ -1,0 +1,17 @@
+[hooks]
+pre_build = [
+  "./scripts/fetch-core.sh",
+  "./scripts/build-extensions.sh",
+]
+
+[capabilities]
+app_groups = ["group.io.augite.stranger"]
+network_extension = true
+
+[[extensions]]
+bundle_id = "io.augite.stranger.PacketTunnel"
+name = "Stranger Tunnel"
+info_plists = [
+  "apple/PacketTunnel/Info-iOS.plist",
+  "apple/PacketTunnel/Info-macOS.plist",
+]

@@ -1,17 +1,6 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
-import { Button, Dialog, Input } from "nsh/base";
+import { Button } from "nsh/base";
 import { api, formatBytes } from "../api/native";
-import {
-  ActionButton,
-  Card,
-  EmptyState,
-  GLASS_DIALOG_CLASS,
-  GLASS_REGULAR_STYLE,
-  INPUT_WELL_CLASS,
-  SectionHeader,
-  SegmentedControl,
-  StatusPill,
-} from "../components/ui";
 import {
   connections,
   connectionsTotals,
@@ -20,6 +9,17 @@ import {
   telemetry,
 } from "../store/appStore";
 import type { ConnectionItem } from "../types";
+import {
+  ActionButton,
+  Card,
+  DetailRow,
+  EmptyState,
+  ModalDialog,
+  SectionHeader,
+  SegmentedControl,
+  StatusPill,
+  TextField,
+} from "../ui";
 
 type SubView = "connections" | "logs";
 type LogFilter = "all" | "info" | "warning" | "error";
@@ -94,19 +94,19 @@ export function ConnectionsScreen() {
   const levelTone = (lvl: string) => {
     switch (lvl.toLowerCase()) {
       case "error":
-        return "text-rose-500";
+        return "text-destructive";
       case "warning":
-        return "text-amber-500";
+        return "text-warning";
       case "debug":
-        return "text-slate-400";
+        return "text-muted-foreground";
       default:
-        return "text-stash-500";
+        return "text-primary";
     }
   };
 
   return (
     <View class="flex-1">
-      <Scroll class="flex-1" contentClass="p-4 md:p-6 gap-4 pb-10">
+      <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
         <Card class="p-3.5 gap-3">
           <SegmentedControl<SubView>
             options={[
@@ -118,43 +118,56 @@ export function ConnectionsScreen() {
           />
 
           <View class="flex-row items-center gap-2 flex-wrap">
-            <Input
+            <TextField
+              search
               value={query()}
-              onChange={({ value }) => query.set(value)}
+              onChange={(v) => query.set(v)}
               placeholder={
                 subView() === "connections"
                   ? "按域名、进程、规则或出站链过滤…"
                   : "按关键词搜索日志…"
               }
-              class={`flex-1 min-w-[180px] ${INPUT_WELL_CLASS}`}
+              class="flex-1 min-w-[200px]"
             />
             <If
               when={subView() === "connections"}
-              else={<ActionButton label="清空日志" size="sm" onPress={() => handleClearLogs()} />}
+              else={
+                <ActionButton
+                  label="清空日志"
+                  size="sm"
+                  onPress={() => void handleClearLogs()}
+                />
+              }
             >
-              <ActionButton label="刷新" size="sm" onPress={() => refreshConnections()} />
+              <ActionButton
+                label="刷新"
+                icon="refresh"
+                size="sm"
+                onPress={() => void refreshConnections()}
+              />
               <ActionButton
                 label="断开全部"
                 variant="danger"
                 size="sm"
-                onPress={() => handleCloseAll()}
+                onPress={() => void handleCloseAll()}
               />
             </If>
           </View>
 
           <If when={subView() === "connections"}>
             <View class="flex-row items-center justify-between">
-              <Text class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <Text class="text-xs text-muted-foreground tabular-nums">
                 展示 {filteredConnections().length} / {connections().length} 条活跃连接
               </Text>
-              <Text class="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                ↓ {formatBytes(connectionsTotals().down)}  ↑ {formatBytes(connectionsTotals().up)}
+              <Text class="text-xs font-medium text-muted-foreground tabular-nums">
+                下行 {formatBytes(connectionsTotals().down)} · 上行 {formatBytes(connectionsTotals().up)}
               </Text>
             </View>
           </If>
 
           <If when={subView() === "logs"}>
             <SegmentedControl<LogFilter>
+              compact
               options={[
                 { value: "all", label: "全部" },
                 { value: "info", label: "Info" },
@@ -173,6 +186,7 @@ export function ConnectionsScreen() {
             when={filteredConnections().length > 0}
             else={
               <EmptyState
+                icon="activity"
                 title="暂无活跃连接"
                 description="启动代理并产生网络流量后，这里会实时展示每个请求的域名、分流规则、出站代理链与上下行流量。"
               />
@@ -184,36 +198,34 @@ export function ConnectionsScreen() {
                   const target = () =>
                     conn().metadata.host ||
                     `${conn().metadata.destinationIP}:${conn().metadata.destinationPort}`;
-                  const chain = () => [...conn().chains].reverse().join(" → ");
+                  const chain = () => [...conn().chains].reverse().join(" / ");
                   return (
                     <Button
                       onPress={() => selectedConn.set(conn())}
-                      class="rounded-[16px] border border-black/[0.06] dark:border-white/[0.09] bg-white/75 dark:bg-white/[0.06] p-3.5 gap-1.5 active:opacity-80"
+                      class="rounded-(--radius-card) border border-border bg-card p-3.5 gap-1.5 hover:bg-accent transition-colors duration-150"
                     >
                       <View class="flex-row items-center justify-between gap-2">
-                        <Text
-                          class="flex-1 line-clamp-1 text-sm font-bold text-slate-900 dark:text-slate-50"
-                        >
+                        <Text class="flex-1 line-clamp-1 text-[13px] font-semibold text-foreground">
                           {target()}
                         </Text>
-                        <Text class="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
-                          ↓ {formatBytes(conn().download)} · ↑ {formatBytes(conn().upload)}
+                        <Text class="text-xs text-muted-foreground tabular-nums">
+                          {formatBytes(conn().download)} / {formatBytes(conn().upload)}
                         </Text>
                       </View>
                       <View class="flex-row items-center justify-between gap-2 flex-wrap">
                         <View class="flex-row items-center gap-1.5 flex-wrap">
                           <StatusPill
                             label={conn().metadata.network.toUpperCase()}
-                            tone="slate"
+                            tone="neutral"
                           />
                           <StatusPill
                             label={`${conn().rule}${conn().rulePayload ? `:${conn().rulePayload}` : ""}`}
-                            tone="amber"
+                            tone="warning"
                           />
-                          <StatusPill label={chain() || "DIRECT"} tone="blue" />
+                          <StatusPill label={chain() || "DIRECT"} tone="primary" />
                         </View>
                         <If when={conn().metadata.process}>
-                          <Text class="text-[11px] text-slate-400">
+                          <Text class="text-[11px] text-muted-foreground">
                             {conn().metadata.process}
                           </Text>
                         </If>
@@ -232,15 +244,16 @@ export function ConnectionsScreen() {
             when={filteredLogs().length > 0}
             else={
               <EmptyState
+                icon="activity"
                 title="暂无内核日志"
                 description="mihomo 核心运行后，系统会自动实时采集并展示内核运行日志。"
               />
             }
           >
-            <Card class="p-3 bg-slate-950 border-slate-800 gap-1.5">
+            <Card class="p-3 bg-code-bg gap-1">
               <Each of={filteredLogs()} key={(l) => l.id}>
                 {(entry) => (
-                  <View class="flex-row items-start gap-2 py-1 border-b border-slate-900">
+                  <View class="flex-row items-start gap-2 py-1 border-b border-border">
                     <Text
                       class={`text-[11px] font-bold uppercase w-14 ${levelTone(entry().level)}`}
                       style={{ fontFamily: "Menlo" }}
@@ -248,7 +261,7 @@ export function ConnectionsScreen() {
                       {entry().level}
                     </Text>
                     <Text
-                      class="flex-1 text-xs text-slate-200"
+                      class="flex-1 text-xs text-code-foreground"
                       style={{ fontFamily: "Menlo" }}
                     >
                       {entry().payload}
@@ -262,14 +275,10 @@ export function ConnectionsScreen() {
       </Scroll>
 
       {/* Connection Inspector Modal */}
-      <Dialog
+      <ModalDialog
         open={selectedConn() !== null}
-        onOpenChange={({ open }) => {
-          if (!open) selectedConn.set(null);
-        }}
-        backdropClass="bg-black/45 items-center justify-center p-4"
-        style={GLASS_REGULAR_STYLE}
-        class={`max-w-md ${GLASS_DIALOG_CLASS}`}
+        onClose={() => selectedConn.set(null)}
+        accessibilityLabel="连接详情"
       >
         <If when={selectedConn()}>
           {(c) => (
@@ -278,8 +287,11 @@ export function ConnectionsScreen() {
                 title={c().metadata.host || c().metadata.destinationIP}
                 subtitle={`连接 ID: ${c().id}`}
               />
-              <View class="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 gap-2">
-                <DetailRow label="协议 / 类型" value={`${c().metadata.network.toUpperCase()} · ${c().metadata.type}`} />
+              <View class="rounded-(--radius) border border-border bg-card p-3 gap-1">
+                <DetailRow
+                  label="协议 / 类型"
+                  value={`${c().metadata.network.toUpperCase()} · ${c().metadata.type}`}
+                />
                 <DetailRow
                   label="源地址"
                   value={`${c().metadata.sourceIP}:${c().metadata.sourcePort}`}
@@ -292,14 +304,8 @@ export function ConnectionsScreen() {
                   label="命中规则"
                   value={`${c().rule}${c().rulePayload ? ` (${c().rulePayload})` : ""}`}
                 />
-                <DetailRow
-                  label="代理链"
-                  value={[...c().chains].reverse().join(" → ")}
-                />
-                <DetailRow
-                  label="进程"
-                  value={c().metadata.process || "-"}
-                />
+                <DetailRow label="代理链" value={[...c().chains].reverse().join(" / ")} />
+                <DetailRow label="进程" value={c().metadata.process || "-"} />
                 <DetailRow
                   label="流量统计"
                   value={`下行 ${formatBytes(c().download)} / 上行 ${formatBytes(c().upload)}`}
@@ -310,24 +316,13 @@ export function ConnectionsScreen() {
                 <ActionButton
                   label="断开此连接"
                   variant="danger"
-                  onPress={() => handleCloseOne(c().id)}
+                  onPress={() => void handleCloseOne(c().id)}
                 />
               </View>
             </View>
           )}
         </If>
-      </Dialog>
-    </View>
-  );
-}
-
-function DetailRow(props: { label: string; value: string }) {
-  return (
-    <View class="flex-row items-center justify-between gap-3">
-      <Text class="text-xs text-slate-500 dark:text-slate-400">{props.label}</Text>
-      <Text class="flex-1 text-right text-xs font-semibold text-slate-900 dark:text-slate-100">
-        {props.value}
-      </Text>
+      </ModalDialog>
     </View>
   );
 }

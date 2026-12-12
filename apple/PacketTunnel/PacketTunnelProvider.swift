@@ -7,7 +7,7 @@ import LibMihomo
 #endif
 
 final class PacketTunnelProvider: NEPacketTunnelProvider {
-    private let logger = OSLog(subsystem: "com.stranger.app.PacketTunnel", category: "tunnel")
+    private let logger = OSLog(subsystem: "io.augite.stranger.PacketTunnel", category: "tunnel")
     private var activeConfigPath: String = ""
     private var activeHomeDir: String = ""
     private var activeTunFd: Int = -1
@@ -26,7 +26,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
            !g.isEmpty {
             return g
         }
-        return "group.com.stranger.app"
+        return "group.io.augite.stranger"
     }
 
     override func startTunnel(

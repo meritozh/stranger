@@ -4,7 +4,7 @@
 
 ## 核心架构
 
-- **双端统一 Network Extension**：macOS Apple Silicon 与 iPhone **共用同一套 `apple/PacketTunnel/PacketTunnelProvider.swift` + `LibMihomo.xcframework`**，无独立外部二进制、无 `chmod +sx` 提权，通过 App Group (`group.com.stranger.app`) 共享运行配置。
+- **双端统一 Network Extension**：macOS Apple Silicon 与 iPhone **共用同一套 `apple/PacketTunnel/PacketTunnelProvider.swift` + `LibMihomo.xcframework`**，无独立外部二进制、无 `chmod +sx` 提权，通过 App Group (`group.io.augite.stranger`) 共享运行配置。
 - **Rust 原生桥接层（`ext/stranger-native`）**：`apple_bridge.swift` 纯 Swift 统一封装 macOS/iOS `NETunnelProviderManager`、配置与 Stash 风格覆写合并管线、`mihomo` REST/实时流遥测采集与网络工具箱诊断。
 - **远端核心自动同步 CI**：[`meritozh/stranger-core`](https://github.com/meritozh/stranger-core) 每日定时检测 `MetaCubeX/mihomo` 新版本，自动编译并发布含 `macos-arm64` + `ios-arm64` + `ios-arm64-simulator` 三切片的 `LibMihomo.xcframework.zip`。
 

@@ -1,31 +1,27 @@
 import { Scroll, signal, Text, View } from "nsh";
-import { Input } from "nsh/base";
 import { api } from "../api/native";
+import { showToast } from "../store/appStore";
+import type { DnsQueryResult, IpCheckResult, SiteProbeItem } from "../types";
 import {
   ActionButton,
   Card,
-  INPUT_WELL_CLASS,
   SectionHeader,
   SegmentedControl,
   StatusPill,
-} from "../components/ui";
-import { showToast } from "../store/appStore";
-import type { DnsQueryResult, IpCheckResult, SiteProbeItem } from "../types";
+  TextField,
+} from "../ui";
 
 type DnsType = "A" | "AAAA" | "HTTPS" | "TXT" | "CNAME";
 
 export function ToolboxScreen() {
-  // 1. IP Check
   const ipBusy = signal(false);
   const ipResult = signal<IpCheckResult | null>(null);
 
-  // 2. DNS Query
   const dnsDomain = signal("openai.com");
   const dnsType = signal<DnsType>("A");
   const dnsBusy = signal(false);
   const dnsResult = signal<DnsQueryResult | null>(null);
 
-  // 3. Site Connectivity Probes
   const probeBusy = signal(false);
   const probeItems = signal<SiteProbeItem[]>([]);
 
@@ -68,7 +64,7 @@ export function ToolboxScreen() {
   };
 
   return (
-    <Scroll class="flex-1" contentClass="p-4 md:p-6 gap-4 pb-10">
+    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
       {/* 1. Outbound IP Check */}
       <Card class="gap-3">
         <SectionHeader
@@ -77,10 +73,11 @@ export function ToolboxScreen() {
           right={
             <ActionButton
               label="开始检测"
+              icon="globe"
               variant="primary"
               size="sm"
               busy={ipBusy()}
-              onPress={() => runIpCheck()}
+              onPress={() => void runIpCheck()}
             />
           }
         />
@@ -101,23 +98,22 @@ export function ToolboxScreen() {
           subtitle="通过 mihomo 内置 DNS 引擎查询域名解析结果与耗时"
         />
         <View class="flex-row items-center gap-2 flex-wrap">
-          <Input
+          <TextField
             value={dnsDomain()}
-            onChange={({ value }) => dnsDomain.set(value)}
+            onChange={(v) => dnsDomain.set(v)}
             placeholder="输入域名，如 google.com"
-            autoCapitalize="none"
-            autoCorrect={false}
-            class={`flex-1 min-w-[180px] ${INPUT_WELL_CLASS}`}
+            class="flex-1 min-w-[200px]"
           />
           <ActionButton
             label="查询 DNS"
             variant="primary"
             size="sm"
             busy={dnsBusy()}
-            onPress={() => runDnsQuery()}
+            onPress={() => void runDnsQuery()}
           />
         </View>
         <SegmentedControl<DnsType>
+          compact
           options={[
             { value: "A", label: "A" },
             { value: "AAAA", label: "AAAA" },
@@ -130,17 +126,17 @@ export function ToolboxScreen() {
         />
         <If when={dnsResult()}>
           {(r) => (
-            <View class="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 gap-2">
+            <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
               <View class="flex-row items-center justify-between">
-                <Text class="text-xs font-bold text-slate-800 dark:text-slate-100">
+                <Text class="text-xs font-semibold text-foreground">
                   {r().domain} ({r().type})
                 </Text>
-                <StatusPill label={`${r().latencyMs} ms`} tone="emerald" />
+                <StatusPill label={`${r().latencyMs} ms`} tone="success" />
               </View>
               <If
                 when={(r().response.Answer?.length ?? 0) > 0}
                 else={
-                  <Text class="text-xs text-slate-500">
+                  <Text class="text-xs text-muted-foreground">
                     状态码 {r().response.Status ?? 0}，无 Answer 记录。
                   </Text>
                 }
@@ -150,12 +146,12 @@ export function ToolboxScreen() {
                     {(ans) => (
                       <View class="flex-row items-center justify-between gap-2 py-0.5">
                         <Text
-                          class="flex-1 text-xs text-slate-800 dark:text-slate-200"
+                          class="flex-1 text-xs text-foreground"
                           style={{ fontFamily: "Menlo" }}
                         >
                           {ans().data ?? "-"}
                         </Text>
-                        <Text class="text-[11px] text-slate-400 tabular-nums">
+                        <Text class="text-[11px] text-muted-foreground tabular-nums">
                           TTL {ans().TTL ?? 0}s
                         </Text>
                       </View>
@@ -176,10 +172,11 @@ export function ToolboxScreen() {
           right={
             <ActionButton
               label="一键测速"
+              icon="bolt"
               variant="primary"
               size="sm"
               busy={probeBusy()}
-              onPress={() => runSiteProbes()}
+              onPress={() => void runSiteProbes()}
             />
           }
         />
@@ -187,23 +184,23 @@ export function ToolboxScreen() {
           <View class="flex-row flex-wrap gap-2.5">
             <Each of={probeItems()} key={(item) => item.name}>
               {(item) => (
-                <View class="w-[48%] md:w-[31.8%] rounded-xl border border-black/[0.06] dark:border-white/[0.08] bg-black/[0.025] dark:bg-white/[0.045] p-3 gap-1.5">
+                <View class="w-[48%] md:w-[31.8%] rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1.5">
                   <View class="flex-row items-center justify-between gap-2">
-                    <Text class="text-sm font-bold text-slate-900 dark:text-slate-50">
+                    <Text class="text-[13px] font-semibold text-foreground">
                       {item().name}
                     </Text>
                     <StatusPill
                       label={item().ok ? `${item().latencyMs} ms` : "失败"}
                       tone={
                         !item().ok
-                          ? "rose"
+                          ? "destructive"
                           : item().latencyMs < 350
-                            ? "emerald"
-                            : "amber"
+                            ? "success"
+                            : "warning"
                       }
                     />
                   </View>
-                  <Text class="text-[11px] text-slate-500 dark:text-slate-400">
+                  <Text class="text-[11px] text-muted-foreground">
                     {item().category} · {item().ok ? `HTTP ${item().status}` : item().error ?? "不可达"}
                   </Text>
                 </View>
@@ -223,26 +220,28 @@ function IpBox(props: {
 }) {
   return (
     <View
-      class={`flex-1 min-w-[220px] rounded-xl border p-3.5 gap-1.5 ${
+      class={`flex-1 min-w-[220px] rounded-(--radius) border p-3.5 gap-1.5 ${
         props.highlight
-          ? "border-stash-500/35 bg-stash-500/6"
-          : "border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50"
+          ? "border-primary/40 bg-primary/8"
+          : "border-border bg-surface-elevated"
       }`}
     >
       <View class="flex-row items-center justify-between">
-        <Text class="text-xs font-bold text-slate-700 dark:text-slate-200">{props.title}</Text>
-        <Text class="text-[11px] text-slate-400 tabular-nums">{props.info.latencyMs} ms</Text>
+        <Text class="text-xs font-semibold text-foreground">{props.title}</Text>
+        <Text class="text-[11px] text-muted-foreground tabular-nums">
+          {props.info.latencyMs} ms
+        </Text>
       </View>
       <Text
-        class="text-base font-extrabold text-slate-950 dark:text-white tabular-nums"
+        class="text-base font-bold text-foreground tabular-nums"
         style={{ fontFamily: "Menlo" }}
       >
         {props.info.ip}
       </Text>
-      <Text class="text-xs text-slate-600 dark:text-slate-300">
+      <Text class="text-xs text-foreground">
         {props.info.country} · {props.info.city}
       </Text>
-      <Text class="line-clamp-1 text-[11px] text-slate-400">
+      <Text class="line-clamp-1 text-[11px] text-muted-foreground">
         {props.info.error ? `错误：${props.info.error}` : props.info.isp}
       </Text>
     </View>

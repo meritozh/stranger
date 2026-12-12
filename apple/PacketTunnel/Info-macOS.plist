@@ -9,7 +9,7 @@
     <key>CFBundleExecutable</key>
     <string>PacketTunnel</string>
     <key>CFBundleIdentifier</key>
-    <string>com.stranger.app.PacketTunnel</string>
+    <string>io.augite.stranger.PacketTunnel</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -27,7 +27,7 @@
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
     <key>StrangerAppGroup</key>
-    <string>group.com.stranger.app</string>
+    <string>group.io.augite.stranger</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key>

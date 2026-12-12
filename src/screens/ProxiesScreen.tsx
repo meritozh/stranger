@@ -1,20 +1,11 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Button } from "nsh/base";
 import {
   api,
   extractProxyGroups,
   getLatestDelay,
   latencyTone,
 } from "../api/native";
-import {
-  ActionButton,
-  Card,
-  EmptyState,
-  INPUT_WELL_CLASS,
-  SectionHeader,
-  SegmentedControl,
-  StatusPill,
-} from "../components/ui";
 import {
   busyAction,
   coreStatus,
@@ -28,6 +19,17 @@ import {
   testSingleNodeDelay,
   toggleCoreRunning,
 } from "../store/appStore";
+import {
+  ActionButton,
+  animateLayout,
+  Card,
+  EmptyState,
+  Icon,
+  SectionHeader,
+  SegmentedControl,
+  StatusPill,
+  TextField,
+} from "../ui";
 
 type SortBy = "default" | "latency" | "name";
 type ViewStyle = "grid" | "list";
@@ -49,12 +51,13 @@ export function ProxiesScreen() {
   };
 
   const toggleCollapse = (name: string) => {
+    animateLayout("ease");
     collapsed.update((prev) => ({ ...prev, [name]: !prev[name] }));
   };
 
   const filteredNodes = (all: string[]) => {
     const q = search().trim().toLowerCase();
-    let list = q ? all.filter((n) => n.toLowerCase().includes(q)) : [...all];
+    const list = q ? all.filter((n) => n.toLowerCase().includes(q)) : [...all];
     const mode = sortBy();
     if (mode === "name") {
       list.sort((a, b) => a.localeCompare(b));
@@ -86,34 +89,40 @@ export function ProxiesScreen() {
   const delayBadgeColor = (ms: number | null) => {
     switch (latencyTone(ms)) {
       case "fast":
-        return "text-emerald-600 dark:text-emerald-400";
+        return "text-success";
       case "medium":
-        return "text-amber-600 dark:text-amber-400";
+        return "text-warning";
       case "slow":
-        return "text-rose-600 dark:text-rose-400";
       case "timeout":
-        return "text-rose-500";
+        return "text-destructive";
       default:
-        return "text-slate-400";
+        return "text-muted-foreground";
     }
   };
 
   return (
-    <Scroll class="flex-1" contentClass="p-4 md:p-6 gap-4 pb-10">
+    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
       {/* Toolbar */}
       <Card class="p-3.5 gap-3">
         <View class="flex-row items-center gap-2 flex-wrap">
-          <Input
+          <TextField
+            search
             value={search()}
-            onChange={({ value }) => search.set(value)}
+            onChange={(v) => search.set(v)}
             placeholder="搜索节点或策略组名称…"
-            class={`flex-1 min-w-[180px] ${INPUT_WELL_CLASS}`}
+            class="flex-1 min-w-[200px]"
           />
-          <ActionButton label="刷新" size="sm" onPress={() => refreshProxies()} />
+          <ActionButton
+            label="刷新"
+            icon="refresh"
+            size="sm"
+            onPress={() => void refreshProxies()}
+          />
         </View>
         <View class="flex-row items-center justify-between gap-3 flex-wrap">
           <View class="w-56">
             <SegmentedControl<SortBy>
+              compact
               options={[
                 { value: "default", label: "默认" },
                 { value: "latency", label: "按延迟" },
@@ -125,38 +134,41 @@ export function ProxiesScreen() {
           </View>
           <View class="w-32">
             <SegmentedControl<ViewStyle>
+              compact
               options={[
                 { value: "grid", label: "网格" },
                 { value: "list", label: "列表" },
               ]}
               value={viewStyle}
-              onChange={(v) => viewStyle.set(v)}
+              onChange={(v) => {
+                animateLayout("ease");
+                viewStyle.set(v);
+              }}
             />
           </View>
         </View>
       </Card>
 
-      {/* Proxy Providers if present */}
+      {/* Proxy Providers */}
       <If when={providerList().length > 0}>
         <Card>
           <SectionHeader title="远程代理集合 (Proxy Providers)" />
           <View class="gap-2">
             <Each of={providerList()} key={(p) => p.name}>
               {(p) => (
-                <View class="flex-row items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5">
+                <View class="flex-row items-center justify-between rounded-(--radius) border border-border bg-surface-elevated px-3 py-2.5">
                   <View class="gap-0.5">
-                    <Text class="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                      {p().name}
-                    </Text>
-                    <Text class="text-xs text-slate-500 dark:text-slate-400">
+                    <Text class="text-[13px] font-semibold text-foreground">{p().name}</Text>
+                    <Text class="text-xs text-muted-foreground">
                       {p().proxies?.length ?? 0} 个节点 · {p().vehicleType ?? "HTTP"}
                     </Text>
                   </View>
                   <ActionButton
                     label="更新"
+                    icon="refresh"
                     size="sm"
                     busy={updatingProvider() === p().name}
-                    onPress={() => handleUpdateProvider(p().name)}
+                    onPress={() => void handleUpdateProvider(p().name)}
                   />
                 </View>
               )}
@@ -170,14 +182,15 @@ export function ProxiesScreen() {
         when={groups().length > 0}
         else={
           <EmptyState
+            icon="network"
             title={coreStatus().running ? "暂无策略组" : "代理核心未运行"}
             description={
               coreStatus().running
-                ? "当前配置文件未包含策略组，请导入机场订阅或在配置页编辑。"
+                ? "当前配置文件未包含策略组，请导入订阅或在配置页编辑。"
                 : "请先启动代理核心以加载策略组并进行延迟测速。"
             }
             actionLabel={coreStatus().running ? "重新加载" : "立即启动"}
-            onAction={() => (coreStatus().running ? refreshProxies() : toggleCoreRunning())}
+            onAction={() => (coreStatus().running ? void refreshProxies() : void toggleCoreRunning())}
           />
         }
       >
@@ -190,39 +203,40 @@ export function ProxiesScreen() {
 
               return (
                 <Card class="p-4 gap-3">
-                  {/* Group Header */}
                   <View class="flex-row items-center justify-between gap-2">
                     <Button
                       onPress={() => toggleCollapse(group().name)}
-                      class="flex-1 flex-row items-center gap-2.5"
+                      class="flex-1 flex-row items-center gap-2.5 py-0.5"
                     >
-                      <Text class="text-xs text-slate-400">
-                        {isCollapsed() ? "▸" : "▾"}
-                      </Text>
+                      <Icon
+                        name={isCollapsed() ? "chevronRight" : "chevronDown"}
+                        size={14}
+                        tone="muted"
+                      />
                       <View class="flex-1 gap-0.5">
                         <View class="flex-row items-center gap-2 flex-wrap">
-                          <Text class="text-base font-bold text-slate-900 dark:text-slate-50">
+                          <Text class="text-[14px] font-semibold text-foreground">
                             {group().name}
                           </Text>
-                          <StatusPill label={group().type} tone="slate" />
+                          <StatusPill label={group().type} tone="neutral" />
                           <If when={group().now}>
-                            <StatusPill label={group().now} tone="blue" />
+                            <StatusPill label={group().now} tone="primary" />
                           </If>
                         </View>
-                        <Text class="text-xs text-slate-500 dark:text-slate-400">
+                        <Text class="text-xs text-muted-foreground">
                           {nodes().length} 个节点
                         </Text>
                       </View>
                     </Button>
                     <ActionButton
                       label="测速"
+                      icon="bolt"
                       size="sm"
                       busy={testing()}
-                      onPress={() => testGroupNodesDelay(group().name)}
+                      onPress={() => void testGroupNodesDelay(group().name)}
                     />
                   </View>
 
-                  {/* Node Grid / List */}
                   <If when={!isCollapsed()}>
                     <View
                       class={
@@ -242,44 +256,44 @@ export function ProxiesScreen() {
                               selected={selected()}
                               onPress={() => {
                                 if (group().selectable) {
-                                  selectProxyNode(group().name, nodeName());
+                                  void selectProxyNode(group().name, nodeName());
                                 } else {
-                                  testSingleNodeDelay(nodeName());
+                                  void testSingleNodeDelay(nodeName());
                                 }
                               }}
                               class={`${
                                 viewStyle() === "grid"
                                   ? "w-[48%] md:w-[31.8%] lg:w-[23.8%]"
                                   : "w-full"
-                              } rounded-[12px] border p-3 gap-1.5 active:opacity-80 ${
+                              } rounded-(--radius) border p-3 gap-1.5 transition-colors duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring ${
                                 selected()
-                                  ? "border-[#007aff] bg-[#007aff]/10 dark:bg-[#0a84ff]/18"
-                                  : "border-black/[0.06] dark:border-white/[0.08] bg-white dark:bg-[#3a3a3c] hover:bg-black/[0.02] dark:hover:bg-white/[0.08]"
+                                  ? "border-primary bg-primary/10"
+                                  : "border-border bg-surface-elevated hover:bg-accent"
                               }`}
                             >
                               <View class="flex-row items-center justify-between gap-2">
                                 <Text
-                                  class={`flex-1 line-clamp-1 text-xs font-bold ${
-                                    selected()
-                                      ? "text-stash-600 dark:text-stash-400"
-                                      : "text-slate-800 dark:text-slate-100"
+                                  class={`flex-1 line-clamp-1 text-xs font-semibold ${
+                                    selected() ? "text-primary" : "text-foreground"
                                   }`}
                                 >
                                   {nodeName()}
                                 </Text>
                                 <If when={selected()}>
-                                  <View class="size-2 rounded-full bg-stash-500" />
+                                  <View class="size-2 rounded-full bg-primary" />
                                 </If>
                               </View>
                               <View class="flex-row items-center justify-between gap-2">
-                                <Text class="text-[11px] text-slate-500 dark:text-slate-400">
+                                <Text class="text-[11px] text-muted-foreground">
                                   {raw()?.type ?? "Proxy"}
                                 </Text>
                                 <Button
-                                  onPress={() => testSingleNodeDelay(nodeName())}
-                                  class="px-1.5 py-0.5 rounded bg-slate-200/60 dark:bg-slate-700/60"
+                                  onPress={() => void testSingleNodeDelay(nodeName())}
+                                  class="px-1.5 py-0.5 rounded bg-muted hover:bg-accent"
                                 >
-                                  <Text class={`text-[11px] font-semibold tabular-nums ${delayBadgeColor(delay())}`}>
+                                  <Text
+                                    class={`text-[11px] font-semibold tabular-nums ${delayBadgeColor(delay())}`}
+                                  >
                                     {delay() == null
                                       ? "测速"
                                       : delay()! <= 0

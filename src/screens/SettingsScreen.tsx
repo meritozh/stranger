@@ -1,14 +1,5 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
-import { Input } from "nsh/base";
-import {
-  ActionButton,
-  Card,
-  INPUT_WELL_CLASS,
-  SectionHeader,
-  SegmentedControl,
-  StatusPill,
-  ToggleRow,
-} from "../components/ui";
+import { formatVpnStatus } from "../api/native";
 import {
   appSettings,
   coreStatus,
@@ -16,6 +7,16 @@ import {
   updateAppSettings,
 } from "../store/appStore";
 import type { ControllerMode, ThemeChoice, TunStack } from "../types";
+import {
+  ActionButton,
+  Card,
+  Divider,
+  SectionHeader,
+  SegmentedControl,
+  StatusPill,
+  TextField,
+  ToggleRow,
+} from "../ui";
 
 export function SettingsScreen() {
   const mixedPortText = signal(String(appSettings().mixedPort));
@@ -38,7 +39,7 @@ export function SettingsScreen() {
   const saveNetworkFields = () => {
     const mixedPort = Number.parseInt(mixedPortText(), 10) || 7890;
     const controllerPort = Number.parseInt(ctrlPortText(), 10) || 9090;
-    updateAppSettings({
+    void updateAppSettings({
       mixedPort,
       controllerHost: ctrlHostText().trim() || "127.0.0.1",
       controllerPort,
@@ -49,7 +50,7 @@ export function SettingsScreen() {
   };
 
   return (
-    <Scroll class="flex-1" contentClass="p-4 md:p-6 gap-4 pb-10">
+    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
       {/* Core & Controller */}
       <Card class="gap-3">
         <SectionHeader
@@ -60,40 +61,43 @@ export function SettingsScreen() {
               label={
                 coreStatus().coreVersion
                   ? `v${(coreStatus().coreVersion ?? "").replace(/^v/, "")}`
-                  : coreStatus().vpnStatus
+                  : formatVpnStatus(coreStatus().vpnStatus)
               }
-              tone={coreStatus().controllerReachable ? "emerald" : "slate"}
+              tone={coreStatus().controllerReachable ? "success" : "neutral"}
             />
           }
         />
 
         <View class="gap-1.5">
-          <Text class="text-xs font-semibold text-slate-500 dark:text-slate-400">运行模式</Text>
+          <Text class="text-xs font-medium text-muted-foreground">运行模式</Text>
           <SegmentedControl<ControllerMode>
             options={[
               { value: "local", label: "本机 PacketTunnel 扩展" },
               { value: "remote", label: "远程控制器 (LAN / Remote)" },
             ]}
             value={() => appSettings().controllerMode}
-            onChange={(m) => updateAppSettings({ controllerMode: m })}
+            onChange={(m) => void updateAppSettings({ controllerMode: m })}
           />
         </View>
 
         <View class="flex-row flex-wrap gap-3">
-          <FieldBox
+          <TextField
             label="控制器主机"
             value={ctrlHostText()}
             onChange={(v) => ctrlHostText.set(v)}
             placeholder="127.0.0.1"
+            class="flex-1 min-w-[200px]"
           />
-          <FieldBox
+          <TextField
             label="控制器端口"
             value={ctrlPortText()}
             onChange={(v) => ctrlPortText.set(v)}
             placeholder="9090"
+            class="flex-1 min-w-[200px]"
           />
         </View>
-        <FieldBox
+
+        <TextField
           label="Controller Secret（可选）"
           value={ctrlSecretText()}
           onChange={(v) => ctrlSecretText.set(v)}
@@ -101,12 +105,10 @@ export function SettingsScreen() {
           masked
         />
 
-        <View class="rounded-xl bg-black/[0.035] dark:bg-white/[0.06] p-3 gap-1">
-          <Text class="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            App Group 共享配置目录
-          </Text>
-          <Text class="text-[11px] text-slate-500 dark:text-slate-400">
-            {coreStatus().dataDir || "group.io.augite.stranger"}
+        <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
+          <Text class="text-xs font-medium text-foreground">App Group 共享配置目录</Text>
+          <Text class="text-[11px] text-muted-foreground">
+            {coreStatus().dataDir || "group.com.stranger.app"}
           </Text>
         </View>
       </Card>
@@ -119,21 +121,23 @@ export function SettingsScreen() {
         />
 
         <View class="flex-row flex-wrap gap-3">
-          <FieldBox
+          <TextField
             label="Mixed 端口 (HTTP + SOCKS5)"
             value={mixedPortText()}
             onChange={(v) => mixedPortText.set(v)}
             placeholder="7890"
+            class="flex-1 min-w-[200px]"
           />
-          <FieldBox
+          <TextField
             label="核心 CI 仓库 (GitHub)"
             value={coreRepoText()}
             onChange={(v) => coreRepoText.set(v)}
             placeholder="meritozh/stranger-core"
+            class="flex-1 min-w-[200px]"
           />
         </View>
 
-        <FieldBox
+        <TextField
           label="延迟测速地址"
           value={testUrlText()}
           onChange={(v) => testUrlText.set(v)}
@@ -141,9 +145,7 @@ export function SettingsScreen() {
         />
 
         <View class="gap-1.5">
-          <Text class="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            TUN 协议栈 (Stack)
-          </Text>
+          <Text class="text-xs font-medium text-muted-foreground">TUN 协议栈 (Stack)</Text>
           <SegmentedControl<TunStack>
             options={[
               { value: "gvisor", label: "gVisor (推荐)" },
@@ -151,38 +153,45 @@ export function SettingsScreen() {
               { value: "system", label: "System" },
             ]}
             value={() => appSettings().tunStack}
-            onChange={(v) => updateAppSettings({ tunStack: v })}
+            onChange={(v) => void updateAppSettings({ tunStack: v })}
           />
         </View>
 
-        <View class="gap-1">
+        <View>
           <ToggleRow
             title="按需连接 (VPN On Demand)"
             description="网络切换时由系统自动重连 PacketTunnel 隧道"
             checked={appSettings().vpnOnDemand}
-            onChange={(v) => updateAppSettings({ vpnOnDemand: v })}
+            onChange={(v) => void updateAppSettings({ vpnOnDemand: v })}
           />
+          <Divider />
           <ToggleRow
             title="允许局域网设备连接 (Allow LAN)"
             description="开启后同局域网设备可通过本机 IP + 端口共享代理"
             checked={appSettings().allowLan}
-            onChange={(v) => updateAppSettings({ allowLan: v })}
+            onChange={(v) => void updateAppSettings({ allowLan: v })}
           />
+          <Divider />
           <ToggleRow
             title="IPv6 支持"
             description="允许内核处理与转发 IPv6 流量及 AAAA 解析"
             checked={appSettings().ipv6}
-            onChange={(v) => updateAppSettings({ ipv6: v })}
+            onChange={(v) => void updateAppSettings({ ipv6: v })}
           />
         </View>
 
         <View class="flex-row justify-end gap-2">
-          <ActionButton label="刷新状态" size="sm" onPress={() => refreshStatusAndSettings()} />
+          <ActionButton
+            label="刷新状态"
+            icon="refresh"
+            size="sm"
+            onPress={() => void refreshStatusAndSettings()}
+          />
           <ActionButton
             label="保存网络参数"
             variant="primary"
             size="sm"
-            onPress={() => saveNetworkFields()}
+            onPress={saveNetworkFields}
           />
         </View>
       </Card>
@@ -191,7 +200,7 @@ export function SettingsScreen() {
       <Card class="gap-3">
         <SectionHeader title="外观与关于" />
         <View class="gap-1.5">
-          <Text class="text-xs font-semibold text-slate-500 dark:text-slate-400">主题外观</Text>
+          <Text class="text-xs font-medium text-muted-foreground">主题外观</Text>
           <SegmentedControl<ThemeChoice>
             options={[
               { value: "system", label: "跟随系统" },
@@ -199,41 +208,18 @@ export function SettingsScreen() {
               { value: "dark", label: "深色模式" },
             ]}
             value={() => appSettings().theme}
-            onChange={(v) => updateAppSettings({ theme: v })}
+            onChange={(v) => void updateAppSettings({ theme: v })}
           />
         </View>
-        <View class="rounded-xl bg-black/[0.035] dark:bg-white/[0.06] p-3 gap-1">
-          <Text class="text-xs font-bold text-slate-800 dark:text-slate-100">
+        <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
+          <Text class="text-xs font-semibold text-foreground">
             Stranger v1.0.0 · Native Shell (nsh) + LibMihomo.xcframework
           </Text>
-          <Text class="text-[11px] text-slate-500 dark:text-slate-400">
+          <Text class="text-[11px] text-muted-foreground">
             macOS Apple Silicon & iPhone 统一 NEPacketTunnelProvider 架构 · 核心自动化同步仓库：github.com/{appSettings().coreRepo}
           </Text>
         </View>
       </Card>
     </Scroll>
-  );
-}
-
-function FieldBox(props: {
-  label: string;
-  value: string;
-  placeholder?: string;
-  masked?: boolean;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <View class="flex-1 min-w-[200px] gap-1">
-      <Text class="text-xs font-semibold text-slate-500 dark:text-slate-400">{props.label}</Text>
-      <Input
-        value={props.value}
-        masked={props.masked}
-        placeholder={props.placeholder}
-        autoCapitalize="none"
-        autoCorrect={false}
-        onChange={({ value }) => props.onChange(value)}
-        class={INPUT_WELL_CLASS}
-      />
-    </View>
   );
 }

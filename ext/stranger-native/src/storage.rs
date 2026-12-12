@@ -35,7 +35,7 @@ pub fn data_dir() -> PathBuf {
         let base = PathBuf::from(home)
             .join("Library")
             .join("Application Support")
-            .join("com.stranger.app");
+            .join("io.augite.stranger");
         #[cfg(not(target_os = "macos"))]
         let base = PathBuf::from(home).join("Documents").join("Stranger");
         let _ = fs::create_dir_all(&base);

@@ -1,15 +1,5 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
-import { Input } from "nsh/base";
 import { api } from "../api/native";
-import {
-  ActionButton,
-  Card,
-  EmptyState,
-  INPUT_WELL_CLASS,
-  SectionHeader,
-  SegmentedControl,
-  StatusPill,
-} from "../components/ui";
 import {
   refreshRules,
   ruleProviders,
@@ -17,6 +7,15 @@ import {
   showToast,
 } from "../store/appStore";
 import type { RuleItem } from "../types";
+import {
+  ActionButton,
+  Card,
+  EmptyState,
+  SectionHeader,
+  SegmentedControl,
+  StatusPill,
+  TextField,
+} from "../ui";
 
 type TypeFilter = "ALL" | "DOMAIN" | "IP" | "RULE-SET" | "MATCH";
 
@@ -76,43 +75,40 @@ export function RulesScreen() {
     }
   };
 
-  const proxyTone = (proxy: string): "emerald" | "rose" | "blue" => {
+  const proxyTone = (proxy: string): "success" | "destructive" | "primary" => {
     const p = proxy.toUpperCase();
-    if (p === "DIRECT") return "emerald";
-    if (p === "REJECT" || p === "REJECT-DROP") return "rose";
-    return "blue";
+    if (p === "DIRECT") return "success";
+    if (p === "REJECT" || p === "REJECT-DROP") return "destructive";
+    return "primary";
   };
 
   return (
-    <Scroll class="flex-1" contentClass="p-4 md:p-6 gap-4 pb-10">
+    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
       {/* Domain Match Tester */}
       <Card class="gap-3">
         <SectionHeader
           title="分流规则测试器"
           subtitle="输入任意域名，即时预览按当前规则表会命中的首条分流策略"
         />
-        <Input
+        <TextField
           value={testDomain()}
-          onChange={({ value }) => testDomain.set(value)}
+          onChange={(v) => testDomain.set(v)}
           placeholder="例如 openai.com / apple.com / github.com"
-          autoCapitalize="none"
-          autoCorrect={false}
-          class={INPUT_WELL_CLASS}
         />
         <If when={testDomain().trim().length > 0}>
           <If
             when={matchedRule()}
             else={
-              <Text class="text-xs text-slate-500">当前加载的规则表中未匹配到规则。</Text>
+              <Text class="text-xs text-muted-foreground">当前加载的规则表中未匹配到规则。</Text>
             }
           >
             {(m) => (
-              <View class="flex-row items-center justify-between rounded-xl bg-stash-500/8 border border-stash-500/20 px-3 py-2.5">
+              <View class="flex-row items-center justify-between rounded-(--radius) border border-primary/30 bg-primary/10 px-3 py-2.5">
                 <View class="flex-1 gap-0.5">
-                  <Text class="text-xs font-bold text-slate-900 dark:text-slate-100">
+                  <Text class="text-xs font-semibold text-foreground">
                     命中：{m().type} {m().payload ? `· ${m().payload}` : ""}
                   </Text>
-                  <Text class="text-[11px] text-slate-500">
+                  <Text class="text-[11px] text-muted-foreground">
                     匹配域名 {testDomain().trim()}
                   </Text>
                 </View>
@@ -130,20 +126,19 @@ export function RulesScreen() {
           <View class="gap-2">
             <Each of={providers()} key={(p) => p.name}>
               {(p) => (
-                <View class="flex-row items-center justify-between rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3 py-2.5">
+                <View class="flex-row items-center justify-between rounded-(--radius) border border-border bg-surface-elevated px-3 py-2.5">
                   <View class="gap-0.5">
-                    <Text class="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                      {p().name}
-                    </Text>
-                    <Text class="text-xs text-slate-500 dark:text-slate-400">
+                    <Text class="text-[13px] font-semibold text-foreground">{p().name}</Text>
+                    <Text class="text-xs text-muted-foreground">
                       {p().behavior ?? "classical"} · {p().ruleCount ?? 0} 条规则
                     </Text>
                   </View>
                   <ActionButton
                     label="更新"
+                    icon="refresh"
                     size="sm"
                     busy={updatingProvider() === p().name}
-                    onPress={() => handleUpdateProvider(p().name)}
+                    onPress={() => void handleUpdateProvider(p().name)}
                   />
                 </View>
               )}
@@ -155,15 +150,22 @@ export function RulesScreen() {
       {/* Rule Search & List */}
       <Card class="p-3.5 gap-3">
         <View class="flex-row items-center gap-2">
-          <Input
+          <TextField
+            search
             value={search()}
-            onChange={({ value }) => search.set(value)}
+            onChange={(v) => search.set(v)}
             placeholder={`搜索 ${rules().length} 条规则…`}
-            class={`flex-1 ${INPUT_WELL_CLASS}`}
+            class="flex-1"
           />
-          <ActionButton label="刷新" size="sm" onPress={() => refreshRules()} />
+          <ActionButton
+            label="刷新"
+            icon="refresh"
+            size="sm"
+            onPress={() => void refreshRules()}
+          />
         </View>
         <SegmentedControl<TypeFilter>
+          compact
           options={[
             { value: "ALL", label: "全部" },
             { value: "DOMAIN", label: "域名" },
@@ -180,6 +182,7 @@ export function RulesScreen() {
         when={filteredRules().length > 0}
         else={
           <EmptyState
+            icon="filter"
             title="暂无生效规则"
             description="启动代理核心后将自动同步当前生效的完整分流规则列表。"
           />
@@ -189,12 +192,12 @@ export function RulesScreen() {
           <View>
             <Each of={filteredRules()} key={(r, i) => `${i}-${r.type}-${r.payload}`}>
               {(r) => (
-                <View class="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-black/[0.05] dark:border-white/[0.07]">
+                <View class="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-border">
                   <View class="flex-1 gap-0.5">
-                    <Text class="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    <Text class="text-xs font-semibold text-foreground">
                       {r().payload || "(全局兜底)"}
                     </Text>
-                    <Text class="text-[11px] text-slate-400">
+                    <Text class="text-[11px] text-muted-foreground">
                       {r().type}
                       {r().size ? ` · ${r().size} 条` : ""}
                     </Text>

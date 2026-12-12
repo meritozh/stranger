@@ -1,8 +1,8 @@
 import Foundation
 import NetworkExtension
 
-private let defaultAppGroup = "group.com.stranger.app"
-private let defaultTunnelBundleId = "com.stranger.app.PacketTunnel"
+private let defaultAppGroup = "group.io.augite.stranger"
+private let defaultTunnelBundleId = "io.augite.stranger.PacketTunnel"
 
 private func appGroupId() -> String {
     if let configured = Bundle.main.object(forInfoDictionaryKey: "StrangerAppGroup") as? String,
