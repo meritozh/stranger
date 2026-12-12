@@ -60,7 +60,7 @@ fn fetch_remote_profile(url: &str) -> Result<(String, Option<SubscriptionInfo>, 
         .build();
     let resp = agent
         .get(url)
-        .set("User-Agent", "clash-verge/v2.2.0 Mihomo/1.19")
+        .set("User-Agent", "mihomo/1.19.34")
         .call()
         .map_err(|e| format!("拉取订阅失败: {e}"))?;
 
