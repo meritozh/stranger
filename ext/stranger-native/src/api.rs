@@ -698,6 +698,61 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             json!({ "rules": list })
         }
 
+        // ---- Section-Based Config Merge Plan ----
+        "/merge-plan/get" => {
+            let profiles = storage::load_profiles();
+            let resolved = config_merge::resolve_merge_plan(&settings, &profiles);
+            let preview = config_merge::render_runtime_config(&settings).ok();
+            json!({
+                "plan": settings.merge_plan,
+                "resolved": resolved,
+                "summary": {
+                    "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
+                    "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
+                    "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
+                    "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
+                }
+            })
+        }
+        "/merge-plan/save" => {
+            let new_plan: MergePlan =
+                serde_json::from_value(payload).map_err(|e| format!("合并编排参数无效: {e}"))?;
+            settings.merge_plan = new_plan;
+            storage::save_settings(&settings)?;
+            let _ = apply_config_if_running(&settings);
+            let profiles = storage::load_profiles();
+            let resolved = config_merge::resolve_merge_plan(&settings, &profiles);
+            let preview = config_merge::render_runtime_config(&settings).ok();
+            json!({
+                "plan": settings.merge_plan,
+                "resolved": resolved,
+                "summary": {
+                    "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
+                    "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
+                    "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
+                    "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
+                }
+            })
+        }
+        "/merge-plan/reset" => {
+            settings.merge_plan = MergePlan::default();
+            storage::save_settings(&settings)?;
+            let _ = apply_config_if_running(&settings);
+            let profiles = storage::load_profiles();
+            let resolved = config_merge::resolve_merge_plan(&settings, &profiles);
+            let preview = config_merge::render_runtime_config(&settings).ok();
+            json!({
+                "plan": settings.merge_plan,
+                "resolved": resolved,
+                "summary": {
+                    "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
+                    "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
+                    "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
+                    "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
+                }
+            })
+        }
+
         "/profiles/preview-merged" => {
             let preview = config_merge::render_runtime_config(&settings)?;
             serde_json::to_value(preview).map_err(|e| e.to_string())?

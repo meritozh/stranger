@@ -7,6 +7,7 @@ import type {
   CoreStatus,
   CustomNodeMeta,
   CustomRule,
+  MergePlanState,
   QuickRuleDraft,
   LanguageChoice,
   OutboundMode,
@@ -86,7 +87,17 @@ export const activeProfileId = signal<string | null>(null);
 export const overrides = signal<OverrideMeta[]>([]);
 export const customNodes = signal<CustomNodeMeta[]>([]);
 export const customRules = signal<CustomRule[]>([]);
+export const mergePlanState = signal<MergePlanState | null>(null);
 export const quickRuleDraft = signal<QuickRuleDraft | null>(null);
+
+export async function refreshMergePlan() {
+  try {
+    const res = await api.getMergePlan();
+    mergePlanState.set(res);
+  } catch {
+    // Ignore if no profiles exist yet
+  }
+}
 
 export function openQuickRuleModal(draft: QuickRuleDraft) {
   quickRuleDraft.set(draft);
@@ -128,12 +139,13 @@ export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
 
 export async function refreshStatusAndSettings() {
   try {
-    const [cfg, profRes, ovrRes, nodesRes, crRes] = await Promise.all([
+    const [cfg, profRes, ovrRes, nodesRes, crRes, mpRes] = await Promise.all([
       api.getSettings(),
       api.listProfiles(),
       api.listOverrides(),
       api.listCustomNodes(),
       api.listCustomRules(),
+      api.getMergePlan().catch(() => null),
     ]);
     batch(() => {
       appSettings.set(cfg);
@@ -142,6 +154,7 @@ export async function refreshStatusAndSettings() {
       overrides.set(ovrRes.overrides);
       customNodes.set(nodesRes.nodes);
       customRules.set(crRes.rules);
+      if (mpRes) mergePlanState.set(mpRes);
     });
     setColorScheme(cfg.theme);
     applyLanguage(cfg.language ?? "system");

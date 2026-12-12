@@ -7,10 +7,12 @@ import {
   customNodes,
   overrides,
   profiles,
+  refreshMergePlan,
   refreshProxies,
   refreshRules,
   showToast,
 } from "../store/appStore";
+import { MergePlanPanel } from "./MergePlanPanel";
 import {
   ActionButton,
   animateLayout,
@@ -27,7 +29,7 @@ import {
   ToggleSwitch,
 } from "../ui";
 
-type SubTab = "profiles" | "nodes" | "overrides";
+type SubTab = "profiles" | "nodes" | "overrides" | "compose";
 
 export function ProfilesScreen() {
   const subTab = signal<SubTab>("profiles");
@@ -78,7 +80,7 @@ export function ProfilesScreen() {
       urlInput.set("");
       nameInput.set("");
       showToast(t("toast.subImported"), "success");
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     } finally {
@@ -111,7 +113,7 @@ export function ProfilesScreen() {
         showToast(t("toast.overrideCreated"), "success");
       }
       showCreateModal.set(null);
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     } finally {
@@ -126,7 +128,7 @@ export function ProfilesScreen() {
       profiles.set(res.profiles);
       activeProfileId.set(res.activeProfileId);
       showToast(t("toast.profileActivated"), "success");
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     } finally {
@@ -140,7 +142,7 @@ export function ProfilesScreen() {
       const res = await api.updateProfile(id);
       profiles.set(res.profiles);
       showToast(t("toast.profileUpdated"), "success");
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     } finally {
@@ -207,7 +209,7 @@ export function ProfilesScreen() {
       }
       editorTarget.set(null);
       showToast(t("toast.yamlSaved"), "success");
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     } finally {
@@ -220,7 +222,7 @@ export function ProfilesScreen() {
       const res = await api.toggleOverride(id, enabled);
       overrides.set(res.overrides);
       showToast(enabled ? t("toast.overrideEnabled") : t("toast.overrideDisabled"), "success");
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -244,7 +246,7 @@ export function ProfilesScreen() {
         enabled ? t("customNodes.mergeEnabledToast") : t("customNodes.mergeDisabledToast"),
         "success",
       );
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -261,7 +263,7 @@ export function ProfilesScreen() {
       nodeUriInput.set("");
       showNodeModal.set(false);
       showToast(t("customNodes.addedToast", { count: res.added }), "success");
-      await Promise.all([refreshProxies(), refreshRules()]);
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     } finally {
@@ -330,9 +332,16 @@ export function ProfilesScreen() {
                       total: overrides().length,
                     }),
                   },
+                  {
+                    value: "compose",
+                    label: t("mergePlan.tabCompose"),
+                  },
                 ]}
                 value={subTab}
-                onChange={(v) => subTab.set(v)}
+                onChange={(v) => {
+                  subTab.set(v);
+                  if (v === "compose") void refreshMergePlan();
+                }}
               />
               <View class="flex-row items-center gap-2 flex-wrap">
                 <If when={subTab() === "profiles"}>
@@ -381,11 +390,13 @@ export function ProfilesScreen() {
                     }}
                   />
                 </If>
-                <ActionButton
-                  label={t("profiles.previewMerged")}
-                  size="sm"
-                  onPress={() => void openMergedPreview()}
-                />
+                <If when={subTab() !== "compose"}>
+                  <ActionButton
+                    label={t("profiles.previewMerged")}
+                    size="sm"
+                    onPress={() => void openMergedPreview()}
+                  />
+                </If>
               </View>
             </Card>
 
@@ -592,6 +603,14 @@ export function ProfilesScreen() {
                   )}
                 </Each>
               </View>
+            </If>
+
+            {/* Section-Based Merge Plan Composition Tab */}
+            <If when={subTab() === "compose"}>
+              <MergePlanPanel
+                onPreviewMerged={() => void openMergedPreview()}
+                onJumpOverrides={() => subTab.set("overrides")}
+              />
             </If>
           </Scroll>
         }

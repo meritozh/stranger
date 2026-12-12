@@ -10,6 +10,8 @@ import type {
   DnsQueryResult,
   IpCheckResult,
   LogStorageStats,
+  MergePlan,
+  MergePlanState,
   MergePreview,
   OutboundMode,
   OverrideMeta,
@@ -113,6 +115,10 @@ export const api = {
       { id },
     ),
   previewMergedConfig: () => nativeCall<MergePreview>("/profiles/preview-merged"),
+  getMergePlan: () => nativeCall<MergePlanState>("/merge-plan/get"),
+  saveMergePlan: (plan: MergePlan) =>
+    nativeCall<MergePlanState>("/merge-plan/save", plan as unknown as Record<string, unknown>),
+  resetMergePlan: () => nativeCall<MergePlanState>("/merge-plan/reset"),
   toggleProfileMerge: (id: string, enabled: boolean) =>
     nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
       "/profiles/toggle-merge",

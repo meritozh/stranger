@@ -92,159 +92,419 @@ pub fn apply_override_yaml(base: &mut Mapping, override_yaml: &str) -> Result<()
     Ok(())
 }
 
-pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, String> {
-    let profiles = storage::load_profiles();
+pub fn resolve_merge_plan(
+    settings: &AppSettings,
+    profiles: &[crate::models::ProfileMeta],
+) -> crate::models::ResolvedMergePlan {
+    let valid_ids: std::collections::HashSet<&str> =
+        profiles.iter().map(|p| p.id.as_str()).collect();
     let active_id = settings
         .active_profile_id
-        .clone()
-        .or_else(|| profiles.first().map(|p| p.id.clone()))
-        .ok_or_else(|| "尚未添加配置文件".to_string())?;
+        .as_deref()
+        .filter(|id| valid_ids.contains(*id))
+        .or_else(|| profiles.first().map(|p| p.id.as_str()))
+        .map(|s| s.to_string());
 
-    let base_yaml = storage::read_profile_yaml(&active_id)?;
-    let parsed: Value = serde_yaml::from_str(&base_yaml)
-        .map_err(|e| format!("基础配置文件解析失败: {e}"))?;
-    let mut root = match parsed {
-        Value::Mapping(m) => m,
-        _ => Mapping::new(),
+    let plan = &settings.merge_plan;
+    let is_custom = plan.general_source.is_some()
+        || plan.proxies_sources.is_some()
+        || plan.groups_sources.is_some()
+        || plan.rules_sources.is_some()
+        || !plan.apply_overrides;
+
+    let general_source = plan
+        .general_source
+        .as_deref()
+        .filter(|id| valid_ids.contains(*id))
+        .map(|s| s.to_string())
+        .or_else(|| active_id.clone());
+
+    let proxies_sources: Vec<String> = match &plan.proxies_sources {
+        Some(list) => list
+            .iter()
+            .filter(|id| *id == "custom_nodes" || valid_ids.contains(id.as_str()))
+            .cloned()
+            .collect(),
+        None => {
+            let mut out = Vec::new();
+            if let Some(ref aid) = active_id {
+                out.push(aid.clone());
+            }
+            for p in profiles {
+                if p.merge_nodes && Some(&p.id) != active_id.as_ref() {
+                    out.push(p.id.clone());
+                }
+            }
+            out.push("custom_nodes".into());
+            out
+        }
     };
 
-    // 1. Aggregate nodes from additional enabled subscriptions (merge_nodes: true)
-    //    and enabled custom user nodes into a single unified proxies pool.
-    let mut existing_names: std::collections::HashSet<String> = root
-        .get(Value::String("proxies".into()))
-        .and_then(|v| v.as_sequence())
-        .map(|seq| {
-            seq.iter()
-                .filter_map(|p| p.as_mapping())
-                .filter_map(|m| m.get(Value::String("name".into())).and_then(|n| n.as_str()))
-                .map(|s| s.to_string())
-                .collect()
-        })
-        .unwrap_or_default();
+    let groups_sources: Vec<String> = match &plan.groups_sources {
+        Some(list) => list
+            .iter()
+            .filter(|id| valid_ids.contains(id.as_str()))
+            .cloned()
+            .collect(),
+        None => active_id.clone().into_iter().collect(),
+    };
 
-    let mut extra_proxies: Vec<Value> = Vec::new();
-    let mut extra_node_names: Vec<String> = Vec::new();
-
-    for prof in profiles.iter().filter(|p| p.merge_nodes && p.id != active_id) {
-        if let Ok(yaml) = storage::read_profile_yaml(&prof.id) {
-            if let Ok(Value::Mapping(pmap)) = serde_yaml::from_str::<Value>(&yaml) {
-                if let Some(Value::Sequence(pseq)) = pmap.get(Value::String("proxies".into())) {
-                    for item in pseq {
-                        let Some(mut node_map) = item.as_mapping().cloned() else {
-                            continue;
-                        };
-                        let Some(orig_name) = node_map
-                            .get(Value::String("name".into()))
-                            .and_then(|v| v.as_str())
-                            .map(|s| s.to_string())
-                        else {
-                            continue;
-                        };
-                        let unique_name = if existing_names.contains(&orig_name) {
-                            format!("[{}] {}", prof.name, orig_name)
-                        } else {
-                            orig_name
-                        };
-                        existing_names.insert(unique_name.clone());
-                        node_map.insert(
-                            Value::String("name".into()),
-                            Value::String(unique_name.clone()),
-                        );
-                        extra_node_names.push(unique_name);
-                        extra_proxies.push(Value::Mapping(node_map));
-                    }
-                }
+    let rules_sources: Vec<String> = match &plan.rules_sources {
+        Some(list) => list
+            .iter()
+            .filter(|id| *id == "custom_rules" || valid_ids.contains(id.as_str()))
+            .cloned()
+            .collect(),
+        None => {
+            let mut out = vec!["custom_rules".to_string()];
+            if let Some(ref aid) = active_id {
+                out.push(aid.clone());
             }
+            out
         }
+    };
+
+    crate::models::ResolvedMergePlan {
+        general_source,
+        proxies_sources,
+        groups_sources,
+        rules_sources,
+        apply_overrides: plan.apply_overrides,
+        is_custom,
+    }
+}
+
+pub fn compose_sections_from_maps(
+    general_map: Option<Mapping>,
+    proxy_sources: Vec<(String, Option<Mapping>)>,
+    custom_node_maps: Vec<(String, Mapping)>,
+    group_sources: Vec<Mapping>,
+    rule_sources: Vec<(&str, Option<Mapping>, Vec<String>)>,
+    override_yamls: Vec<(String, String)>,
+) -> Result<(Mapping, Vec<String>), String> {
+    // 1. General section: strip proxies / proxy-groups / rules / providers
+    let mut root = general_map.unwrap_or_default();
+    for key in [
+        "proxies",
+        "proxy-providers",
+        "proxy-groups",
+        "rules",
+        "rule-providers",
+    ] {
+        root.remove(Value::String(key.into()));
     }
 
-    for node in crate::custom_nodes::load_nodes().into_iter().filter(|n| n.enabled) {
-        if let Some(Value::Mapping(mut node_map)) = crate::custom_nodes::to_yaml_value(&node) {
-            let unique_name = if existing_names.contains(&node.name) {
-                format!("[Custom] {}", node.name)
-            } else {
-                node.name.clone()
-            };
-            existing_names.insert(unique_name.clone());
-            node_map.insert(
-                Value::String("name".into()),
-                Value::String(unique_name.clone()),
-            );
-            extra_node_names.push(unique_name);
-            extra_proxies.push(Value::Mapping(node_map));
-        }
-    }
+    // 2. Proxies section: aggregate from selected profiles + custom nodes with name deduplication
+    let mut existing_proxy_names: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    let mut merged_proxies: Vec<Value> = Vec::new();
+    let mut merged_proxy_names: Vec<String> = Vec::new();
+    let mut merged_proxy_providers = Mapping::new();
 
-    if !extra_proxies.is_empty() {
-        apply_list_patch(&mut root, "proxies", None, Some(Value::Sequence(extra_proxies)));
-
-        let mut injected_any = false;
-        if let Some(Value::Sequence(groups)) = root.get_mut(Value::String("proxy-groups".into())) {
-            for g in groups.iter_mut() {
-                let Some(gmap) = g.as_mapping_mut() else { continue };
-                let gtype = gmap
-                    .get(Value::String("type".into()))
+    for (source_label, maybe_map) in proxy_sources {
+        let Some(pmap) = maybe_map else { continue };
+        if let Some(Value::Sequence(pseq)) = pmap.get(Value::String("proxies".into())) {
+            for item in pseq {
+                let Some(mut node_map) = item.as_mapping().cloned() else {
+                    continue;
+                };
+                let Some(orig_name) = node_map
+                    .get(Value::String("name".into()))
                     .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if matches!(gtype.as_str(), "select" | "url-test" | "fallback" | "load-balance") {
-                    if let Some(Value::Sequence(gproxies)) =
-                        gmap.get_mut(Value::String("proxies".into()))
-                    {
-                        for name in &extra_node_names {
-                            let val = Value::String(name.clone());
-                            if !gproxies.contains(&val) {
-                                gproxies.push(val);
-                            }
-                        }
-                        injected_any = true;
-                    }
+                    .map(|s| s.to_string())
+                else {
+                    continue;
+                };
+                let unique_name = if existing_proxy_names.contains(&orig_name) {
+                    format!("[{source_label}] {orig_name}")
+                } else {
+                    orig_name
+                };
+                existing_proxy_names.insert(unique_name.clone());
+                node_map.insert(
+                    Value::String("name".into()),
+                    Value::String(unique_name.clone()),
+                );
+                merged_proxy_names.push(unique_name);
+                merged_proxies.push(Value::Mapping(node_map));
+            }
+        }
+        if let Some(Value::Mapping(providers)) = pmap.get(Value::String("proxy-providers".into())) {
+            for (k, v) in providers {
+                merged_proxy_providers.insert(k.clone(), v.clone());
+            }
+        }
+    }
+
+    for (orig_name, mut node_map) in custom_node_maps {
+        let unique_name = if existing_proxy_names.contains(&orig_name) {
+            format!("[Custom] {orig_name}")
+        } else {
+            orig_name
+        };
+        existing_proxy_names.insert(unique_name.clone());
+        node_map.insert(
+            Value::String("name".into()),
+            Value::String(unique_name.clone()),
+        );
+        merged_proxy_names.push(unique_name);
+        merged_proxies.push(Value::Mapping(node_map));
+    }
+
+    root.insert(Value::String("proxies".into()), Value::Sequence(merged_proxies));
+    if !merged_proxy_providers.is_empty() {
+        root.insert(
+            Value::String("proxy-providers".into()),
+            Value::Mapping(merged_proxy_providers),
+        );
+    }
+
+    // 3. Proxy-groups section: merge selected profiles' groups (first source wins on duplicate name)
+    let mut seen_groups: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut merged_groups: Vec<Value> = Vec::new();
+    for gsrc in group_sources {
+        if let Some(Value::Sequence(gseq)) = gsrc.get(Value::String("proxy-groups".into())) {
+            for item in gseq {
+                let Some(gmap) = item.as_mapping() else {
+                    continue;
+                };
+                let Some(gname) = gmap
+                    .get(Value::String("name".into()))
+                    .and_then(|v| v.as_str())
+                else {
+                    continue;
+                };
+                if seen_groups.insert(gname.to_string()) {
+                    merged_groups.push(item.clone());
                 }
             }
         }
-        if !injected_any {
+    }
+
+    // Inject any merged proxy nodes not yet referenced into select/url-test/fallback/load-balance groups
+    if !merged_proxy_names.is_empty() {
+        let mut injected_any = false;
+        for g in merged_groups.iter_mut() {
+            let Some(gmap) = g.as_mapping_mut() else {
+                continue;
+            };
+            let gtype = gmap
+                .get(Value::String("type".into()))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let uses_providers = gmap.get(Value::String("use".into())).is_some();
+            if matches!(
+                gtype.as_str(),
+                "select" | "url-test" | "fallback" | "load-balance"
+            ) && !uses_providers
+            {
+                if let Some(Value::Sequence(gproxies)) =
+                    gmap.get_mut(Value::String("proxies".into()))
+                {
+                    for name in &merged_proxy_names {
+                        let val = Value::String(name.clone());
+                        if !gproxies.contains(&val) {
+                            gproxies.push(val);
+                        }
+                    }
+                    injected_any = true;
+                }
+            }
+        }
+        if !injected_any && merged_groups.is_empty() {
             let mut default_group = Mapping::new();
             default_group.insert(Value::String("name".into()), Value::String("PROXY".into()));
             default_group.insert(Value::String("type".into()), Value::String("select".into()));
-            let mut members: Vec<Value> = extra_node_names
+            let mut members: Vec<Value> = merged_proxy_names
                 .iter()
                 .map(|n| Value::String(n.clone()))
                 .collect();
             members.push(Value::String("DIRECT".into()));
             default_group.insert(Value::String("proxies".into()), Value::Sequence(members));
-            apply_list_patch(
-                &mut root,
-                "proxy-groups",
-                Some(Value::Sequence(vec![Value::Mapping(default_group)])),
-                None,
-            );
+            merged_groups.push(Value::Mapping(default_group));
         }
     }
+    root.insert(
+        Value::String("proxy-groups".into()),
+        Value::Sequence(merged_groups),
+    );
 
-    // 2. Apply YAML overrides in user-defined order
-    let overrides = storage::load_overrides();
+    // 4. Rules section: stack in priority order, deduplicate, keep MATCH catch-all at the very bottom
+    let mut seen_rules: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut normal_rules: Vec<Value> = Vec::new();
+    let mut match_rules: Vec<Value> = Vec::new();
+    let mut merged_rule_providers = Mapping::new();
+
+    for (_id, maybe_map, custom_lines) in rule_sources {
+        for line in custom_lines {
+            let t = line.trim();
+            if t.is_empty() || !seen_rules.insert(t.to_string()) {
+                continue;
+            }
+            if t.to_ascii_uppercase().starts_with("MATCH,") {
+                match_rules.push(Value::String(t.to_string()));
+            } else {
+                normal_rules.push(Value::String(t.to_string()));
+            }
+        }
+        if let Some(rmap) = maybe_map {
+            if let Some(Value::Sequence(rseq)) = rmap.get(Value::String("rules".into())) {
+                for item in rseq {
+                    let Some(raw) = item.as_str() else { continue };
+                    let t = raw.trim();
+                    if t.is_empty() || !seen_rules.insert(t.to_string()) {
+                        continue;
+                    }
+                    if t.to_ascii_uppercase().starts_with("MATCH,") {
+                        match_rules.push(Value::String(t.to_string()));
+                    } else {
+                        normal_rules.push(Value::String(t.to_string()));
+                    }
+                }
+            }
+            if let Some(Value::Mapping(rprov)) = rmap.get(Value::String("rule-providers".into())) {
+                for (k, v) in rprov {
+                    merged_rule_providers.insert(k.clone(), v.clone());
+                }
+            }
+        }
+    }
+    if let Some(last_match) = match_rules.into_iter().last() {
+        normal_rules.push(last_match);
+    }
+    root.insert(Value::String("rules".into()), Value::Sequence(normal_rules));
+    if !merged_rule_providers.is_empty() {
+        root.insert(
+            Value::String("rule-providers".into()),
+            Value::Mapping(merged_rule_providers),
+        );
+    }
+
+    // 5. Overrides section
     let mut applied = Vec::new();
-    for ovr in overrides.into_iter().filter(|o| o.enabled) {
-        if let Ok(yaml) = storage::read_override_yaml(&ovr.id) {
-            apply_override_yaml(&mut root, &yaml)?;
-            applied.push(ovr.name);
+    for (name, yaml) in override_yamls {
+        apply_override_yaml(&mut root, &yaml)?;
+        applied.push(name);
+    }
+
+    Ok((root, applied))
+}
+
+fn load_profile_mapping(profile_id: &str) -> Option<Mapping> {
+    let yaml = storage::read_profile_yaml(profile_id).ok()?;
+    match serde_yaml::from_str::<Value>(&yaml).ok()? {
+        Value::Mapping(m) => Some(m),
+        _ => None,
+    }
+}
+
+pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, String> {
+    let profiles = storage::load_profiles();
+    if profiles.is_empty() {
+        return Err("尚未添加配置文件".to_string());
+    }
+
+    let resolved = resolve_merge_plan(settings, &profiles);
+    let mut cache: std::collections::HashMap<String, Option<Mapping>> =
+        std::collections::HashMap::new();
+    let mut get_map = |id: &str| -> Option<Mapping> {
+        if let Some(cached) = cache.get(id) {
+            return cached.clone();
+        }
+        let loaded = load_profile_mapping(id);
+        cache.insert(id.to_string(), loaded.clone());
+        loaded
+    };
+    let name_of = |id: &str| -> String {
+        profiles
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| id.to_string())
+    };
+
+    let general_map = resolved
+        .general_source
+        .as_deref()
+        .and_then(|id| get_map(id));
+
+    let mut proxy_sources = Vec::new();
+    let mut include_custom_nodes = false;
+    for src_id in &resolved.proxies_sources {
+        if src_id == "custom_nodes" {
+            include_custom_nodes = true;
+        } else {
+            proxy_sources.push((name_of(src_id), get_map(src_id)));
         }
     }
 
-    // 3. Prepend visual Custom Routing Rules at highest priority
-    let custom_rules: Vec<Value> = crate::custom_rules::load_rules()
-        .into_iter()
-        .filter(|r| r.enabled && !r.payload.trim().is_empty() && !r.target.trim().is_empty())
-        .map(|r| Value::String(r.to_clash_rule_line()))
+    let custom_node_maps: Vec<(String, Mapping)> = if include_custom_nodes {
+        crate::custom_nodes::load_nodes()
+            .into_iter()
+            .filter(|n| n.enabled)
+            .filter_map(|n| match crate::custom_nodes::to_yaml_value(&n) {
+                Some(Value::Mapping(m)) => Some((n.name, m)),
+                _ => None,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    let group_sources: Vec<Mapping> = resolved
+        .groups_sources
+        .iter()
+        .filter_map(|id| get_map(id))
         .collect();
-    if !custom_rules.is_empty() {
-        apply_list_patch(&mut root, "rules", Some(Value::Sequence(custom_rules)), None);
+
+    let mut rule_sources: Vec<(&str, Option<Mapping>, Vec<String>)> = Vec::new();
+    for src_id in &resolved.rules_sources {
+        if src_id == "custom_rules" {
+            let lines: Vec<String> = crate::custom_rules::load_rules()
+                .into_iter()
+                .filter(|r| r.enabled && !r.payload.trim().is_empty() && !r.target.trim().is_empty())
+                .map(|r| r.to_clash_rule_line())
+                .collect();
+            rule_sources.push(("custom_rules", None, lines));
+        } else {
+            rule_sources.push((src_id.as_str(), get_map(src_id), Vec::new()));
+        }
     }
 
-    // Apply Stranger managed runtime settings
+    let override_yamls: Vec<(String, String)> = if resolved.apply_overrides {
+        storage::load_overrides()
+            .into_iter()
+            .filter(|o| o.enabled)
+            .filter_map(|o| storage::read_override_yaml(&o.id).ok().map(|y| (o.name, y)))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    let (mut root, applied) = compose_sections_from_maps(
+        general_map,
+        proxy_sources,
+        custom_node_maps,
+        group_sources,
+        rule_sources,
+        override_yamls,
+    )?;
+
+    // Inject Stranger managed runtime settings so external controller & modes always stay in sync
+    root.insert(
+        Value::String("external-controller".into()),
+        Value::String(settings.local_controller_addr()),
+    );
+    if !settings.controller_secret.trim().is_empty() {
+        root.insert(
+            Value::String("secret".into()),
+            Value::String(settings.controller_secret.trim().to_string()),
+        );
+    }
     root.insert(
         Value::String("mixed-port".into()),
-        Value::Number((settings.mixed_port as u64).into()),
+        Value::Number(serde_yaml::Number::from(settings.mixed_port)),
     );
     root.insert(
         Value::String("allow-lan".into()),
@@ -259,68 +519,28 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
         Value::String("log-level".into()),
         Value::String(settings.log_level.clone()),
     );
-    root.insert(
-        Value::String("external-controller".into()),
-        Value::String(settings.local_controller_addr()),
-    );
-    if !settings.controller_secret.is_empty() {
-        root.insert(
-            Value::String("secret".into()),
-            Value::String(settings.controller_secret.clone()),
-        );
-    }
 
-    // Configure TUN block (macOS TUN / iOS PacketTunnel)
-    let mut tun_map = match root.remove(Value::String("tun".into())) {
-        Some(Value::Mapping(m)) => m,
-        _ => Mapping::new(),
-    };
-    tun_map.insert(Value::String("enable".into()), Value::Bool(settings.tun_enabled));
-    tun_map.insert(
-        Value::String("stack".into()),
-        Value::String(settings.tun_stack.clone()),
-    );
-    tun_map.insert(Value::String("auto-route".into()), Value::Bool(true));
-    tun_map.insert(
-        Value::String("auto-detect-interface".into()),
-        Value::Bool(true),
-    );
-    tun_map.insert(
-        Value::String("dns-hijack".into()),
-        Value::Sequence(vec![
-            Value::String("any:53".into()),
-            Value::String("tcp://any:53".into()),
-        ]),
-    );
-    root.insert(Value::String("tun".into()), Value::Mapping(tun_map));
-
-    // Ensure DNS is enabled when TUN is enabled (required by mihomo TUN)
     if settings.tun_enabled {
-        let mut dns_map = match root.remove(Value::String("dns".into())) {
-            Some(Value::Mapping(m)) => m,
-            _ => Mapping::new(),
-        };
-        dns_map.insert(Value::String("enable".into()), Value::Bool(true));
-        dns_map
-            .entry(Value::String("enhanced-mode".into()))
-            .or_insert_with(|| Value::String("fake-ip".into()));
-        dns_map
-            .entry(Value::String("nameserver".into()))
-            .or_insert_with(|| {
-                Value::Sequence(vec![
-                    Value::String("223.5.5.5".into()),
-                    Value::String("119.29.29.29".into()),
-                ])
-            });
-        root.insert(Value::String("dns".into()), Value::Mapping(dns_map));
+        let mut tun = Mapping::new();
+        tun.insert(Value::String("enable".into()), Value::Bool(true));
+        tun.insert(
+            Value::String("stack".into()),
+            Value::String(settings.tun_stack.clone()),
+        );
+        tun.insert(Value::String("auto-route".into()), Value::Bool(true));
+        tun.insert(Value::String("auto-detect-interface".into()), Value::Bool(true));
+        let mut dns_hijack = Vec::new();
+        dns_hijack.push(Value::String("any:53".into()));
+        tun.insert(Value::String("dns-hijack".into()), Value::Sequence(dns_hijack));
+        root.insert(Value::String("tun".into()), Value::Mapping(tun));
     }
 
-    let rendered = serde_yaml::to_string(&Value::Mapping(root))
-        .map_err(|e| format!("生成运行配置失败: {e}"))?;
-    let (node_count, group_count, rule_count) = inspect_yaml_counts(&rendered);
+    let yaml = serde_yaml::to_string(&Value::Mapping(root))
+        .map_err(|e| format!("渲染最终配置失败: {e}"))?;
+    let (node_count, group_count, rule_count) = inspect_yaml_counts(&yaml);
 
     Ok(MergePreview {
-        yaml: rendered,
+        yaml,
         node_count,
         group_count,
         rule_count,
@@ -685,4 +905,92 @@ rules:
         assert_eq!(rules[2]["proxy"], "PROXY");
     }
 
+
+    #[test]
+    fn composes_config_by_section_from_multiple_sources() {
+        let prof_a: Mapping = match serde_yaml::from_str::<Value>(r#"
+dns:
+  enable: true
+  enhanced-mode: fake-ip
+proxies:
+  - { name: HK-01, type: ss, server: a.example.com, port: 443 }
+proxy-groups:
+  - name: GROUP-A
+    type: select
+    proxies: [HK-01]
+rules:
+  - DOMAIN-SUFFIX,alpha.com,GROUP-A
+  - MATCH,GROUP-A
+"#).unwrap() {
+            Value::Mapping(m) => m,
+            _ => unreachable!(),
+        };
+
+        let prof_b: Mapping = match serde_yaml::from_str::<Value>(r#"
+dns:
+  enable: false
+proxies:
+  - { name: HK-01, type: trojan, server: b.example.com, port: 443 }
+  - { name: JP-01, type: trojan, server: jp.example.com, port: 443 }
+proxy-groups:
+  - name: GROUP-B
+    type: select
+    proxies: [JP-01]
+rules:
+  - DOMAIN-SUFFIX,beta.com,GROUP-B
+  - MATCH,GROUP-B
+"#).unwrap() {
+            Value::Mapping(m) => m,
+            _ => unreachable!(),
+        };
+
+        let custom_node: Mapping = match serde_yaml::from_str::<Value>(
+            "{ name: MY-NODE, type: hysteria2, server: my.example.com, port: 8443 }"
+        ).unwrap() {
+            Value::Mapping(m) => m,
+            _ => unreachable!(),
+        };
+
+        let (merged, _) = compose_sections_from_maps(
+            Some(prof_a.clone()),
+            vec![("SubA".into(), Some(prof_a.clone())), ("SubB".into(), Some(prof_b.clone()))],
+            vec![("MY-NODE".into(), custom_node)],
+            vec![prof_b.clone()],
+            vec![
+                ("custom_rules", None, vec!["PROCESS-NAME,Cursor,MY-NODE".into()]),
+                ("a", Some(prof_a), vec![]),
+                ("b", Some(prof_b), vec![]),
+            ],
+            vec![],
+        ).unwrap();
+
+        // General came from prof_a (dns.enable == true)
+        assert_eq!(merged[Value::String("dns".into())]["enable"], Value::Bool(true));
+
+        // Proxies aggregated from A + B (deduped HK-01 -> [SubB] HK-01) + MY-NODE
+        let proxies = merged[Value::String("proxies".into())].as_sequence().unwrap();
+        assert_eq!(proxies.len(), 4);
+        let names: Vec<&str> = proxies.iter().map(|p| p["name"].as_str().unwrap()).collect();
+        assert!(names.contains(&"HK-01"));
+        assert!(names.contains(&"[SubB] HK-01"));
+        assert!(names.contains(&"JP-01"));
+        assert!(names.contains(&"MY-NODE"));
+
+        // Proxy-groups came from prof_b and received all merged nodes
+        let groups = merged[Value::String("proxy-groups".into())].as_sequence().unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0]["name"], Value::String("GROUP-B".into()));
+        let gproxies: Vec<&str> = groups[0]["proxies"].as_sequence().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert!(gproxies.contains(&"MY-NODE"));
+        assert!(gproxies.contains(&"HK-01"));
+
+        // Rules stacked custom -> A -> B, with MATCH deferred to the very end!
+        let rules: Vec<&str> = merged[Value::String("rules".into())].as_sequence().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(rules, vec![
+            "PROCESS-NAME,Cursor,MY-NODE",
+            "DOMAIN-SUFFIX,alpha.com,GROUP-A",
+            "DOMAIN-SUFFIX,beta.com,GROUP-B",
+            "MATCH,GROUP-B",
+        ]);
+    }
 }

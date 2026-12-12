@@ -1,12 +1,12 @@
 nav:
   dashboard: 仪表盘
   proxies: 策略组
-  profiles: 配置与覆写
+  profiles: 配置管理
   connections: 实时连接
   traffic: 流量统计
   logs: 运行日志
   rules: 分流规则
-  toolbox: 网络工具箱
+  toolbox: 工具
   settings: 设置
   sectionLibrary: 资源库
   sectionTools: 工具与偏好
@@ -18,7 +18,7 @@ nav:
   mobileTraffic: 统计
   mobileLogs: 日志
   mobileRules: 规则
-  mobileToolbox: 工具箱
+  mobileToolbox: 工具
   mobileSettings: 设置
   collapseSidebar: 收起侧边栏
   expandSidebar: 展开侧边栏
@@ -428,3 +428,38 @@ customRules:
   ruleForHost: 按主机建规则
   ruleForProcess: 按进程建规则
   addRuleFromTraffic: 添加分流规则
+mergePlan:
+  tabCompose: 合并编排
+  summaryTitle: 内核配置合并编排
+  summarySub: 按 Section 维度选择各个来源（订阅、本地配置、自建节点、自定义规则、覆写），实时决定提交给 mihomo 内核的最终配置
+  badgeAuto: 自动默认
+  badgeCustom: 自定义编排
+  resetDefault: 恢复默认
+  resetToast: 已恢复默认合并编排
+  savedToast: 合并编排已更新并生效
+  statGeneral: 基础配置来源
+  statNodes: 聚合节点
+  statGroups: 生效策略组
+  statRules: 生效规则
+  noneSelected: 未选择
+  secGeneralTitle: "1. 基础配置 (general)"
+  secGeneralSub: 决定 DNS、嗅探、GeoData 等基础网络参数来源（单选）
+  secProxiesTitle: "2. 代理节点 (proxies)"
+  secProxiesSub: 勾选要聚合进统一节点池的来源，重名节点自动加来源前缀去重（多选）
+  secGroupsTitle: "3. 策略组 (proxy-groups)"
+  secGroupsSub: 选择提供策略组定义的配置文件，上方聚合的节点会自动注入策略组（多选）
+  secRulesTitle: "4. 分流规则 (rules)"
+  secRulesSub: 按从上到下的优先级合并多个规则来源，兜底 MATCH 规则自动置于末尾（多选可排序）
+  secOverridesTitle: "5. YAML 覆写补丁 (overrides)"
+  secOverridesSub: 在上述四个 Section 合并完成后，按顺序叠加已启用的 YAML 覆写
+  sourceCustomNodes: 自建节点池
+  sourceCustomNodesDesc: "%{enabled} / %{total} 个已启用自建节点"
+  sourceCustomRules: 自定义分流规则
+  sourceCustomRulesDesc: "%{enabled} / %{total} 条已启用可视化规则"
+  sourceProfileMeta: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则"
+  kindRemote: 订阅
+  kindLocal: 本地
+  kindCustom: 自建
+  activePriority: "优先级 #%{rank}"
+  overridesEnabledCount: "当前已启用 %{count} 条覆写"
+  overridesManageBtn: 管理覆写

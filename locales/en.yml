@@ -1,12 +1,12 @@
 nav:
   dashboard: Dashboard
   proxies: Proxies
-  profiles: Profiles
+  profiles: Config
   connections: Connections
   traffic: Traffic
   logs: Logs
   rules: Rules
-  toolbox: Toolbox
+  toolbox: Tools
   settings: Settings
   sectionLibrary: Library
   sectionTools: Tools & Preferences
@@ -18,7 +18,7 @@ nav:
   mobileTraffic: Traffic
   mobileLogs: Logs
   mobileRules: Rules
-  mobileToolbox: Toolbox
+  mobileToolbox: Tools
   mobileSettings: Settings
   collapseSidebar: Collapse Sidebar
   expandSidebar: Expand Sidebar
@@ -428,3 +428,38 @@ customRules:
   ruleForHost: Rule for Host
   ruleForProcess: Rule for Process
   addRuleFromTraffic: Add Routing Rule
+mergePlan:
+  tabCompose: Merge Plan
+  summaryTitle: Section Merge Composition
+  summarySub: Choose per-section sources (subscriptions, local configs, custom nodes, custom rules, overrides) to control the exact YAML compiled for mihomo
+  badgeAuto: Auto Default
+  badgeCustom: Custom Plan
+  resetDefault: Reset Default
+  resetToast: Reset merge plan to default
+  savedToast: Merge plan updated and applied
+  statGeneral: General Source
+  statNodes: Merged Nodes
+  statGroups: Policy Groups
+  statRules: Active Rules
+  noneSelected: None
+  secGeneralTitle: "1. General Config (general)"
+  secGeneralSub: Choose which profile provides DNS, sniffer, GeoData, and base network settings (single-select)
+  secProxiesTitle: "2. Proxy Nodes (proxies)"
+  secProxiesSub: Select sources to aggregate into the unified proxy pool; duplicate names auto-prefix by source (multi-select)
+  secGroupsTitle: "3. Policy Groups (proxy-groups)"
+  secGroupsSub: Select profiles providing policy group definitions; aggregated proxies above auto-inject into groups (multi-select)
+  secRulesTitle: "4. Routing Rules (rules)"
+  secRulesSub: Stack rule sources in priority order from top to bottom; MATCH catch-all rules stay at the bottom (multi-select & reorder)
+  secOverridesTitle: "5. YAML Overrides (overrides)"
+  secOverridesSub: Apply enabled YAML override patches on top after composing the four sections above
+  sourceCustomNodes: Custom Nodes Pool
+  sourceCustomNodesDesc: "%{enabled} / %{total} custom nodes enabled"
+  sourceCustomRules: Custom Routing Rules
+  sourceCustomRulesDesc: "%{enabled} / %{total} visual rules enabled"
+  sourceProfileMeta: "%{nodes} nodes · %{groups} groups · %{rules} rules"
+  kindRemote: Subscription
+  kindLocal: Local
+  kindCustom: Custom
+  activePriority: "Priority #%{rank}"
+  overridesEnabledCount: "%{count} override(s) enabled"
+  overridesManageBtn: Manage Overrides

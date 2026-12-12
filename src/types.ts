@@ -107,6 +107,34 @@ export interface QuickRuleDraft {
   note?: string;
 }
 
+export interface MergePlan {
+  generalSource: string | null;
+  proxiesSources: string[] | null;
+  groupsSources: string[] | null;
+  rulesSources: string[] | null;
+  applyOverrides: boolean;
+}
+
+export interface ResolvedMergePlan {
+  generalSource: string | null;
+  proxiesSources: string[];
+  groupsSources: string[];
+  rulesSources: string[];
+  applyOverrides: boolean;
+  isCustom: boolean;
+}
+
+export interface MergePlanState {
+  plan: MergePlan;
+  resolved: ResolvedMergePlan;
+  summary: {
+    nodeCount: number;
+    groupCount: number;
+    ruleCount: number;
+    appliedOverrides: string[];
+  };
+}
+
 export interface OverrideMeta {
   id: string;
   name: string;
