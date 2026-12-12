@@ -1,7 +1,7 @@
 import { cleanup, computed, effect, mount, platform, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs, TitleBar } from "nsh/base";
-import { Application, isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
-import { api, formatSpeed } from "./src/api/native";
+import { isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
+import { formatSpeed } from "./src/api/native";
 import { ConnectionsScreen } from "./src/screens/ConnectionsScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
 import { ProfilesScreen } from "./src/screens/ProfilesScreen";
@@ -23,7 +23,6 @@ import {
   switchOutboundMode,
   telemetry,
   toggleCoreRunning,
-  toggleSystemProxy,
   traySummaryText,
 } from "./src/store/appStore";
 import type { OutboundMode, TabId } from "./src/types";
@@ -468,7 +467,7 @@ function StrangerApp() {
 
   const trayKey = computed(() => {
     const st = coreStatus();
-    return `${st.running}|${st.mode}|${st.systemProxyEnabled}`;
+    return `${st.running}|${st.mode}`;
   });
 
   effect(() => {
@@ -499,25 +498,12 @@ function StrangerApp() {
           checked: st.mode === "direct",
           onSelect: () => void switchOutboundMode("direct"),
         },
-        { type: "separator" },
-        {
-          label: "同时开启系统代理",
-          checked: st.systemProxyEnabled,
-          onSelect: () => void toggleSystemProxy(!st.systemProxyEnabled),
-        },
+
         { type: "separator" },
         { label: "退出 Stranger", role: "quit" },
       ],
     });
   });
-
-  if (desktopAvailable && platform.os === "macos") {
-    Application.on("quit", () => {
-      if (coreStatus().systemProxyEnabled) {
-        return api.setSystemProxy(false).then(() => undefined).catch(() => undefined);
-      }
-    });
-  }
 
   return (
     <View class="flex-1">

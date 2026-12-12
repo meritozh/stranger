@@ -26,7 +26,6 @@ const DEFAULT_STATUS: CoreStatus = {
   controllerReachable: false,
   coreVersion: null,
   platform: "macos",
-  systemProxyEnabled: false,
   tunEnabled: true,
   vpnOnDemand: false,
   controllerUrl: "http://127.0.0.1:9090",
@@ -47,7 +46,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   ipv6: true,
   outboundMode: "rule",
   logLevel: "info",
-  systemProxyEnabled: false,
   tunEnabled: true,
   tunStack: "gvisor",
   vpnOnDemand: false,
@@ -217,19 +215,6 @@ export async function switchOutboundMode(mode: OutboundMode) {
     showToast(`已切换至${labels[mode]}`, "success");
   } catch (err) {
     showToast(`切换模式失败: ${String(err)}`, "error");
-  }
-}
-
-export async function toggleSystemProxy(enabled: boolean) {
-  try {
-    const st = await api.setSystemProxy(enabled);
-    batch(() => {
-      coreStatus.set(st);
-      appSettings.update((s) => ({ ...s, systemProxyEnabled: enabled }));
-    });
-    showToast(enabled ? "已开启 macOS 系统代理" : "已关闭 macOS 系统代理", "success");
-  } catch (err) {
-    showToast(`系统代理设置失败: ${String(err)}`, "error");
   }
 }
 

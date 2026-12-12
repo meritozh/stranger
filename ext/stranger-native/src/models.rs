@@ -21,8 +21,6 @@ pub struct AppSettings {
     pub outbound_mode: String, // "rule" | "global" | "direct"
     #[serde(default = "default_log_level")]
     pub log_level: String, // "debug" | "info" | "warning" | "error" | "silent"
-    #[serde(default)]
-    pub system_proxy_enabled: bool,
     #[serde(default = "default_true")]
     pub tun_enabled: bool,
     #[serde(default = "default_tun_stack")]
@@ -63,7 +61,6 @@ impl Default for AppSettings {
             ipv6: true,
             outbound_mode: default_outbound_mode(),
             log_level: default_log_level(),
-            system_proxy_enabled: false,
             tun_enabled: true,
             tun_stack: default_tun_stack(),
             vpn_on_demand: false,
@@ -141,7 +138,6 @@ pub struct CoreStatus {
     pub controller_reachable: bool,
     pub core_version: Option<String>,
     pub platform: String,
-    pub system_proxy_enabled: bool,
     pub tun_enabled: bool,
     pub vpn_on_demand: bool,
     pub controller_url: String,

@@ -28,8 +28,6 @@ export const api = {
   startCore: () => nativeCall<CoreStatus>("/core/start"),
   stopCore: () => nativeCall<CoreStatus>("/core/stop"),
   reloadCore: () => nativeCall<CoreStatus>("/core/reload"),
-  setSystemProxy: (enabled: boolean) =>
-    nativeCall<CoreStatus>("/core/system-proxy", { enabled }),
   setMode: (mode: OutboundMode) => nativeCall<CoreStatus>("/core/mode", { mode }),
 
   getSettings: () => nativeCall<AppSettings>("/settings/get"),

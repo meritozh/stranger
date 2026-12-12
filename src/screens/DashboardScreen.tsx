@@ -20,14 +20,12 @@ import {
   switchOutboundMode,
   telemetry,
   toggleCoreRunning,
-  toggleSystemProxy,
   updateAppSettings,
 } from "../store/appStore";
 import type { OutboundMode } from "../types";
 import {
   ActionButton,
   Card,
-  Divider,
   Icon,
   MetricTile,
   ProgressBar,
@@ -83,8 +81,6 @@ export function DashboardScreen() {
     return Math.min(100, Math.round((used / info.total) * 100));
   });
 
-  const isMac = platform.os === "macos";
-
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
       {/* Focused Hero Status Card (single focal point; no duplicated desktop mode switcher) */}
@@ -105,9 +101,6 @@ export function DashboardScreen() {
                 }
                 tone={coreStatus().running ? "success" : "neutral"}
               />
-              <If when={isMac && coreStatus().systemProxyEnabled && coreStatus().running}>
-                <StatusPill label="系统代理" tone="primary" />
-              </If>
             </View>
             <Text class="text-xs text-muted-foreground">
               当前配置：{activeProfile()?.name ?? "未选择配置"} · 控制器：{coreStatus().controllerUrl}
@@ -256,15 +249,6 @@ export function DashboardScreen() {
           checked={appSettings().vpnOnDemand}
           onChange={(checked) => void updateAppSettings({ vpnOnDemand: checked })}
         />
-        <If when={isMac}>
-          <Divider />
-          <ToggleRow
-            title="同时设置 macOS 系统代理"
-            description={`同步将系统 HTTP/SOCKS 代理指向 127.0.0.1:${appSettings().mixedPort}`}
-            checked={coreStatus().systemProxyEnabled}
-            onChange={(checked) => void toggleSystemProxy(checked)}
-          />
-        </If>
       </Card>
 
       {/* Policy Groups & Overrides Quick Glance */}

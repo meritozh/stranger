@@ -22,7 +22,6 @@ export interface AppSettings {
   ipv6: boolean;
   outboundMode: OutboundMode;
   logLevel: string;
-  systemProxyEnabled: boolean;
   tunEnabled: boolean;
   tunStack: TunStack;
   vpnOnDemand: boolean;
@@ -37,7 +36,6 @@ export interface CoreStatus {
   controllerReachable: boolean;
   coreVersion: string | null;
   platform: "macos" | "ios" | "other";
-  systemProxyEnabled: boolean;
   tunEnabled: boolean;
   vpnOnDemand: boolean;
   controllerUrl: string;

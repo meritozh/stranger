@@ -42,7 +42,6 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
         controller_reachable,
         core_version: version,
         platform: current_platform().into(),
-        system_proxy_enabled: settings.system_proxy_enabled,
         tun_enabled: settings.tun_enabled,
         vpn_on_demand: settings.vpn_on_demand,
         controller_url: settings.controller_base_url(),
@@ -134,25 +133,10 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     crate::apple_runtime::stop_tunnel()?;
                 }
             }
-            settings.system_proxy_enabled = false;
-            let _ = storage::save_settings(&settings);
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/reload" => {
             apply_config_if_running(&settings)?;
-            serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
-        }
-        "/core/system-proxy" => {
-            let enabled = payload
-                .get("enabled")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            settings.system_proxy_enabled = enabled;
-            storage::save_settings(&settings)?;
-            #[cfg(target_os = "macos")]
-            {
-                crate::apple_runtime::set_system_proxy(enabled, settings.mixed_port)?;
-            }
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/mode" => {
