@@ -144,36 +144,32 @@ export function TrafficScreen() {
       {/* Single-row Filter Bar */}
       <View class="h-12 px-6 flex-row items-center justify-between gap-3 border-b border-border">
         <View class="flex-row items-center gap-2.5">
-          <View class="w-64">
-            <SegmentedControl<RangeOption>
-              compact
-              options={[
-                { value: "1", label: t("traffic.range1d") },
-                { value: "3", label: t("traffic.range3d") },
-                { value: "7", label: t("traffic.range7d") },
-              ]}
-              value={range}
-              onChange={(v) => {
-                selectedName.set(null);
-                range.set(v);
-              }}
-            />
-          </View>
+          <SegmentedControl<RangeOption>
+            compact
+            options={[
+              { value: "1", label: t("traffic.range1d") },
+              { value: "3", label: t("traffic.range3d") },
+              { value: "7", label: t("traffic.range7d") },
+            ]}
+            value={range}
+            onChange={(v) => {
+              selectedName.set(null);
+              range.set(v);
+            }}
+          />
 
-          <View class="w-44">
-            <SegmentedControl<GroupBy>
-              compact
-              options={[
-                { value: "host", label: t("traffic.byHost") },
-                { value: "process", label: t("traffic.byProcess") },
-              ]}
-              value={groupBy}
-              onChange={(v) => {
-                selectedName.set(null);
-                groupBy.set(v);
-              }}
-            />
-          </View>
+          <SegmentedControl<GroupBy>
+            compact
+            options={[
+              { value: "host", label: t("traffic.byHost") },
+              { value: "process", label: t("traffic.byProcess") },
+            ]}
+            value={groupBy}
+            onChange={(v) => {
+              selectedName.set(null);
+              groupBy.set(v);
+            }}
+          />
         </View>
 
         <View class="flex-row items-center gap-2 flex-1 justify-end">

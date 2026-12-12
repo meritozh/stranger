@@ -137,20 +137,18 @@ export function ProxiesScreen() {
             onChange={(v) => sortBy.set(v)}
             widthClass="w-36"
           />
-          <View class="w-32">
-            <SegmentedControl<ViewStyle>
-              compact
-              options={[
-                { value: "grid", label: t("proxies.viewGrid") },
-                { value: "list", label: t("proxies.viewList") },
-              ]}
-              value={viewStyle}
-              onChange={(v) => {
-                animateLayout("ease");
-                viewStyle.set(v);
-              }}
-            />
-          </View>
+          <SegmentedControl<ViewStyle>
+            compact
+            options={[
+              { value: "grid", label: t("proxies.viewGrid") },
+              { value: "list", label: t("proxies.viewList") },
+            ]}
+            value={viewStyle}
+            onChange={(v) => {
+              animateLayout("ease");
+              viewStyle.set(v);
+            }}
+          />
         </View>
       </Card>
 

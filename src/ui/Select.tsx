@@ -1,6 +1,6 @@
 import { Text, View } from "nsh";
 import { Select } from "nsh/base";
-import { GLASS_REGULAR } from "./Button";
+import { GLASS_INTERACTIVE, GLASS_REGULAR } from "./Button";
 import { Icon } from "./Icon";
 
 export interface SelectOption<T extends string = string> {
@@ -10,10 +10,11 @@ export interface SelectOption<T extends string = string> {
 }
 
 /**
- * Compact Apple macOS 27 / iOS 27 Pop-up Select Control:
- * - Built on nsh/base `Select` (native item-aligned pop-up button on macOS, bottom sheet on iOS).
- * - Liquid Glass popup surface (`GLASS_REGULAR`) with crisp entrance/exit transitions.
- * - Replaces wide SegmentedControls for 1-of-N form/filter selections.
+ * Native Apple macOS 27 / iOS 27 Liquid Glass Pop-up Select Control:
+ * - Built on nsh/base `Select` (item-aligned pop-up button on macOS, bottom sheet on iOS).
+ * - Trigger uses `GLASS_INTERACTIVE` (`glassEffect: "regular interactive"`) concentric capsule
+ *   with unobstructed NSGlassEffectView / UIGlassEffect refraction & touch bloom.
+ * - Popup menu uses `GLASS_REGULAR` (`glassEffect: "regular"`) translucent Liquid Glass surface.
  */
 export function SelectField<T extends string>(props: {
   label?: string;
@@ -52,14 +53,15 @@ export function SelectField<T extends string>(props: {
         accessibilityLabel={props.accessibilityLabel ?? props.label ?? currentLabel()}
         offset={4}
         popupStyle={GLASS_REGULAR}
-        popupClass="rounded-(--radius-card) p-1.5 shadow-lg transition-all duration-150"
+        popupClass="rounded-(--radius-card) p-1.5 transition-all duration-150"
         popupStartingClass="opacity-0 scale-95"
         popupEndingClass="opacity-0 scale-95"
         backdropClass="bg-scrim"
         itemClass="rounded-lg px-2.5 py-1.5 text-[13px] text-foreground focus:bg-primary focus:text-primary-foreground selected:font-semibold disabled:opacity-45"
         trigger={
           <View
-            class={`flex-row items-center justify-between gap-2 rounded-(--radius) border border-border bg-surface-elevated px-3 hover:bg-accent active:opacity-85 focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-150 ${
+            style={GLASS_INTERACTIVE}
+            class={`flex-row items-center justify-between gap-2 rounded-full px-3.5 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring transition-transform duration-100 ${
               props.compact ? "h-8" : "h-9"
             } ${props.widthClass ?? "w-full"}`}
           >
@@ -76,7 +78,7 @@ export function SelectField<T extends string>(props: {
 
 /**
  * Native Apple System Settings horizontal row with label + description on left
- * and a compact trailing Pop-up Select on the right.
+ * and a compact trailing Liquid Glass Pop-up Select on the right.
  */
 export function SelectRow<T extends string>(props: {
   title: string;

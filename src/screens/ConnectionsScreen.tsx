@@ -252,6 +252,7 @@ export function ConnectionsScreen() {
           <View class="h-12 px-2.5 justify-center border-b border-border">
             <SegmentedControl<GroupMode>
               compact
+              fullWidth
               options={[
                 { value: "process", label: t("connections.byProcess") },
                 { value: "host", label: t("connections.byHost") },
@@ -351,18 +352,16 @@ export function ConnectionsScreen() {
 
       <View class="flex-1 min-w-0 min-h-0">
         <View class="h-12 px-4 flex-row items-center justify-between gap-3 border-b border-border">
-          <View class="w-60">
-            <SegmentedControl<StatusFilter>
-              compact
-              options={[
-                { value: "all", label: t("common.all") },
-                { value: "active", label: t("connections.filterActive", { count: activeCount() }) },
-                { value: "closed", label: t("connections.filterClosed", { count: closedCount() }) },
-              ]}
-              value={statusFilter}
-              onChange={(v) => statusFilter.set(v)}
-            />
-          </View>
+          <SegmentedControl<StatusFilter>
+            compact
+            options={[
+              { value: "all", label: t("common.all") },
+              { value: "active", label: t("connections.filterActive", { count: activeCount() }) },
+              { value: "closed", label: t("connections.filterClosed", { count: closedCount() }) },
+            ]}
+            value={statusFilter}
+            onChange={(v) => statusFilter.set(v)}
+          />
 
           <View class="flex-row items-center gap-2 flex-1 justify-end">
             <TextField

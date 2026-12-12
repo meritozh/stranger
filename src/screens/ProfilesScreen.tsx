@@ -314,7 +314,8 @@ export function ProfilesScreen() {
         when={editorTarget()}
         else={
           <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-            <Card class="p-3.5 gap-3">
+            <Card class="p-3.5">
+              <View class="flex-row items-center justify-between flex-wrap gap-3">
               <SegmentedControl<SubTab>
                 options={[
                   {
@@ -397,6 +398,7 @@ export function ProfilesScreen() {
                     onPress={() => void openMergedPreview()}
                   />
                 </If>
+              </View>
               </View>
             </Card>
 

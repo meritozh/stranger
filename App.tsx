@@ -336,19 +336,17 @@ function DesktopShell() {
           onPress={handleToolbarRefresh}
         />
 
-        <View class="w-[216px]">
-          <SegmentedControl<OutboundMode>
-            variant="glass"
-            compact
-            options={[
-              { value: "rule", label: t("mode.rule") },
-              { value: "global", label: t("mode.global") },
-              { value: "direct", label: t("mode.direct") },
-            ]}
-            value={() => coreStatus().mode}
-            onChange={(m) => void switchOutboundMode(m)}
-          />
-        </View>
+        <SegmentedControl<OutboundMode>
+          variant="glass"
+          compact
+          options={[
+            { value: "rule", label: t("mode.rule") },
+            { value: "global", label: t("mode.global") },
+            { value: "direct", label: t("mode.direct") },
+          ]}
+          value={() => coreStatus().mode}
+          onChange={(m) => void switchOutboundMode(m)}
+        />
 
         <ToolbarStatusButton
           running={coreStatus().running}
@@ -396,6 +394,7 @@ function MobileShell() {
           <SegmentedControl<TabId>
             variant="glass"
             compact
+            fullWidth
             options={[
               { value: "traffic", label: t("nav.mobileTraffic") },
               { value: "logs", label: t("nav.mobileLogs") },

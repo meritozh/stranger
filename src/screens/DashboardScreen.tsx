@@ -125,6 +125,7 @@ export function DashboardScreen() {
               {t("dashboard.outboundMode")}
             </Text>
             <SegmentedControl<OutboundMode>
+              class="self-start"
               options={[
                 { value: "rule", label: t("mode.ruleFull") },
                 { value: "global", label: t("mode.globalFull") },

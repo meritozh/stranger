@@ -17,6 +17,7 @@ export function SegmentedControl<T extends string>(props: {
   variant?: "glass" | "surface";
   compact?: boolean;
   fullWidth?: boolean;
+  class?: string;
 }) {
   const isGlass = () => (props.variant ?? "surface") === "glass";
   return (
@@ -26,10 +27,10 @@ export function SegmentedControl<T extends string>(props: {
       indicatorStyle={GLASS_INTERACTIVE}
       indicatorClass="inset-y-[3px] rounded-full"
       class={`flex-row items-center rounded-full p-[3px] ${
-        props.fullWidth ? "w-full" : "self-start"
+        props.fullWidth ? "w-full" : ""
       } ${props.compact ? "h-8" : "h-9"} ${
         isGlass() ? "" : "bg-muted border border-border"
-      }`}
+      } ${props.class ?? ""}`}
     >
       <Each of={props.options} key={(o) => o.value}>
         {(opt) => {
