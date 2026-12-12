@@ -1,10 +1,11 @@
-import { computed, effect, Scroll, signal, Text, View } from "nsh";
+import { computed, effect, platform, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { api, extractProxyGroups } from "../api/native";
 import {
   coreStatus,
   customRules,
+  isProcessRuleType,
   proxiesMap,
   quickRuleDraft,
   refreshRules,
@@ -40,12 +41,29 @@ export function QuickRuleModal() {
   effect(() => {
     const draft = quickRuleDraft();
     if (!draft) return;
-    ruleType.set(draft.ruleType);
+    ruleType.set(
+      !supportsProcessRouting && isProcessRuleType(draft.ruleType)
+        ? "DOMAIN-SUFFIX"
+        : draft.ruleType,
+    );
     payloadText.set(draft.payload);
     targetSearch.set("");
     noteText.set(draft.note ?? "");
     const groups = extractProxyGroups(proxiesMap(), coreStatus().mode);
     targetText.set(draft.target || groups[0]?.name || "DIRECT");
+  });
+
+  const ruleTypeOptions = computed<Array<{ value: CustomRuleType; label: string }>>(() => {
+    const opts: Array<{ value: CustomRuleType; label: string }> = [
+      { value: "DOMAIN-SUFFIX", label: t("customRules.typeDomainSuffix") },
+      { value: "DOMAIN", label: t("customRules.typeDomain") },
+      { value: "DOMAIN-KEYWORD", label: t("customRules.typeKeyword") },
+      { value: "IP-CIDR", label: t("customRules.typeIp") },
+    ];
+    if (supportsProcessRouting) {
+      opts.splice(3, 0, { value: "PROCESS-NAME", label: t("customRules.typeProcess") });
+    }
+    return opts;
   });
 
   const policyGroups = computed(() => {
@@ -115,21 +133,15 @@ export function QuickRuleModal() {
 
       <View class="gap-3">
         {/* Match Type (compact Select) + Match Value on one clean row */}
-        <View class="flex-row gap-3">
+        <View class={platform.desktop ? "flex-row gap-3" : "gap-3"}>
           <SelectField<CustomRuleType>
             label={t("customRules.typeLabel")}
-            options={[
-              { value: "DOMAIN-SUFFIX", label: t("customRules.typeDomainSuffix") },
-              { value: "DOMAIN", label: t("customRules.typeDomain") },
-              { value: "DOMAIN-KEYWORD", label: t("customRules.typeKeyword") },
-              { value: "PROCESS-NAME", label: t("customRules.typeProcess") },
-              { value: "IP-CIDR", label: t("customRules.typeIp") },
-            ]}
+            options={ruleTypeOptions()}
             value={ruleType}
             onChange={(v) => ruleType.set(v)}
-            widthClass="w-36"
+            widthClass={platform.desktop ? "w-36" : "w-full"}
           />
-          <View class="flex-1 min-w-0">
+          <View class={platform.desktop ? "flex-1 min-w-0" : "w-full"}>
             <TextField
               label={t("customRules.payloadLabel")}
               value={payloadText()}
@@ -164,10 +176,10 @@ export function QuickRuleModal() {
             placeholder={t("customRules.targetSearchPlaceholder")}
           />
 
-          {/* Strictly bounded 168px scroll viewport so 80+ nodes never overflow the modal */}
+          {/* Strictly bounded scroll viewport so 80+ nodes never overflow the modal */}
           <View
             class="rounded-(--radius) border border-border bg-card/70 overflow-hidden"
-            style={{ height: 220 }}
+            style={{ height: platform.desktop ? 220 : 180 }}
           >
             <Scroll class="flex-1" contentClass="p-2.5 gap-2.5">
               {/* Built-in DIRECT / REJECT */}

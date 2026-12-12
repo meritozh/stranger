@@ -1,9 +1,10 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { effect, platform, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { formatVpnStatus } from "../api/native";
 import {
   appSettings,
   coreStatus,
+  isIOS,
   refreshStatusAndSettings,
   updateAppSettings,
 } from "../store/appStore";
@@ -132,7 +133,10 @@ export function SettingsScreen() {
 
   return (
     <View class="flex-1">
-      <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+      <Scroll
+        class="flex-1"
+        contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+      >
         {/* Appearance & Language (compact native Apple System Settings rows) */}
         <Card class="gap-1">
           <SectionHeader title={t("settings.appearanceTitle")} />
@@ -246,13 +250,15 @@ export function SettingsScreen() {
               placeholder="https://www.gstatic.com/generate_204"
               class="flex-1 min-w-[220px]"
             />
-            <TextField
-              label={t("settings.coreRepo")}
-              value={coreRepoText()}
-              onChange={(v) => coreRepoText.set(v)}
-              placeholder="meritozh/stranger-core"
-              class="w-52"
-            />
+            <If when={!isIOS}>
+              <TextField
+                label={t("settings.coreRepo")}
+                value={coreRepoText()}
+                onChange={(v) => coreRepoText.set(v)}
+                placeholder="meritozh/stranger-core"
+                class="w-52"
+              />
+            </If>
           </View>
 
           <View class="flex-row justify-end gap-2">
@@ -354,7 +360,7 @@ export function SettingsScreen() {
             ]}
             value={() => appSettings().controllerMode}
             onChange={(m) => void updateAppSettings({ controllerMode: m })}
-            widthClass="w-56"
+            widthClass={platform.desktop ? "w-56" : "w-40"}
           />
 
           <View class="flex-row flex-wrap gap-3">
@@ -413,8 +419,11 @@ export function SettingsScreen() {
           subtitle={t("settings.dnsModalSub")}
         />
 
-        <View class="gap-3">
-          <View class="flex-row items-end gap-3">
+        <Scroll
+          style={{ maxHeight: platform.desktop ? 400 : 300 }}
+          contentClass="gap-3"
+        >
+          <View class="flex-row items-end gap-3 flex-wrap">
             <SelectField<DnsEnhancedMode>
               label={t("settings.dnsEnhancedMode")}
               options={[
@@ -423,9 +432,9 @@ export function SettingsScreen() {
               ]}
               value={dnsMode}
               onChange={(v) => dnsMode.set(v)}
-              widthClass="w-40"
+              widthClass={platform.desktop ? "w-40" : "w-36"}
             />
-            <View class="flex-1">
+            <View class="flex-1 min-w-[160px]">
               <TextField
                 label={t("settings.dnsFakeIpRange")}
                 value={dnsFakeIpRange()}
@@ -435,7 +444,7 @@ export function SettingsScreen() {
             </View>
           </View>
 
-          <View class="flex-row items-center gap-6 py-0.5">
+          <View class="flex-row items-center gap-6 py-0.5 flex-wrap">
             <View class="flex-row items-center gap-2.5">
               <ToggleSwitch
                 checked={dnsIpv6()}
@@ -446,16 +455,18 @@ export function SettingsScreen() {
                 {t("settings.dnsIpv6Label")}
               </Text>
             </View>
-            <View class="flex-row items-center gap-2.5">
-              <ToggleSwitch
-                checked={dnsUseHosts()}
-                accessibilityLabel={t("settings.dnsUseHostsLabel")}
-                onChange={(v) => dnsUseHosts.set(v)}
-              />
-              <Text class="text-xs font-medium text-foreground">
-                {t("settings.dnsUseHostsLabel")}
-              </Text>
-            </View>
+            <If when={!isIOS}>
+              <View class="flex-row items-center gap-2.5">
+                <ToggleSwitch
+                  checked={dnsUseHosts()}
+                  accessibilityLabel={t("settings.dnsUseHostsLabel")}
+                  onChange={(v) => dnsUseHosts.set(v)}
+                />
+                <Text class="text-xs font-medium text-foreground">
+                  {t("settings.dnsUseHostsLabel")}
+                </Text>
+              </View>
+            </If>
           </View>
 
           <TextField
@@ -482,7 +493,7 @@ export function SettingsScreen() {
             onChange={(v) => dnsFakeIpFilter.set(v)}
             placeholder="*.lan, *.local, +.msftconnecttest.com"
           />
-        </View>
+        </Scroll>
 
         <View class="flex-row items-center justify-between gap-2 pt-1">
           <ActionButton

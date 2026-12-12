@@ -1,4 +1,4 @@
-import { Scroll, signal, Text, View } from "nsh";
+import { platform, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import { showToast } from "../store/appStore";
@@ -65,7 +65,10 @@ export function ToolboxScreen() {
   };
 
   return (
-    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+    <Scroll
+      class="flex-1"
+      contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+    >
       <Card class="gap-3">
         <SectionHeader
           title={t("toolbox.ipTitle")}

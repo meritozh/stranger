@@ -314,7 +314,10 @@ export function ProfilesScreen() {
       <If
         when={editorTarget()}
         else={
-          <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+          <Scroll
+            class="flex-1"
+            contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+          >
             <Card class="p-3.5">
               <View class="flex-row items-center justify-between flex-wrap gap-3">
               <If
@@ -412,7 +415,72 @@ export function ProfilesScreen() {
                     onPress={() => showNodeModal.set(true)}
                   />
                 </If>
-                <If when={subTab() === "overrides"}>
+                <If when={subTab() === "nodes"}>
+              <Card class="p-3.5">
+                <Text class="text-xs text-muted-foreground">
+                  {t("customNodes.hint")}
+                </Text>
+              </Card>
+
+              <If
+                when={customNodes().length > 0}
+                else={
+                  <EmptyState
+                    icon="network"
+                    title={t("customNodes.emptyTitle")}
+                    description={t("customNodes.emptyDesc")}
+                    actionLabel={t("customNodes.importUri")}
+                    onAction={() => showNodeModal.set(true)}
+                  />
+                }
+              >
+                <View class="gap-3">
+                  <Each of={customNodes()} key={(n) => n.id}>
+                    {(n) => (
+                      <Card>
+                        <View class="gap-3">
+                          <View class="flex-row items-center justify-between gap-3">
+                            <View class="flex-1 gap-0.5">
+                              <View class="flex-row items-center gap-2 flex-wrap">
+                                <Text class="text-[14px] font-semibold text-foreground">
+                                  {n().name}
+                                </Text>
+                                <StatusPill label={n().proxyType} tone="neutral" />
+                                <If when={n().enabled}>
+                                  <StatusPill label={t("status.enabled")} tone="success" />
+                                </If>
+                              </View>
+                              <Text
+                                class="text-xs text-muted-foreground"
+                                style={{ fontFamily: "Menlo" }}
+                              >
+                                {n().server}:{n().port}
+                              </Text>
+                            </View>
+                            <ToggleSwitch
+                              checked={n().enabled}
+                              accessibilityLabel={n().name}
+                              onChange={(checked) => void handleToggleCustomNode(n().id, checked)}
+                            />
+                          </View>
+                          <Divider />
+                          <View class="flex-row items-center gap-2">
+                            <ActionButton
+                              label={t("common.delete")}
+                              variant="danger"
+                              size="sm"
+                              onPress={() => void handleDeleteCustomNode(n().id)}
+                            />
+                          </View>
+                        </View>
+                      </Card>
+                    )}
+                  </Each>
+                </View>
+              </If>
+            </If>
+
+            <If when={subTab() === "overrides"}>
                   <ActionButton
                     label={t("profiles.newOverride")}
                     icon="plus"
@@ -577,6 +645,71 @@ export function ProfilesScreen() {
               </If>
             </If>
 
+            <If when={subTab() === "nodes"}>
+              <Card class="p-3.5">
+                <Text class="text-xs text-muted-foreground">
+                  {t("customNodes.hint")}
+                </Text>
+              </Card>
+
+              <If
+                when={customNodes().length > 0}
+                else={
+                  <EmptyState
+                    icon="network"
+                    title={t("customNodes.emptyTitle")}
+                    description={t("customNodes.emptyDesc")}
+                    actionLabel={t("customNodes.importUri")}
+                    onAction={() => showNodeModal.set(true)}
+                  />
+                }
+              >
+                <View class="gap-3">
+                  <Each of={customNodes()} key={(n) => n.id}>
+                    {(n) => (
+                      <Card>
+                        <View class="gap-3">
+                          <View class="flex-row items-center justify-between gap-3">
+                            <View class="flex-1 gap-0.5">
+                              <View class="flex-row items-center gap-2 flex-wrap">
+                                <Text class="text-[14px] font-semibold text-foreground">
+                                  {n().name}
+                                </Text>
+                                <StatusPill label={n().proxyType} tone="neutral" />
+                                <If when={n().enabled}>
+                                  <StatusPill label={t("status.enabled")} tone="success" />
+                                </If>
+                              </View>
+                              <Text
+                                class="text-xs text-muted-foreground"
+                                style={{ fontFamily: "Menlo" }}
+                              >
+                                {n().server}:{n().port}
+                              </Text>
+                            </View>
+                            <ToggleSwitch
+                              checked={n().enabled}
+                              accessibilityLabel={n().name}
+                              onChange={(checked) => void handleToggleCustomNode(n().id, checked)}
+                            />
+                          </View>
+                          <Divider />
+                          <View class="flex-row items-center gap-2">
+                            <ActionButton
+                              label={t("common.delete")}
+                              variant="danger"
+                              size="sm"
+                              onPress={() => void handleDeleteCustomNode(n().id)}
+                            />
+                          </View>
+                        </View>
+                      </Card>
+                    )}
+                  </Each>
+                </View>
+              </If>
+            </If>
+
             <If when={subTab() === "overrides"}>
               <Card class="p-3.5">
                 <Text class="text-xs text-muted-foreground">
@@ -655,7 +788,9 @@ export function ProfilesScreen() {
         }
       >
         {(target) => (
-          <View class="flex-1 min-h-0 px-6 pt-1 pb-5 gap-3">
+          <View
+            class={`flex-1 min-h-0 ${platform.desktop ? "px-6" : "px-4"} pt-1 pb-5 gap-3`}
+          >
             <Card class="p-3 gap-2.5">
               <View class="flex-row items-center justify-between gap-3 flex-wrap">
                 <View class="flex-row items-center gap-2.5 flex-1 min-w-[200px]">
@@ -784,7 +919,7 @@ export function ProfilesScreen() {
           value={nodeUriInput()}
           onChange={(v) => nodeUriInput.set(v)}
           language="yaml"
-          class="h-44"
+          class={platform.desktop ? "h-44" : "h-32"}
         />
         <Text class="text-[11px] text-muted-foreground">
           {t("customNodes.modalPlaceholder")}
@@ -832,7 +967,7 @@ export function ProfilesScreen() {
             value={createYaml()}
             onChange={(v) => createYaml.set(v)}
             language="yaml"
-            class="h-64"
+            class={platform.desktop ? "h-64" : "h-40"}
           />
         </View>
         <View class="flex-row justify-end gap-2">

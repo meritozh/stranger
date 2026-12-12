@@ -11,6 +11,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var activeConfigPath: String = ""
     private var activeHomeDir: String = ""
     private var activeTunFd: Int = -1
+    private var activeControllerAddr: String = "127.0.0.1:9090"
+    private var activeControllerSecret: String = ""
+    private var activeIpv6Enabled: Bool = true
     private var gcTimer: DispatchSourceTimer?
 
     private func resolveAppGroup(options: [String: NSObject]?) -> String {
@@ -54,7 +57,31 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             activeConfigPath = homeURL.appendingPathComponent("runtime.yaml").path
         }
 
-        let settings = buildNetworkSettings()
+        let protoConfig = (protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
+        let optCtrlAddr = (options?["controllerAddr"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let protoCtrlAddr = (protoConfig?["controllerAddr"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let optSecret = options?["controllerSecret"] as? String
+        let protoSecret = protoConfig?["controllerSecret"] as? String
+        let optIpv6 = (options?["ipv6Enabled"] as? NSNumber)?.boolValue
+        let protoIpv6 = (protoConfig?["ipv6Enabled"] as? NSNumber)?.boolValue
+
+        let initialYaml = try? String(contentsOfFile: activeConfigPath, encoding: .utf8)
+        let initialHints = initialYaml.map { parseRuntimeHints(from: $0) }
+
+        if let hintAddr = initialHints?.controllerAddr, !hintAddr.isEmpty {
+            activeControllerAddr = hintAddr
+        } else if let optCtrlAddr = optCtrlAddr, !optCtrlAddr.isEmpty {
+            activeControllerAddr = optCtrlAddr
+        } else if let protoCtrlAddr = protoCtrlAddr, !protoCtrlAddr.isEmpty {
+            activeControllerAddr = protoCtrlAddr
+        } else {
+            activeControllerAddr = "127.0.0.1:9090"
+        }
+
+        activeControllerSecret = initialHints?.secret ?? optSecret ?? protoSecret ?? ""
+        activeIpv6Enabled = initialHints?.ipv6 ?? optIpv6 ?? protoIpv6 ?? true
+
+        let settings = buildNetworkSettings(ipv6Enabled: activeIpv6Enabled)
         setTunnelNetworkSettings(settings) { [weak self] error in
             guard let self = self else { return }
             if let error = error {
@@ -69,7 +96,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
             do {
                 let yaml = try String(contentsOfFile: self.activeConfigPath, encoding: .utf8)
-                try self.startCore(homeDir: self.activeHomeDir, yaml: yaml, tunFd: fd)
+                let hints = self.parseRuntimeHints(from: yaml)
+                if let addr = hints.controllerAddr, !addr.isEmpty {
+                    self.activeControllerAddr = addr
+                }
+                if let sec = hints.secret {
+                    self.activeControllerSecret = sec
+                }
+                try self.startCore(
+                    homeDir: self.activeHomeDir,
+                    yaml: yaml,
+                    tunFd: fd,
+                    controllerAddr: self.activeControllerAddr,
+                    controllerSecret: self.activeControllerSecret
+                )
                 self.startMemoryGuard()
                 completionHandler(nil)
             } catch {
@@ -99,7 +139,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         case "reload":
             do {
                 let yaml = try String(contentsOfFile: activeConfigPath, encoding: .utf8)
-                try reloadCore(yaml: yaml, tunFd: activeTunFd)
+                let hints = parseRuntimeHints(from: yaml)
+                if let addr = hints.controllerAddr, !addr.isEmpty {
+                    activeControllerAddr = addr
+                }
+                activeControllerSecret = hints.secret ?? ""
+                try reloadCore(
+                    yaml: yaml,
+                    tunFd: activeTunFd,
+                    controllerAddr: activeControllerAddr,
+                    controllerSecret: activeControllerSecret
+                )
                 completionHandler?("{\"ok\":true}".data(using: .utf8))
             } catch {
                 let msg = "{\"ok\":false,\"error\":\"\(error.localizedDescription)\"}"
@@ -115,9 +165,54 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         }
     }
 
-    private func buildNetworkSettings() -> NEPacketTunnelNetworkSettings {
+    private func unquoteYamlScalar(_ raw: String) -> String {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.count >= 2 && ((s.hasPrefix("\"") && s.hasSuffix("\"")) || (s.hasPrefix("'") && s.hasSuffix("'"))) {
+            return String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return s
+    }
+
+    private func parseRuntimeHints(from yaml: String) -> (controllerAddr: String?, secret: String?, ipv6: Bool?) {
+        var controllerAddr: String?
+        var secret: String?
+        var ipv6: Bool?
+
+        for rawLine in yaml.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = String(rawLine)
+            if line.hasPrefix(" ") || line.hasPrefix("\t") {
+                continue
+            }
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty || trimmed.hasPrefix("#") {
+                continue
+            }
+            if let range = trimmed.range(of: "external-controller:") {
+                let val = unquoteYamlScalar(String(trimmed[range.upperBound...]))
+                if !val.isEmpty {
+                    controllerAddr = val
+                }
+            } else if let range = trimmed.range(of: "secret:") {
+                secret = unquoteYamlScalar(String(trimmed[range.upperBound...]))
+            } else if let range = trimmed.range(of: "ipv6:") {
+                let val = unquoteYamlScalar(String(trimmed[range.upperBound...])).lowercased()
+                if val == "true" || val == "yes" || val == "1" {
+                    ipv6 = true
+                } else if val == "false" || val == "no" || val == "0" {
+                    ipv6 = false
+                }
+            }
+        }
+        return (controllerAddr, secret, ipv6)
+    }
+
+    private func buildNetworkSettings(ipv6Enabled: Bool) -> NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "198.18.0.1")
+        #if os(iOS)
+        settings.mtu = 4064
+        #else
         settings.mtu = 9000
+        #endif
 
         let ipv4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.0.0"])
         ipv4.includedRoutes = [NEIPv4Route.default()]
@@ -130,9 +225,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         ]
         settings.ipv4Settings = ipv4
 
-        let ipv6 = NEIPv6Settings(addresses: ["fdfe:dcba:9876::1"], networkPrefixLengths: [126])
-        ipv6.includedRoutes = [NEIPv6Route.default()]
-        settings.ipv6Settings = ipv6
+        if ipv6Enabled {
+            let ipv6 = NEIPv6Settings(addresses: ["fdfe:dcba:9876::1"], networkPrefixLengths: [126])
+            ipv6.includedRoutes = [NEIPv6Route.default()]
+            settings.ipv6Settings = ipv6
+        }
 
         let dns = NEDNSSettings(servers: ["198.18.0.2"])
         dns.matchDomains = [""]
@@ -142,9 +239,6 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func resolveTunnelFileDescriptor() -> Int {
-        if let fd = packetFlow.value(forKeyPath: "socket.fileDescriptor") as? Int32, fd > 0 {
-            return Int(fd)
-        }
         var buf = [CChar](repeating: 0, count: Int(IFNAMSIZ))
         for fd: Int32 in 0..<1024 {
             var len = socklen_t(buf.count)
@@ -173,10 +267,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         gcTimer = timer
     }
 
-    private func startCore(homeDir: String, yaml: String, tunFd: Int) throws {
+    private func startCore(
+        homeDir: String,
+        yaml: String,
+        tunFd: Int,
+        controllerAddr: String,
+        controllerSecret: String
+    ) throws {
         #if canImport(LibMihomo)
         var err: NSError?
-        LibmihomoStart(homeDir, yaml, tunFd, "127.0.0.1:9090", "", &err)
+        LibmihomoStart(homeDir, yaml, tunFd, controllerAddr, controllerSecret, &err)
         if let err = err {
             throw err
         }
@@ -185,10 +285,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         #endif
     }
 
-    private func reloadCore(yaml: String, tunFd: Int) throws {
+    private func reloadCore(
+        yaml: String,
+        tunFd: Int,
+        controllerAddr: String,
+        controllerSecret: String
+    ) throws {
         #if canImport(LibMihomo)
         var err: NSError?
-        LibmihomoReload(yaml, tunFd, "127.0.0.1:9090", "", &err)
+        LibmihomoReload(yaml, tunFd, controllerAddr, controllerSecret, &err)
         if let err = err {
             throw err
         }

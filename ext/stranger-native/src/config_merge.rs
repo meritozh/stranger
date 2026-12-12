@@ -2,6 +2,42 @@ use crate::models::{AppSettings, MergePreview};
 use crate::storage;
 use serde_yaml::{Mapping, Value};
 
+#[allow(dead_code)]
+pub(crate) fn is_process_rule_type(rule_type: &str) -> bool {
+    matches!(
+        rule_type.trim().to_ascii_uppercase().as_str(),
+        "PROCESS-NAME"
+            | "PROCESS-PATH"
+            | "PROCESS-NAME-REGEX"
+            | "PROCESS-PATH-REGEX"
+            | "PROCESS-NAME-WILDCARD"
+            | "PROCESS-PATH-WILDCARD"
+            | "UID"
+    )
+}
+
+#[allow(dead_code)]
+pub(crate) fn is_process_rule_line(line: &str) -> bool {
+    let first = line.trim().split(',').next().unwrap_or("");
+    is_process_rule_type(first)
+}
+
+#[allow(dead_code)]
+pub(crate) fn apply_ios_runtime_sanitization(root: &mut Mapping) {
+    let rules_key = Value::String("rules".into());
+    if let Some(Value::Sequence(seq)) = root.get_mut(&rules_key) {
+        seq.retain(|item| item.as_str().map(|s| !is_process_rule_line(s)).unwrap_or(true));
+    }
+    root.insert(
+        Value::String("find-process-mode".into()),
+        Value::String("off".into()),
+    );
+    let dns_key = Value::String("dns".into());
+    if let Some(Value::Mapping(dns_map)) = root.get_mut(&dns_key) {
+        dns_map.insert(Value::String("use-hosts".into()), Value::Bool(false));
+    }
+}
+
 pub fn inspect_yaml_counts(yaml: &str) -> (usize, usize, usize) {
     let Ok(Value::Mapping(map)) = serde_yaml::from_str::<Value>(yaml) else {
         return (0, 0, 0);
@@ -467,7 +503,7 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
                 .filter(|r| {
                     #[cfg(target_os = "ios")]
                     {
-                        !r.rule_type.eq_ignore_ascii_case("PROCESS-NAME")
+                        !is_process_rule_type(&r.rule_type)
                     }
                     #[cfg(not(target_os = "ios"))]
                     {
@@ -598,6 +634,9 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
         tun.insert(Value::String("dns-hijack".into()), Value::Sequence(dns_hijack));
         root.insert(Value::String("tun".into()), Value::Mapping(tun));
     }
+
+    #[cfg(target_os = "ios")]
+    apply_ios_runtime_sanitization(&mut root);
 
     let yaml = serde_yaml::to_string(&Value::Mapping(root))
         .map_err(|e| format!("渲染最终配置失败: {e}"))?;
@@ -1056,5 +1095,54 @@ rules:
             "DOMAIN-SUFFIX,beta.com,GROUP-B",
             "MATCH,GROUP-B",
         ]);
+    }
+
+    #[test]
+    fn ios_sanitization_strips_all_process_rules_and_disables_find_process_mode() {
+        let yaml = r#"
+dns:
+  enable: true
+  use-hosts: true
+rules:
+  - PROCESS-NAME,Cursor,PROXY
+  - PROCESS-PATH,/Applications/Safari.app/Contents/MacOS/Safari,DIRECT
+  - PROCESS-NAME-REGEX,^curl,DIRECT
+  - PROCESS-PATH-REGEX,^/usr/bin/,DIRECT
+  - PROCESS-NAME-WILDCARD,Code*,PROXY
+  - PROCESS-PATH-WILDCARD,/opt/*,DIRECT
+  - UID,501,DIRECT
+  - DOMAIN-SUFFIX,openai.com,PROXY
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - MATCH,PROXY
+"#;
+        let mut root = match serde_yaml::from_str::<Value>(yaml).unwrap() {
+            Value::Mapping(m) => m,
+            _ => unreachable!(),
+        };
+
+        apply_ios_runtime_sanitization(&mut root);
+
+        assert_eq!(
+            root[Value::String("find-process-mode".into())],
+            Value::String("off".into())
+        );
+        assert_eq!(
+            root[Value::String("dns".into())][Value::String("use-hosts".into())],
+            Value::Bool(false)
+        );
+        let rules: Vec<&str> = root[Value::String("rules".into())]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            rules,
+            vec![
+                "DOMAIN-SUFFIX,openai.com,PROXY",
+                "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve",
+                "MATCH,PROXY",
+            ]
+        );
     }
 }

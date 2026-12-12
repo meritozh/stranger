@@ -1,9 +1,9 @@
-import { Clipboard, computed, effect, signal, Text, View } from "nsh";
+import { Clipboard, computed, effect, platform, signal, Text, View } from "nsh";
 import { DataTable } from "nsh/base";
 import type { DataTableColumn, DataTableSort } from "nsh/base";
 import { t } from "nsh/i18n";
 import { api, formatBytes } from "../api/native";
-import { openQuickRuleModal, showToast } from "../store/appStore";
+import { openQuickRuleModal, showToast, supportsProcessRouting } from "../store/appStore";
 import type { TrafficRankItem, TrafficStatsReport } from "../types";
 import {
   ActionButton,
@@ -47,6 +47,7 @@ export function TrafficScreen() {
   const report = signal<TrafficStatsReport>(EMPTY_REPORT);
   const selectedName = signal<string | null>(null);
   const loading = signal(false);
+  const isHostMode = () => !supportsProcessRouting || groupBy() === "host";
 
   const fetchStats = async () => {
     loading.set(true);
@@ -56,7 +57,7 @@ export function TrafficScreen() {
       const descending = (s?.direction ?? "descending") === "descending";
       const res = await api.trafficStats({
         rangeDays: Number(range()) as 1 | 3 | 7,
-        groupBy: groupBy(),
+        groupBy: isHostMode() ? "host" : "process",
         sortBy: sortKey,
         descending,
         query: query().trim(),
@@ -81,7 +82,7 @@ export function TrafficScreen() {
     { key: "rank", title: t("traffic.colRank"), width: 52, align: "end" },
     {
       key: "name",
-      title: groupBy() === "host" ? t("traffic.colHost") : t("traffic.colProcess"),
+      title: isHostMode() ? t("traffic.colHost") : t("traffic.colProcess"),
       width: 280,
       grow: 1,
       sortable: true,
@@ -133,19 +134,22 @@ export function TrafficScreen() {
   const copyRuleSnippet = async (action: "DIRECT" | "REJECT") => {
     const item = selectedItem();
     if (!item) return;
-    const rule =
-      groupBy() === "host"
-        ? `DOMAIN-SUFFIX,${item.name},${action}`
-        : `PROCESS-NAME,${item.name},${action}`;
+    const rule = isHostMode()
+      ? `DOMAIN-SUFFIX,${item.name},${action}`
+      : `PROCESS-NAME,${item.name},${action}`;
     await Clipboard.writeText(rule);
     showToast(t("traffic.ruleCopied", { rule }), "success");
   };
 
   return (
     <View class="flex-1 min-h-0 border-t border-border">
-      {/* Single-row Filter Bar */}
-      <View class="h-12 px-6 flex-row items-center justify-between gap-3 border-b border-border">
-        <View class="flex-row items-center gap-2.5">
+      {/* Filter Bar */}
+      <View
+        class={`min-h-12 py-2 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border ${
+          platform.desktop ? "px-6" : "px-4"
+        }`}
+      >
+        <View class="flex-row items-center gap-2.5 flex-wrap">
           <SegmentedControl<RangeOption>
             compact
             options={[
@@ -160,18 +164,20 @@ export function TrafficScreen() {
             }}
           />
 
-          <SegmentedControl<GroupBy>
-            compact
-            options={[
-              { value: "host", label: t("traffic.byHost") },
-              { value: "process", label: t("traffic.byProcess") },
-            ]}
-            value={groupBy}
-            onChange={(v) => {
-              selectedName.set(null);
-              groupBy.set(v);
-            }}
-          />
+          <If when={supportsProcessRouting}>
+            <SegmentedControl<GroupBy>
+              compact
+              options={[
+                { value: "host", label: t("traffic.byHost") },
+                { value: "process", label: t("traffic.byProcess") },
+              ]}
+              value={groupBy}
+              onChange={(v) => {
+                selectedName.set(null);
+                groupBy.set(v);
+              }}
+            />
+          </If>
         </View>
 
         <View class="flex-row items-center gap-2 flex-1 justify-end">
@@ -179,8 +185,12 @@ export function TrafficScreen() {
             search
             value={query()}
             onChange={(v) => query.set(v)}
-            placeholder={t("traffic.searchPlaceholder")}
-            class="flex-1 max-w-[220px]"
+            placeholder={
+              supportsProcessRouting
+                ? t("traffic.searchPlaceholder")
+                : t("traffic.searchPlaceholderHostOnly")
+            }
+            class="flex-1 min-w-[140px] max-w-[220px]"
           />
           <ActionButton
             label={t("common.refresh")}
@@ -199,7 +209,9 @@ export function TrafficScreen() {
       </View>
 
       {/* Summary Metric Strip */}
-      <View class="px-6 py-3 flex-row flex-wrap gap-3 border-b border-border bg-card/35">
+      <View
+        class={`${platform.desktop ? "px-6" : "px-4"} py-3 flex-row flex-wrap gap-3 border-b border-border bg-card/35`}
+      >
         <MetricTile
           label={t("traffic.summaryTotal")}
           value={formatBytes(report().totalBytes)}
@@ -242,7 +254,7 @@ export function TrafficScreen() {
             const item = report().items[row];
             if (!item) return;
             selectedName.set(item.name);
-            const isHost = groupBy() === "host";
+            const isHost = isHostMode();
             const menuItems: ContextMenuEntry[] = isHost
               ? [
                   {
@@ -363,7 +375,11 @@ export function TrafficScreen() {
             <EmptyState
               icon="barChart"
               title={t("traffic.emptyTitle")}
-              description={t("traffic.emptyDesc")}
+              description={
+                supportsProcessRouting
+                  ? t("traffic.emptyDesc")
+                  : t("traffic.emptyDescHostOnly")
+              }
             />
           }
           class="flex-1"
@@ -373,14 +389,16 @@ export function TrafficScreen() {
       {/* Quick Rule-Helper Action Bar when a Host / Process row is selected */}
       <If when={selectedItem()}>
         {(item) => (
-          <View class="border-t border-border bg-card px-6 py-3 flex-row items-center justify-between gap-3 flex-wrap">
+          <View
+            class={`border-t border-border bg-card ${platform.desktop ? "px-6" : "px-4"} py-3 flex-row items-center justify-between gap-3 flex-wrap`}
+          >
             <View class="gap-0.5 flex-1 min-w-[200px]">
               <Text class="text-[13px] font-semibold text-foreground">{item().name}</Text>
               <Text class="text-xs text-muted-foreground tabular-nums">
                 {t("traffic.colTotal")} {formatBytes(item().total)} ({item().sharePct.toFixed(1)}%) · ↓ {formatBytes(item().download)} · ↑ {formatBytes(item().upload)} · {t("traffic.summaryConnections", { count: item().connections })}
               </Text>
             </View>
-            <View class="flex-row items-center gap-2">
+            <View class="flex-row items-center gap-2 flex-wrap">
               <ActionButton
                 label={t("customRules.addRuleFromTraffic")}
                 icon="plus"
@@ -388,11 +406,21 @@ export function TrafficScreen() {
                 size="sm"
                 onPress={() =>
                   openQuickRuleModal({
-                    ruleType: groupBy() === "host" ? "DOMAIN-SUFFIX" : "PROCESS-NAME",
+                    ruleType: isHostMode() ? "DOMAIN-SUFFIX" : "PROCESS-NAME",
                     payload: item().name,
                   })
                 }
               />
+              <If when={!platform.desktop && isHostMode()}>
+                <ActionButton
+                  label={t("contextMenu.copyHost")}
+                  size="sm"
+                  onPress={() => {
+                    void Clipboard.writeText(item().name);
+                    showToast(t("contextMenu.copied", { value: item().name }), "info");
+                  }}
+                />
+              </If>
               <ActionButton
                 label={t("traffic.copyRuleDirect")}
                 size="sm"

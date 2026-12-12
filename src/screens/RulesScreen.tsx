@@ -1,14 +1,16 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { computed, platform, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
   customRules,
+  isProcessRuleType,
   openQuickRuleModal,
   refreshRules,
   ruleProviders,
   rules,
   rulesSource,
   showToast,
+  supportsProcessRouting,
 } from "../store/appStore";
 import type { RuleItem } from "../types";
 import {
@@ -122,12 +124,19 @@ export function RulesScreen() {
   };
 
   return (
-    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+    <Scroll
+      class="flex-1"
+      contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+    >
       {/* Visual Custom Routing Rules (highest priority, zero YAML required!) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("customRules.sectionTitle", { count: customRules().length })}
-          subtitle={t("customRules.sectionSub")}
+          subtitle={
+            supportsProcessRouting
+              ? t("customRules.sectionSub")
+              : t("customRules.sectionSubHostOnly")
+          }
           right={
             <ActionButton
               label={t("customRules.addRule")}
@@ -148,13 +157,18 @@ export function RulesScreen() {
           when={customRules().length > 0}
           else={
             <Text class="text-xs text-muted-foreground py-1">
-              {t("customRules.emptyHint")}
+              {supportsProcessRouting
+                ? t("customRules.emptyHint")
+                : t("customRules.emptyHintHostOnly")}
             </Text>
           }
         >
           <View class="gap-2">
             <Each of={customRules()} key={(r) => r.id}>
-              {(r, idx) => (
+              {(r, idx) => {
+                const isUnsupported = () =>
+                  !supportsProcessRouting && isProcessRuleType(r().ruleType);
+                return (
                 <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
                   <View class="flex-row items-center justify-between gap-3">
                     <View class="flex-1 gap-0.5">
@@ -167,6 +181,12 @@ export function RulesScreen() {
                           label={r().target}
                           tone={proxyTone(r().target)}
                         />
+                        <If when={isUnsupported()}>
+                          <StatusPill
+                            label={t("customRules.unsupportedOnDevice")}
+                            tone="warning"
+                          />
+                        </If>
                       </View>
                       <If when={r().note}>
                         <Text class="text-[11px] text-muted-foreground">{r().note}</Text>
@@ -174,6 +194,7 @@ export function RulesScreen() {
                     </View>
                     <ToggleSwitch
                       checked={r().enabled}
+                      disabled={isUnsupported()}
                       accessibilityLabel={r().payload}
                       onChange={(checked) => void handleToggleCustomRule(r().id, checked)}
                     />
@@ -202,7 +223,8 @@ export function RulesScreen() {
                     />
                   </View>
                 </View>
-              )}
+                );
+              }}
             </Each>
           </View>
         </If>
@@ -275,13 +297,13 @@ export function RulesScreen() {
       </If>
 
       <Card class="p-3.5 gap-3">
-        <View class="flex-row items-center gap-2">
+        <View class="flex-row items-center gap-2 flex-wrap">
           <TextField
             search
             value={search()}
             onChange={(v) => search.set(v)}
             placeholder={t("rules.searchPlaceholder", { count: rules().length })}
-            class="flex-1"
+            class="flex-1 min-w-[160px]"
           />
           <StatusPill
             label={rulesSource() === "live" ? t("proxies.sourceLive") : t("proxies.sourceConfig")}

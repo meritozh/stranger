@@ -158,6 +158,7 @@ pub fn record_delta(
         by_host: HashMap::new(),
     });
 
+    #[cfg(not(target_os = "ios"))]
     if !process.is_empty() {
         let e = bucket.by_process.entry(process.to_string()).or_default();
         e.upload = e.upload.saturating_add(up_delta);
@@ -166,6 +167,8 @@ pub fn record_delta(
             e.connections = e.connections.saturating_add(1);
         }
     }
+    #[cfg(target_os = "ios")]
+    let _ = process;
 
     if !host.is_empty() && host != "-" {
         let e = bucket.by_host.entry(host.to_string()).or_default();
@@ -309,6 +312,11 @@ pub fn query(
     descending: bool,
     query_text: &str,
 ) -> TrafficStatsReport {
+    #[cfg(target_os = "ios")]
+    let group_by = {
+        let _ = group_by;
+        "host"
+    };
     let now = storage::now_secs();
     let mut st = stats_mutex().lock().unwrap();
     ensure_loaded(&mut st);

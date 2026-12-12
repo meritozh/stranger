@@ -1,4 +1,4 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { computed, platform, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import {
@@ -104,7 +104,10 @@ export function ProxiesScreen() {
   };
 
   return (
-    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+    <Scroll
+      class="flex-1"
+      contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+    >
       <Card class="p-3.5 gap-3">
         <View class="flex-row items-center gap-2 flex-wrap">
           <TextField

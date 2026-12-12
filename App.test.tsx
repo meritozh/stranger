@@ -37,8 +37,26 @@ describe("Stranger App", () => {
     expect(app.shows("保存并热重载")).toBe(true);
     await app.press("返回列表");
 
-    // Switch live to English via Select dropdown and verify pure English UI
+    // Verify Custom Nodes tab renders (both desktop segmented tab and mobile SelectField)
+    if (app.shows("自建节点 (0)")) {
+      await app.press("自建节点 (0)");
+    } else {
+      await app.press("配置文件 (1)");
+      await app.waitFor("自建节点 (0)");
+      await app.press("自建节点 (0)");
+    }
+    await app.waitFor("还没有自建节点");
+
+    // Verify Traffic & Rules tabs render cleanly
     await app.press("更多");
+    await app.waitFor("统计");
+    await app.press("统计");
+    await app.waitFor("区间总流量");
+
+    await app.press("规则");
+    await app.waitFor("自定义分流规则 (0)");
+
+    // Switch live to English via Select dropdown and verify pure English UI
     await app.press("设置");
     await app.press("label:界面语言");
     await app.waitFor("English");
