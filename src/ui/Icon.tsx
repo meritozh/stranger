@@ -20,6 +20,7 @@ import settingsSvg from "../../assets/icons/settings.svg";
 import shieldSvg from "../../assets/icons/shield.svg";
 import sidebarSvg from "../../assets/icons/sidebar.svg";
 import stopSvg from "../../assets/icons/stop.svg";
+import terminalSvg from "../../assets/icons/terminal.svg";
 import wrenchSvg from "../../assets/icons/wrench.svg";
 
 export type IconName =
@@ -43,7 +44,8 @@ export type IconName =
   | "globe"
   | "ellipsis"
   | "play"
-  | "stop";
+  | "stop"
+  | "terminal";
 
 export type IconTone =
   | "foreground"
@@ -76,6 +78,7 @@ const ICON_MAP: Record<IconName, ImageAsset> = {
   ellipsis: ellipsisSvg,
   play: playSvg,
   stop: stopSvg,
+  terminal: terminalSvg,
 };
 
 function resolveToneColor(tone: IconTone): string {

@@ -38,7 +38,7 @@ export function SegmentedControl<T extends string>(props: {
               class="flex-1 h-full items-center justify-center rounded-full px-3 focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Text
-                class={`text-xs transition-colors duration-150 ${
+                class={`line-clamp-1 text-xs transition-colors duration-150 ${
                   active()
                     ? "font-semibold text-foreground"
                     : "font-medium text-muted-foreground"

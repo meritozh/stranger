@@ -24,11 +24,14 @@ describe("Stranger App", () => {
     expect(app.shows("保存并热重载")).toBe(true);
     await app.press("返回列表");
 
-    // Navigate to More -> Rules / Toolbox / Settings
+    // Navigate to More -> Rules / Logs / Toolbox / Settings
     await app.press("更多");
     expect(app.shows("分流规则测试器")).toBe(true);
 
-    await app.press("网络工具箱");
+    await app.press("日志");
+    expect(app.shows("清空日志")).toBe(true);
+
+    await app.press("工具箱");
     expect(app.shows("出口 IP 与归属地检测")).toBe(true);
     expect(app.shows("DNS 解析诊断")).toBe(true);
 

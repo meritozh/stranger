@@ -8,25 +8,20 @@ import {
   connectionsTotals,
   refreshConnections,
   showToast,
-  telemetry,
 } from "../store/appStore";
 import type { ConnectionItem } from "../types";
 import {
   ActionButton,
-  Card,
   DetailRow,
   EmptyState,
   Icon,
-  SectionHeader,
   SegmentedControl,
   StatusPill,
   TextField,
 } from "../ui";
 
-type SubView = "connections" | "logs";
 type GroupMode = "process" | "host";
 type StatusFilter = "all" | "active" | "closed";
-type LogFilter = "all" | "info" | "warning" | "error";
 
 interface TableRow {
   id: string;
@@ -42,11 +37,6 @@ interface TableRow {
   downTotal: string;
   inbound: string;
   network: string;
-  rawUploadSpeed: number;
-  rawDownloadSpeed: number;
-  rawUpload: number;
-  rawDownload: number;
-  isActive: boolean;
 }
 
 function processDisplayName(c: ConnectionItem): string {
@@ -98,16 +88,13 @@ const TABLE_COLUMNS: DataTableColumn[] = [
 ];
 
 export function ConnectionsScreen() {
-  const subView = signal<SubView>("connections");
   const groupMode = signal<GroupMode>("process");
-  const selectedGroupKey = signal<string | null>(null); // null = All
+  const selectedGroupKey = signal<string | null>(null);
   const statusFilter = signal<StatusFilter>("all");
   const query = signal("");
   const sort = signal<DataTableSort | null>({ key: "seq", direction: "descending" });
   const selectedConnId = signal<string | null>(null);
-  const logLevel = signal<LogFilter>("all");
 
-  // Counts grouped by Process or Host for the left sidebar
   const groupFacets = computed(() => {
     const mode = groupMode();
     const sf = statusFilter();
@@ -128,7 +115,6 @@ export function ConnectionsScreen() {
     });
   });
 
-  // Filtered & sorted connections matching left facet + status + search + table sort
   const filteredConnections = computed(() => {
     const q = query().trim().toLowerCase();
     const sf = statusFilter();
@@ -186,7 +172,7 @@ export function ConnectionsScreen() {
           case "downTotal":
             return (a.download - b.download) * dir;
           default:
-            return (b.seq - a.seq);
+            return b.seq - a.seq;
         }
       });
     }
@@ -209,11 +195,6 @@ export function ConnectionsScreen() {
       downTotal: formatBytes(c.download),
       inbound: (c.metadata.type || "TUN").toUpperCase(),
       network: (c.metadata.network || "TCP").toUpperCase(),
-      rawUploadSpeed: c.uploadSpeed,
-      rawDownloadSpeed: c.downloadSpeed,
-      rawUpload: c.upload,
-      rawDownload: c.download,
-      isActive: c.status === "active",
     })),
   );
 
@@ -227,19 +208,6 @@ export function ConnectionsScreen() {
     const id = selectedConnId();
     if (!id) return -1;
     return filteredConnections().findIndex((c) => c.id === id);
-  });
-
-  const filteredLogs = computed(() => {
-    const q = query().trim().toLowerCase();
-    const lvl = logLevel();
-    return telemetry()
-      .logs.filter((entry) => {
-        if (lvl !== "all" && entry.level.toLowerCase() !== lvl) return false;
-        if (q && !entry.payload.toLowerCase().includes(q)) return false;
-        return true;
-      })
-      .slice(-200)
-      .reverse();
   });
 
   const activeCount = computed(() => connections().filter((c) => c.status === "active").length);
@@ -275,435 +243,319 @@ export function ConnectionsScreen() {
     }
   };
 
-  const handleClearLogs = async () => {
-    await api.clearLogs();
-    showToast("日志已清空", "info");
-  };
-
-  const levelTone = (lvl: string) => {
-    switch (lvl.toLowerCase()) {
-      case "error":
-        return "text-destructive";
-      case "warning":
-        return "text-warning";
-      case "debug":
-        return "text-muted-foreground";
-      default:
-        return "text-primary";
-    }
-  };
-
   return (
-    <View class="flex-1 min-h-0">
-      {/* Top Toolbar Strip */}
-      <View class="px-6 pt-1 pb-3 gap-2.5 border-b border-border">
-        <View class="flex-row items-center justify-between gap-3 flex-wrap">
-          <View class="flex-row items-center gap-2.5 flex-wrap">
-            <View class="w-44">
-              <SegmentedControl<SubView>
-                compact
-                options={[
-                  { value: "connections", label: `连接 ${connections().length}` },
-                  { value: "logs", label: `日志 ${telemetry().logs.length}` },
-                ]}
-                value={subView}
-                onChange={(v) => subView.set(v)}
-              />
-            </View>
-
-            <If when={subView() === "connections"}>
-              <View class="w-56">
-                <SegmentedControl<StatusFilter>
-                  compact
-                  options={[
-                    { value: "all", label: "全部" },
-                    { value: "active", label: `活跃 ${activeCount()}` },
-                    { value: "closed", label: `关闭 ${closedCount()}` },
-                  ]}
-                  value={statusFilter}
-                  onChange={(v) => statusFilter.set(v)}
-                />
-              </View>
-            </If>
+    <View class="flex-1 min-h-0 flex-row border-t border-border">
+      {/* Left Process / Host Filter Sidebar (aligned single-hairline top bar!) */}
+      <If when={platform.desktop}>
+        <View class="w-52 border-r border-border bg-card/45 flex-col">
+          <View class="h-12 px-2.5 justify-center border-b border-border">
+            <SegmentedControl<GroupMode>
+              compact
+              options={[
+                { value: "process", label: "按进程" },
+                { value: "host", label: "按主机" },
+              ]}
+              value={groupMode}
+              onChange={(m) => {
+                groupMode.set(m);
+                selectedGroupKey.set(null);
+              }}
+            />
           </View>
 
-          <View class="flex-row items-center gap-2 flex-wrap flex-1 justify-end min-w-[240px]">
+          <Scroll class="flex-1" contentClass="p-2 gap-0.5">
+            <Text class="px-2.5 pt-1 pb-1 text-[11px] font-semibold text-muted-foreground">
+              {groupMode() === "process" ? "客户端进程" : "目标主机"}
+            </Text>
+
+            <Button
+              selected={selectedGroupKey() === null}
+              onPress={() => selectedGroupKey.set(null)}
+              class={`h-8 flex-row items-center justify-between rounded-(--radius) px-2.5 transition-colors duration-150 ${
+                selectedGroupKey() === null ? "bg-primary" : "hover:bg-accent"
+              }`}
+            >
+              <Text
+                class={`text-xs ${
+                  selectedGroupKey() === null
+                    ? "font-semibold text-primary-foreground"
+                    : "font-medium text-foreground"
+                }`}
+              >
+                全部
+              </Text>
+              <Text
+                class={`text-[11px] tabular-nums ${
+                  selectedGroupKey() === null
+                    ? "text-primary-foreground/90"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {String(connections().length)}
+              </Text>
+            </Button>
+
+            <Each of={groupFacets()} key={(f) => f.name}>
+              {(facet) => {
+                const isSel = () => selectedGroupKey() === facet().name;
+                return (
+                  <Button
+                    selected={isSel()}
+                    onPress={() => selectedGroupKey.set(facet().name)}
+                    class={`h-8 flex-row items-center justify-between gap-2 rounded-(--radius) px-2.5 transition-colors duration-150 ${
+                      isSel() ? "bg-primary" : "hover:bg-accent"
+                    }`}
+                  >
+                    <View class="flex-row items-center gap-2 flex-1 min-w-0">
+                      <Icon
+                        name={groupMode() === "process" ? "layers" : "globe"}
+                        size={13}
+                        tone={isSel() ? "primaryForeground" : "muted"}
+                      />
+                      <Text
+                        class={`flex-1 line-clamp-1 text-xs ${
+                          isSel()
+                            ? "font-semibold text-primary-foreground"
+                            : "text-foreground"
+                        }`}
+                      >
+                        {facet().name}
+                      </Text>
+                    </View>
+                    <Text
+                      class={`text-[11px] tabular-nums ${
+                        isSel() ? "text-primary-foreground/90" : "text-muted-foreground"
+                      }`}
+                    >
+                      {String(facet().total)}
+                    </Text>
+                  </Button>
+                );
+              }}
+            </Each>
+          </Scroll>
+
+          <View class="px-3 py-2.5 border-t border-border gap-0.5">
+            <Text class="text-[11px] text-muted-foreground tabular-nums">
+              累计下行 {formatBytes(connectionsTotals().down)}
+            </Text>
+            <Text class="text-[11px] text-muted-foreground tabular-nums">
+              累计上行 {formatBytes(connectionsTotals().up)}
+            </Text>
+          </View>
+        </View>
+      </If>
+
+      {/* Right Pane: Aligned Clean Single-Row Toolbar + Virtualized DataTable + Bottom Inspector */}
+      <View class="flex-1 min-w-0 min-h-0">
+        {/* Clean Single-Row Filter & Action Bar (same h-12 as left pane header!) */}
+        <View class="h-12 px-4 flex-row items-center justify-between gap-3 border-b border-border">
+          <View class="w-56">
+            <SegmentedControl<StatusFilter>
+              compact
+              options={[
+                { value: "all", label: "全部" },
+                { value: "active", label: `活跃 ${activeCount()}` },
+                { value: "closed", label: `关闭 ${closedCount()}` },
+              ]}
+              value={statusFilter}
+              onChange={(v) => statusFilter.set(v)}
+            />
+          </View>
+
+          <View class="flex-row items-center gap-2 flex-1 justify-end">
             <TextField
               search
               value={query()}
               onChange={(v) => query.set(v)}
-              placeholder={
-                subView() === "connections"
-                  ? "搜索进程、主机、规则、链路…"
-                  : "按关键词过滤日志…"
-              }
+              placeholder="搜索进程、主机、规则、链路…"
               class="flex-1 max-w-[260px]"
             />
-
-            <If
-              when={subView() === "connections"}
-              else={
-                <ActionButton
-                  label="清空日志"
-                  size="sm"
-                  onPress={() => void handleClearLogs()}
-                />
-              }
-            >
+            <ActionButton
+              label={connectionsPaused() ? "继续" : "暂停"}
+              icon={connectionsPaused() ? "play" : "stop"}
+              size="sm"
+              onPress={() => connectionsPaused.update((v) => !v)}
+            />
+            <If when={closedCount() > 0}>
               <ActionButton
-                label={connectionsPaused() ? "继续" : "暂停"}
-                icon={connectionsPaused() ? "play" : "stop"}
+                label="清历史"
                 size="sm"
-                onPress={() => connectionsPaused.update((v) => !v)}
-              />
-              <If when={closedCount() > 0}>
-                <ActionButton
-                  label="清历史"
-                  size="sm"
-                  onPress={() => void handleClearClosed()}
-                />
-              </If>
-              <ActionButton
-                label="断开全部"
-                variant="danger"
-                size="sm"
-                onPress={() => void handleCloseAll()}
+                onPress={() => void handleClearClosed()}
               />
             </If>
-          </View>
-        </View>
-      </View>
-
-      {/* Main Connections Workspace (Stash Mac Master-Detail Split + DataTable + Bottom Inspector) */}
-      <If when={subView() === "connections"}>
-        <View class="flex-1 min-h-0 flex-row">
-          {/* Left Process / Host Filter Sidebar (Desktop) */}
-          <If when={platform.desktop}>
-            <View class="w-52 border-r border-border bg-card/50 flex-col">
-              <View class="p-2.5 border-b border-border">
-                <SegmentedControl<GroupMode>
-                  compact
-                  options={[
-                    { value: "process", label: "按进程" },
-                    { value: "host", label: "按主机" },
-                  ]}
-                  value={groupMode}
-                  onChange={(m) => {
-                    groupMode.set(m);
-                    selectedGroupKey.set(null);
-                  }}
-                />
-              </View>
-
-              <Scroll class="flex-1" contentClass="p-2 gap-0.5">
-                <Text class="px-2.5 pt-1 pb-1 text-[11px] font-semibold text-muted-foreground">
-                  {groupMode() === "process" ? "客户端进程" : "目标主机"}
-                </Text>
-
-                {/* All row */}
-                <Button
-                  selected={selectedGroupKey() === null}
-                  onPress={() => selectedGroupKey.set(null)}
-                  class={`h-8 flex-row items-center justify-between rounded-(--radius) px-2.5 transition-colors duration-150 ${
-                    selectedGroupKey() === null
-                      ? "bg-primary"
-                      : "hover:bg-accent"
-                  }`}
-                >
-                  <Text
-                    class={`text-xs font-medium ${
-                      selectedGroupKey() === null
-                        ? "text-primary-foreground font-semibold"
-                        : "text-foreground"
-                    }`}
-                  >
-                    全部
-                  </Text>
-                  <Text
-                    class={`text-[11px] tabular-nums ${
-                      selectedGroupKey() === null
-                        ? "text-primary-foreground/90"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {String(connections().length)}
-                  </Text>
-                </Button>
-
-                <Each of={groupFacets()} key={(f) => f.name}>
-                  {(facet) => {
-                    const isSel = () => selectedGroupKey() === facet().name;
-                    return (
-                      <Button
-                        selected={isSel()}
-                        onPress={() => selectedGroupKey.set(facet().name)}
-                        class={`h-8 flex-row items-center justify-between gap-2 rounded-(--radius) px-2.5 transition-colors duration-150 ${
-                          isSel() ? "bg-primary" : "hover:bg-accent"
-                        }`}
-                      >
-                        <View class="flex-row items-center gap-2 flex-1 min-w-0">
-                          <Icon
-                            name={groupMode() === "process" ? "layers" : "globe"}
-                            size={13}
-                            tone={isSel() ? "primaryForeground" : "muted"}
-                          />
-                          <Text
-                            class={`flex-1 line-clamp-1 text-xs ${
-                              isSel()
-                                ? "font-semibold text-primary-foreground"
-                                : "text-foreground"
-                            }`}
-                          >
-                            {facet().name}
-                          </Text>
-                        </View>
-                        <Text
-                          class={`text-[11px] tabular-nums ${
-                            isSel()
-                              ? "text-primary-foreground/90"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          {String(facet().total)}
-                        </Text>
-                      </Button>
-                    );
-                  }}
-                </Each>
-              </Scroll>
-
-              {/* Sidebar Total Traffic Footer */}
-              <View class="px-3 py-2.5 border-t border-border gap-0.5">
-                <Text class="text-[11px] text-muted-foreground tabular-nums">
-                  累计下行 {formatBytes(connectionsTotals().down)}
-                </Text>
-                <Text class="text-[11px] text-muted-foreground tabular-nums">
-                  累计上行 {formatBytes(connectionsTotals().up)}
-                </Text>
-              </View>
-            </View>
-          </If>
-
-          {/* Right Pane: Native Virtualized DataTable + Bottom Stash-Style Inspector */}
-          <View class="flex-1 min-w-0 min-h-0">
-            {/* Upper Table */}
-            <View class="flex-1 min-h-0">
-              <DataTable<TableRow>
-                columns={TABLE_COLUMNS}
-                data={tableRows()}
-                stripe
-                resizableColumns
-                rowSelectable
-                columnSelectable={false}
-                rowHeight={28}
-                headerHeight={30}
-                fontSize={12}
-                sort={sort()}
-                selection={
-                  selectedRowIndex() >= 0 ? { row: selectedRowIndex() } : null
-                }
-                onSortChange={({ sort: next }) => sort.set(next)}
-                onRowPress={({ row }) => {
-                  const item = filteredConnections()[row];
-                  if (item) selectedConnId.set(item.id);
-                }}
-                onSelectionChange={({ selection }) => {
-                  if (selection && typeof selection.row === "number") {
-                    const item = filteredConnections()[selection.row];
-                    if (item) selectedConnId.set(item.id);
-                  } else {
-                    selectedConnId.set(null);
-                  }
-                }}
-                classes={{
-                  root: "flex-1 bg-background",
-                  header: "bg-card border-b border-border",
-                  headerCell: "px-2.5 text-[11px] font-semibold text-muted-foreground",
-                  row: "border-b border-border/50",
-                  rowOdd: "bg-card/45",
-                  rowHover: "bg-accent/70",
-                  rowSelected: "bg-primary text-primary-foreground",
-                  cell: "px-2.5 text-xs tabular-nums",
-                  empty: "flex-1 items-center justify-center p-8",
-                }}
-                empty={
-                  <EmptyState
-                    icon="activity"
-                    title="暂无连接记录"
-                    description="启动代理并产生网络流量后，这里会按进程与主机实时展示每个连接的命中规则、实时速率、总流量、协议与状态。"
-                  />
-                }
-                class="flex-1"
-              />
-            </View>
-
-            {/* Bottom Inspector Panel (appears when a connection row is selected — Stash Mac style) */}
-            <If when={selectedConn()}>
-              {(conn) => (
-                <View class="border-t border-border bg-card px-5 py-3.5 gap-3">
-                  {/* Inspector Header */}
-                  <View class="flex-row items-center justify-between gap-3 flex-wrap">
-                    <View class="flex-row items-center gap-2.5 flex-1 min-w-[200px]">
-                      <View class="size-8 rounded-(--radius) bg-surface-elevated border border-border items-center justify-center">
-                        <Icon name="activity" size={15} tone="primary" />
-                      </View>
-                      <View class="flex-1 min-w-0 gap-0.5">
-                        <View class="flex-row items-center gap-2">
-                          <Text class="text-[14px] font-semibold text-foreground">
-                            {processDisplayName(conn())}
-                          </Text>
-                          <StatusPill
-                            label={conn().status === "active" ? "活跃" : "已关闭"}
-                            tone={conn().status === "active" ? "success" : "neutral"}
-                          />
-                          <Text class="text-[11px] text-muted-foreground tabular-nums">
-                            #{conn().seq}
-                          </Text>
-                        </View>
-                        <Text
-                          class="line-clamp-1 text-xs text-muted-foreground"
-                          style={{ fontFamily: "Menlo" }}
-                        >
-                          {hostDisplayName(conn())}:{conn().metadata.destinationPort || "-"}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View class="flex-row items-center gap-2">
-                      <If when={conn().status === "active"}>
-                        <ActionButton
-                          label="断开连接"
-                          variant="danger"
-                          size="sm"
-                          onPress={() => void handleCloseOne(conn().id)}
-                        />
-                      </If>
-                      <ActionButton
-                        label="收起详情"
-                        variant="ghost"
-                        size="sm"
-                        onPress={() => selectedConnId.set(null)}
-                      />
-                    </View>
-                  </View>
-
-                  {/* Multi-Column Stash Inspector Cards */}
-                  <View class="flex-row flex-wrap gap-2.5">
-                    <InspectorBox title="基础信息">
-                      <DetailRow
-                        label="入站类型"
-                        value={(conn().metadata.type || "TUN").toUpperCase()}
-                      />
-                      <DetailRow
-                        label="网络协议"
-                        value={(conn().metadata.network || "TCP").toUpperCase()}
-                      />
-                      <DetailRow label="开始时间" value={formatClock(conn().start)} />
-                    </InspectorBox>
-
-                    <InspectorBox title="流量与速率">
-                      <DetailRow
-                        label="实时速率"
-                        value={`↑ ${formatSpeed(conn().uploadSpeed)} · ↓ ${formatSpeed(conn().downloadSpeed)}`}
-                      />
-                      <DetailRow
-                        label="峰值速率"
-                        value={`↑ ${formatSpeed(conn().maxUploadSpeed)} · ↓ ${formatSpeed(conn().maxDownloadSpeed)}`}
-                      />
-                      <DetailRow
-                        label="累计流量"
-                        value={`↑ ${formatBytes(conn().upload)} · ↓ ${formatBytes(conn().download)}`}
-                      />
-                    </InspectorBox>
-
-                    <InspectorBox title="分流与链路">
-                      <DetailRow
-                        label="命中规则"
-                        value={
-                          conn().rulePayload
-                            ? `${conn().rule} (${conn().rulePayload})`
-                            : conn().rule || "MATCH"
-                        }
-                      />
-                      <DetailRow
-                        label="代理链路"
-                        value={[...conn().chains].reverse().join(" → ") || "DIRECT"}
-                      />
-                      <DetailRow label="DNS 模式" value={conn().metadata.dnsMode || "-"} />
-                    </InspectorBox>
-
-                    <InspectorBox title="地址信息">
-                      <DetailRow
-                        label="源地址"
-                        value={`${conn().metadata.sourceIP || "-"}:${conn().metadata.sourcePort || "-"}`}
-                      />
-                      <DetailRow
-                        label="目标 IP"
-                        value={`${conn().metadata.destinationIP || "-"}:${conn().metadata.destinationPort || "-"}`}
-                      />
-                      <DetailRow
-                        label="进程路径"
-                        value={conn().metadata.processPath || processDisplayName(conn())}
-                      />
-                    </InspectorBox>
-                  </View>
-                </View>
-              )}
-            </If>
-          </View>
-        </View>
-      </If>
-
-      {/* Realtime Logs Stream */}
-      <If when={subView() === "logs"}>
-        <Scroll class="flex-1" contentClass="px-6 pt-3 pb-10 gap-3">
-          <View class="w-72">
-            <SegmentedControl<LogFilter>
-              compact
-              options={[
-                { value: "all", label: "全部" },
-                { value: "info", label: "Info" },
-                { value: "warning", label: "Warning" },
-                { value: "error", label: "Error" },
-              ]}
-              value={logLevel}
-              onChange={(v) => logLevel.set(v)}
+            <ActionButton
+              label="断开全部"
+              variant="danger"
+              size="sm"
+              onPress={() => void handleCloseAll()}
             />
           </View>
+        </View>
 
-          <If
-            when={filteredLogs().length > 0}
-            else={
+        {/* Native Virtualized DataTable */}
+        <View class="flex-1 min-h-0">
+          <DataTable<TableRow>
+            columns={TABLE_COLUMNS}
+            data={tableRows()}
+            stripe
+            resizableColumns
+            rowSelectable
+            columnSelectable={false}
+            rowHeight={28}
+            headerHeight={30}
+            fontSize={12}
+            sort={sort()}
+            selection={
+              selectedRowIndex() >= 0 ? { row: selectedRowIndex() } : null
+            }
+            onSortChange={({ sort: next }) => sort.set(next)}
+            onRowPress={({ row }) => {
+              const item = filteredConnections()[row];
+              if (item) selectedConnId.set(item.id);
+            }}
+            onSelectionChange={({ selection }) => {
+              if (selection && typeof selection.row === "number") {
+                const item = filteredConnections()[selection.row];
+                if (item) selectedConnId.set(item.id);
+              } else {
+                selectedConnId.set(null);
+              }
+            }}
+            classes={{
+              root: "flex-1 bg-background",
+              header: "bg-card/60 border-b border-border",
+              headerCell: "px-2.5 text-[11px] font-semibold text-muted-foreground",
+              row: "border-b border-border/50",
+              rowOdd: "bg-card/40",
+              rowHover: "bg-accent/70",
+              rowSelected: "bg-primary text-primary-foreground",
+              cell: "px-2.5 text-xs tabular-nums",
+              empty: "flex-1 items-center justify-center p-8",
+            }}
+            empty={
               <EmptyState
                 icon="activity"
-                title="暂无内核日志"
-                description="mihomo 核心运行后，系统会自动实时采集并展示内核运行日志。"
+                title="暂无连接记录"
+                description="启动代理并产生网络流量后，这里会按进程与主机实时展示每个连接的命中规则、实时速率、总流量、协议与状态。"
               />
             }
-          >
-            <Card class="p-3 bg-code-bg gap-1">
-              <Each of={filteredLogs()} key={(l) => l.id}>
-                {(entry) => (
-                  <View class="flex-row items-start gap-2 py-1 border-b border-border">
+            class="flex-1"
+          />
+        </View>
+
+        {/* Bottom Inspector Panel (Stash Mac style) */}
+        <If when={selectedConn()}>
+          {(conn) => (
+            <View class="border-t border-border bg-card px-5 py-3.5 gap-3">
+              <View class="flex-row items-center justify-between gap-3 flex-wrap">
+                <View class="flex-row items-center gap-2.5 flex-1 min-w-[200px]">
+                  <View class="size-8 rounded-(--radius) bg-surface-elevated border border-border items-center justify-center">
+                    <Icon name="activity" size={15} tone="primary" />
+                  </View>
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <View class="flex-row items-center gap-2">
+                      <Text class="text-[14px] font-semibold text-foreground">
+                        {processDisplayName(conn())}
+                      </Text>
+                      <StatusPill
+                        label={conn().status === "active" ? "活跃" : "已关闭"}
+                        tone={conn().status === "active" ? "success" : "neutral"}
+                      />
+                      <Text class="text-[11px] text-muted-foreground tabular-nums">
+                        #{conn().seq}
+                      </Text>
+                    </View>
                     <Text
-                      class={`text-[11px] font-bold uppercase w-14 ${levelTone(entry().level)}`}
+                      class="line-clamp-1 text-xs text-muted-foreground"
                       style={{ fontFamily: "Menlo" }}
                     >
-                      {entry().level}
-                    </Text>
-                    <Text
-                      class="flex-1 text-xs text-code-foreground"
-                      style={{ fontFamily: "Menlo" }}
-                    >
-                      {entry().payload}
+                      {hostDisplayName(conn())}:{conn().metadata.destinationPort || "-"}
                     </Text>
                   </View>
-                )}
-              </Each>
-            </Card>
-          </If>
-        </Scroll>
-      </If>
+                </View>
+
+                <View class="flex-row items-center gap-2">
+                  <If when={conn().status === "active"}>
+                    <ActionButton
+                      label="断开连接"
+                      variant="danger"
+                      size="sm"
+                      onPress={() => void handleCloseOne(conn().id)}
+                    />
+                  </If>
+                  <ActionButton
+                    label="收起详情"
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => selectedConnId.set(null)}
+                  />
+                </View>
+              </View>
+
+              <View class="flex-row flex-wrap gap-2.5">
+                <InspectorBox title="基础信息">
+                  <DetailRow
+                    label="入站类型"
+                    value={(conn().metadata.type || "TUN").toUpperCase()}
+                  />
+                  <DetailRow
+                    label="网络协议"
+                    value={(conn().metadata.network || "TCP").toUpperCase()}
+                  />
+                  <DetailRow label="开始时间" value={formatClock(conn().start)} />
+                </InspectorBox>
+
+                <InspectorBox title="流量与速率">
+                  <DetailRow
+                    label="实时速率"
+                    value={`↑ ${formatSpeed(conn().uploadSpeed)} · ↓ ${formatSpeed(conn().downloadSpeed)}`}
+                  />
+                  <DetailRow
+                    label="峰值速率"
+                    value={`↑ ${formatSpeed(conn().maxUploadSpeed)} · ↓ ${formatSpeed(conn().maxDownloadSpeed)}`}
+                  />
+                  <DetailRow
+                    label="累计流量"
+                    value={`↑ ${formatBytes(conn().upload)} · ↓ ${formatBytes(conn().download)}`}
+                  />
+                </InspectorBox>
+
+                <InspectorBox title="分流与链路">
+                  <DetailRow
+                    label="命中规则"
+                    value={
+                      conn().rulePayload
+                        ? `${conn().rule} (${conn().rulePayload})`
+                        : conn().rule || "MATCH"
+                    }
+                  />
+                  <DetailRow
+                    label="代理链路"
+                    value={[...conn().chains].reverse().join(" → ") || "DIRECT"}
+                  />
+                  <DetailRow label="DNS 模式" value={conn().metadata.dnsMode || "-"} />
+                </InspectorBox>
+
+                <InspectorBox title="地址信息">
+                  <DetailRow
+                    label="源地址"
+                    value={`${conn().metadata.sourceIP || "-"}:${conn().metadata.sourcePort || "-"}`}
+                  />
+                  <DetailRow
+                    label="目标 IP"
+                    value={`${conn().metadata.destinationIP || "-"}:${conn().metadata.destinationPort || "-"}`}
+                  />
+                  <DetailRow
+                    label="进程路径"
+                    value={conn().metadata.processPath || processDisplayName(conn())}
+                  />
+                </InspectorBox>
+              </View>
+            </View>
+          )}
+        </If>
+      </View>
     </View>
   );
 }

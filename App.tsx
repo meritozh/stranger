@@ -4,6 +4,7 @@ import { isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
 import { formatSpeed } from "./src/api/native";
 import { ConnectionsScreen } from "./src/screens/ConnectionsScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
+import { LogsScreen } from "./src/screens/LogsScreen";
 import { ProfilesScreen } from "./src/screens/ProfilesScreen";
 import { ProxiesScreen } from "./src/screens/ProxiesScreen";
 import { RulesScreen } from "./src/screens/RulesScreen";
@@ -58,10 +59,17 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: "connections",
-    label: "连接与日志",
+    label: "实时连接",
     icon: "activity",
     section: "library",
     count: () => telemetry().activeConnections || null,
+  },
+  {
+    id: "logs",
+    label: "运行日志",
+    icon: "terminal",
+    section: "library",
+    count: () => telemetry().logs.length || null,
   },
   {
     id: "rules",
@@ -86,7 +94,8 @@ const PAGE_TITLES: Record<TabId, string> = {
   dashboard: "仪表盘",
   proxies: "策略组",
   profiles: "配置与覆写",
-  connections: "连接与日志",
+  connections: "实时连接",
+  logs: "运行日志",
   rules: "分流规则",
   toolbox: "网络工具箱",
   settings: "设置",
@@ -115,6 +124,9 @@ function ScreenContent() {
       </If>
       <If when={activeTab() === "connections"}>
         <ScreenHost><ConnectionsScreen /></ScreenHost>
+      </If>
+      <If when={activeTab() === "logs"}>
+        <ScreenHost><LogsScreen /></ScreenHost>
       </If>
       <If when={activeTab() === "rules"}>
         <ScreenHost><RulesScreen /></ScreenHost>
@@ -342,6 +354,7 @@ function MobileShell() {
 
   const isMoreTab = computed(
     () =>
+      activeTab() === "logs" ||
       activeTab() === "rules" ||
       activeTab() === "toolbox" ||
       activeTab() === "settings",
@@ -374,8 +387,9 @@ function MobileShell() {
             variant="glass"
             compact
             options={[
-              { value: "rules", label: "分流规则" },
-              { value: "toolbox", label: "网络工具箱" },
+              { value: "logs", label: "日志" },
+              { value: "rules", label: "规则" },
+              { value: "toolbox", label: "工具箱" },
               { value: "settings", label: "设置" },
             ]}
             value={() => (isMoreTab() ? activeTab() : "rules")}

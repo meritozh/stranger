@@ -8,6 +8,7 @@ export type TabId =
   | "proxies"
   | "profiles"
   | "connections"
+  | "logs"
   | "rules"
   | "toolbox"
   | "settings";
