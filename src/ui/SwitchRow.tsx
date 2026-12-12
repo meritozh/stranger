@@ -1,6 +1,15 @@
-import { Text, View } from "nsh";
+import { nativeComponent, Text, View } from "nsh";
 import type { JSX } from "nsh";
 import { Switch as BaseSwitch } from "nsh/base";
+import { StrangerCore } from "stranger-native";
+
+const NativeAppleSwitch = nativeComponent<
+  { checked: boolean; disabled?: boolean; accessibilityLabel?: string },
+  { change: { checked: boolean } }
+>("stranger.switch", {
+  props: ["checked", "disabled", "accessibilityLabel"],
+  events: ["change"],
+});
 
 export function ToggleSwitch(props: {
   checked: boolean;
@@ -8,6 +17,17 @@ export function ToggleSwitch(props: {
   accessibilityLabel?: string;
   onChange: (checked: boolean) => void;
 }) {
+  if (StrangerCore.hasNativeControls()) {
+    return (
+      <NativeAppleSwitch
+        checked={props.checked}
+        disabled={props.disabled ?? false}
+        accessibilityLabel={props.accessibilityLabel ?? ""}
+        onChange={(e) => props.onChange(Boolean(e.checked))}
+      />
+    );
+  }
+
   return (
     <BaseSwitch
       checked={props.checked}
@@ -16,11 +36,7 @@ export function ToggleSwitch(props: {
       onChange={({ checked }) => props.onChange(checked)}
       class="flex-row items-center"
       trackClass="w-12 h-6 rounded-full bg-muted-foreground/30 checked:bg-success p-[2px] justify-center transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring"
-      thumbClass="w-7 h-5 rounded-full bg-primary-foreground active:bg-primary-foreground/25 shadow-sm origin-left active:scale-x-115 active:scale-y-110 checked:origin-right checked:translate-x-4 transition-all duration-200"
-      thumbStyle={{
-        glassEffect: "clear interactive",
-        backdropFilter: "blur(8px)",
-      }}
+      thumbClass="w-7 h-5 rounded-full bg-primary-foreground shadow-sm checked:translate-x-4 transition-transform duration-200"
     />
   );
 }

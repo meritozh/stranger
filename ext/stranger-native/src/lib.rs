@@ -1,6 +1,6 @@
 //! Unified native Rust runtime module for Stranger (macOS Apple Silicon + iOS).
-//! Both platforms drive mihomo exclusively via Apple's NEPacketTunnelProvider extension
-//! linked with LibMihomo.xcframework (matching Stash's architecture).
+//! Bridges PacketTunnel, mihomo controller, config overrides, telemetry, diagnostics,
+//! and native Apple Liquid Glass UI controls (NSSwitch/UISwitch, NSSegmentedControl/UISegmentedControl).
 
 mod api;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -8,6 +8,8 @@ mod apple_runtime;
 mod config_merge;
 mod mihomo_client;
 mod models;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+mod native_views;
 mod storage;
 mod toolbox;
 
@@ -17,6 +19,18 @@ use nsh_core::prelude::*;
 #[native_module("stranger-native")]
 fn native(registry: &mut Registry) {
     registry.module::<StrangerCore>();
+}
+
+#[cfg(target_os = "macos")]
+#[native_components(macos)]
+fn macos_components(components: &nsh_platform_macos::Components) {
+    native_views::macos_impl::register(components);
+}
+
+#[cfg(target_os = "ios")]
+#[native_components(ios)]
+fn ios_components(components: &nsh_platform_ios::Components) {
+    native_views::ios_impl::register(components);
 }
 
 /// Asynchronous native bridge to PacketTunnel, mihomo controller, config store, and diagnostics.
@@ -40,5 +54,17 @@ impl StrangerCore {
         { "ios".to_owned() }
         #[cfg(not(any(target_os = "macos", target_os = "ios")))]
         { "other".to_owned() }
+    }
+
+    /// True when the host registered Apple native AppKit/UIKit controls (false in headless tests).
+    pub fn has_native_controls() -> bool {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        {
+            native_views::NATIVE_CONTROLS_REGISTERED.load(std::sync::atomic::Ordering::Relaxed)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        {
+            false
+        }
     }
 }

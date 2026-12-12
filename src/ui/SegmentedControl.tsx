@@ -1,12 +1,21 @@
-import { Text } from "nsh";
+import { nativeComponent, Text } from "nsh";
 import { Tab, Tabs } from "nsh/base";
+import { StrangerCore } from "stranger-native";
 import { GLASS_REGULAR } from "./Button";
+
+const NativeAppleSegmented = nativeComponent<
+  { labels: string[]; selectedIndex: number; compact?: boolean },
+  { change: { index: number } }
+>("stranger.segmented", {
+  props: ["labels", "selectedIndex", "compact"],
+  events: ["change"],
+});
 
 /**
  * Native macOS 27 / iOS 27 Segmented Control.
- * Outer track uses p-[3px] with rounded-full (r = h/2), and the sliding indicator uses
- * inset-y-[3px] rounded-full (r = (h-6)/2) with no extra horizontal margin — ensuring
- * exact 3px concentric gap on all 4 edges.
+ * Uses real AppKit NSSegmentedControl (macOS) / UIKit UISegmentedControl (iOS)
+ * for genuine system Liquid Glass sliding lens & concentric capsule geometry,
+ * falling back to nsh/base Tabs in headless tests.
  */
 export function SegmentedControl<T extends string>(props: {
   options: Array<{ value: T; label: string }>;
@@ -15,6 +24,27 @@ export function SegmentedControl<T extends string>(props: {
   variant?: "glass" | "surface";
   compact?: boolean;
 }) {
+  if (StrangerCore.hasNativeControls()) {
+    const labels = () => props.options.map((o) => o.label);
+    const selectedIndex = () => {
+      const cur = props.value();
+      const idx = props.options.findIndex((o) => o.value === cur);
+      return idx >= 0 ? idx : 0;
+    };
+    return (
+      <NativeAppleSegmented
+        labels={labels()}
+        selectedIndex={selectedIndex()}
+        compact={props.compact ?? false}
+        onChange={(e) => {
+          const opt = props.options[e.index];
+          if (opt) props.onChange(opt.value);
+        }}
+        class={props.compact ? "h-8 w-full" : "h-9 w-full"}
+      />
+    );
+  }
+
   const isGlass = () => (props.variant ?? "surface") === "glass";
   return (
     <Tabs
