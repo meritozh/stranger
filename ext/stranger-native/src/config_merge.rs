@@ -211,6 +211,285 @@ pub fn write_runtime_config(settings: &AppSettings) -> Result<MergePreview, Stri
     Ok(preview)
 }
 
+
+fn normalize_group_type(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "select" | "selector" => "Selector".into(),
+        "url-test" | "urltest" => "URLTest".into(),
+        "fallback" => "Fallback".into(),
+        "load-balance" | "loadbalance" => "LoadBalance".into(),
+        "relay" => "Relay".into(),
+        "smart" => "Smart".into(),
+        other if !other.is_empty() => {
+            let mut chars = other.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => "Selector".into(),
+            }
+        }
+        _ => "Selector".into(),
+    }
+}
+
+fn normalize_proxy_type(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "ss" => "Shadowsocks".into(),
+        "ssr" => "ShadowsocksR".into(),
+        "vmess" => "VMess".into(),
+        "vless" => "VLESS".into(),
+        "trojan" => "Trojan".into(),
+        "hysteria" => "Hysteria".into(),
+        "hysteria2" | "hy2" => "Hysteria2".into(),
+        "tuic" => "TUIC".into(),
+        "wireguard" => "WireGuard".into(),
+        "socks5" => "SOCKS5".into(),
+        "http" => "HTTP".into(),
+        "direct" => "Direct".into(),
+        "reject" => "Reject".into(),
+        other if !other.is_empty() => other.to_string(),
+        _ => "Proxy".into(),
+    }
+}
+
+pub fn parse_static_proxies_from_yaml(
+    yaml: &str,
+    selected_map: &std::collections::HashMap<String, String>,
+) -> serde_json::Value {
+    use serde_json::{json, Map as JMap, Value as JVal};
+
+    let Ok(Value::Mapping(root)) = serde_yaml::from_str::<Value>(yaml) else {
+        return json!({ "source": "config", "proxies": {}, "providers": {} });
+    };
+
+    let mut proxies_obj = JMap::new();
+    proxies_obj.insert(
+        "DIRECT".into(),
+        json!({ "name": "DIRECT", "type": "Direct", "history": [] }),
+    );
+    proxies_obj.insert(
+        "REJECT".into(),
+        json!({ "name": "REJECT", "type": "Reject", "history": [] }),
+    );
+
+    let mut node_names: Vec<String> = Vec::new();
+    if let Some(Value::Sequence(seq)) = root.get(Value::String("proxies".into())) {
+        for item in seq {
+            let Some(map) = item.as_mapping() else { continue };
+            let Some(name) = map
+                .get(Value::String("name".into()))
+                .and_then(|v| v.as_str())
+            else {
+                continue;
+            };
+            let raw_type = map
+                .get(Value::String("type".into()))
+                .and_then(|v| v.as_str())
+                .unwrap_or("proxy");
+            let server = map
+                .get(Value::String("server".into()))
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let port = map
+                .get(Value::String("port".into()))
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
+            let udp = map
+                .get(Value::String("udp".into()))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+
+            node_names.push(name.to_string());
+            proxies_obj.insert(
+                name.to_string(),
+                json!({
+                    "name": name,
+                    "type": normalize_proxy_type(raw_type),
+                    "server": server,
+                    "port": port,
+                    "udp": udp,
+                    "history": [],
+                }),
+            );
+        }
+    }
+
+    let mut group_names: Vec<String> = Vec::new();
+    if let Some(Value::Sequence(seq)) = root.get(Value::String("proxy-groups".into())) {
+        for item in seq {
+            let Some(map) = item.as_mapping() else { continue };
+            let Some(name) = map
+                .get(Value::String("name".into()))
+                .and_then(|v| v.as_str())
+            else {
+                continue;
+            };
+            let raw_type = map
+                .get(Value::String("type".into()))
+                .and_then(|v| v.as_str())
+                .unwrap_or("select");
+            let mut all: Vec<String> = map
+                .get(Value::String("proxies".into()))
+                .and_then(|v| v.as_sequence())
+                .map(|s| {
+                    s.iter()
+                        .filter_map(|x| x.as_str().map(|t| t.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            let include_all = map
+                .get(Value::String("include-all".into()))
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+                || map
+                    .get(Value::String("include-all-proxies".into()))
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
+            if include_all && all.is_empty() {
+                all = node_names.clone();
+            }
+
+            let saved = selected_map
+                .get(name)
+                .filter(|sel| all.iter().any(|candidate| candidate == *sel))
+                .cloned();
+            let now = saved
+                .or_else(|| all.first().cloned())
+                .unwrap_or_else(|| "DIRECT".into());
+
+            group_names.push(name.to_string());
+            proxies_obj.insert(
+                name.to_string(),
+                json!({
+                    "name": name,
+                    "type": normalize_group_type(raw_type),
+                    "now": now,
+                    "all": all,
+                    "history": [],
+                }),
+            );
+        }
+    }
+
+    let mut global_all = group_names;
+    global_all.push("DIRECT".into());
+    global_all.push("REJECT".into());
+    let global_now = selected_map
+        .get("GLOBAL")
+        .filter(|s| global_all.iter().any(|c| c == *s))
+        .cloned()
+        .or_else(|| global_all.first().cloned())
+        .unwrap_or_else(|| "DIRECT".into());
+    proxies_obj.insert(
+        "GLOBAL".into(),
+        json!({
+            "name": "GLOBAL",
+            "type": "Selector",
+            "now": global_now,
+            "all": global_all,
+            "history": [],
+        }),
+    );
+
+    let mut providers_obj = JMap::new();
+    if let Some(Value::Mapping(pmap)) = root.get(Value::String("proxy-providers".into())) {
+        for (k, v) in pmap {
+            let Some(name) = k.as_str() else { continue };
+            let vehicle = v
+                .as_mapping()
+                .and_then(|m| m.get(Value::String("type".into())))
+                .and_then(|t| t.as_str())
+                .unwrap_or("HTTP");
+            providers_obj.insert(
+                name.to_string(),
+                json!({
+                    "name": name,
+                    "vehicleType": vehicle.to_uppercase(),
+                    "proxies": [],
+                }),
+            );
+        }
+    }
+
+    json!({
+        "source": "config",
+        "proxies": JVal::Object(proxies_obj),
+        "providers": JVal::Object(providers_obj),
+    })
+}
+
+pub fn parse_static_rules_from_yaml(yaml: &str) -> serde_json::Value {
+    use serde_json::{json, Map as JMap, Value as JVal};
+
+    let Ok(Value::Mapping(root)) = serde_yaml::from_str::<Value>(yaml) else {
+        return json!({ "source": "config", "rules": [], "providers": {} });
+    };
+
+    let mut rules_vec: Vec<JVal> = Vec::new();
+    if let Some(Value::Sequence(seq)) = root.get(Value::String("rules".into())) {
+        for item in seq {
+            let Some(raw) = item.as_str() else { continue };
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let parts: Vec<&str> = trimmed.split(',').map(|s| s.trim()).collect();
+            let (rtype, payload, proxy) = if parts.len() == 2 {
+                (parts[0], "", parts[1])
+            } else if parts.len() >= 3 {
+                (parts[0], parts[1], parts[2])
+            } else {
+                ("RULE", trimmed, "DIRECT")
+            };
+            rules_vec.push(json!({
+                "type": rtype,
+                "payload": payload,
+                "proxy": proxy,
+            }));
+        }
+    }
+
+    let mut providers_obj = JMap::new();
+    if let Some(Value::Mapping(rmap)) = root.get(Value::String("rule-providers".into())) {
+        for (k, v) in rmap {
+            let Some(name) = k.as_str() else { continue };
+            let behavior = v
+                .as_mapping()
+                .and_then(|m| m.get(Value::String("behavior".into())))
+                .and_then(|t| t.as_str())
+                .unwrap_or("classical");
+            let vehicle = v
+                .as_mapping()
+                .and_then(|m| m.get(Value::String("type".into())))
+                .and_then(|t| t.as_str())
+                .unwrap_or("HTTP");
+            providers_obj.insert(
+                name.to_string(),
+                json!({
+                    "name": name,
+                    "behavior": behavior,
+                    "vehicleType": vehicle.to_uppercase(),
+                }),
+            );
+        }
+    }
+
+    json!({
+        "source": "config",
+        "rules": JVal::Array(rules_vec),
+        "providers": JVal::Object(providers_obj),
+    })
+}
+
+pub fn parse_static_proxies(settings: &AppSettings) -> Result<serde_json::Value, String> {
+    let preview = render_runtime_config(settings)?;
+    Ok(parse_static_proxies_from_yaml(&preview.yaml, &settings.selected_proxies))
+}
+
+pub fn parse_static_rules(settings: &AppSettings) -> Result<serde_json::Value, String> {
+    let preview = render_runtime_config(settings)?;
+    Ok(parse_static_rules_from_yaml(&preview.yaml))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,4 +529,36 @@ append-rules:
             "DOMAIN-SUFFIX,fallback.test,DIRECT"
         );
     }
+    #[test]
+    fn parses_static_proxies_and_rules_with_persisted_selection() {
+        let yaml = r#"
+proxies:
+  - { name: HK-01, type: ss, server: hk.example.com, port: 443, udp: true }
+  - { name: JP-01, type: trojan, server: jp.example.com, port: 8443 }
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [HK-01, JP-01, DIRECT]
+rules:
+  - DOMAIN-SUFFIX,openai.com,PROXY
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - MATCH,PROXY
+"#;
+        let mut sel = std::collections::HashMap::new();
+        sel.insert("PROXY".into(), "JP-01".into());
+        let p = parse_static_proxies_from_yaml(yaml, &sel);
+        assert_eq!(p["proxies"]["PROXY"]["now"], "JP-01");
+        assert_eq!(p["proxies"]["HK-01"]["type"], "Shadowsocks");
+        assert_eq!(p["proxies"]["JP-01"]["server"], "jp.example.com");
+
+        let r = parse_static_rules_from_yaml(yaml);
+        let rules = r["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), 3);
+        assert_eq!(rules[0]["type"], "DOMAIN-SUFFIX");
+        assert_eq!(rules[0]["payload"], "openai.com");
+        assert_eq!(rules[0]["proxy"], "PROXY");
+        assert_eq!(rules[2]["type"], "MATCH");
+        assert_eq!(rules[2]["proxy"], "PROXY");
+    }
+
 }

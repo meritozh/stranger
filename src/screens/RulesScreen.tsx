@@ -5,6 +5,7 @@ import {
   refreshRules,
   ruleProviders,
   rules,
+  rulesSource,
   showToast,
 } from "../store/appStore";
 import type { RuleItem } from "../types";
@@ -159,6 +160,10 @@ export function RulesScreen() {
             onChange={(v) => search.set(v)}
             placeholder={t("rules.searchPlaceholder", { count: rules().length })}
             class="flex-1"
+          />
+          <StatusPill
+            label={rulesSource() === "live" ? t("proxies.sourceLive") : t("proxies.sourceConfig")}
+            tone={rulesSource() === "live" ? "success" : "primary"}
           />
           <ActionButton
             label={t("common.refresh")}

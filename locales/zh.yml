@@ -90,6 +90,7 @@ toast:
   modeSwitched: "已切换至%{mode}"
   modeSwitchFailed: "切换模式失败：%{err}"
   nodeSelected: "%{group} → %{name}"
+  nodeSelectedSaved: "%{group} → %{name}（已保存，启动后生效）"
   nodeSelectFailed: "切换节点失败：%{err}"
   groupDelayDone: "%{group} 测速完成"
   delayTestFailed: "测速失败：%{err}"
@@ -169,6 +170,8 @@ proxies:
   startNow: 立即启动
   nodeCount: "%{count} 个节点"
   testSpeed: 测速
+  sourceConfig: 配置解析 · 离线预选
+  sourceLive: 内核实时
 
 profiles:
   tabProfiles: "配置文件 (%{count})"

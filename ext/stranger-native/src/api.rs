@@ -123,6 +123,22 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     crate::apple_runtime::start_tunnel(&settings)?;
                 }
                 mihomo_client::ensure_telemetry_collectors(&settings);
+                let saved_sel = settings.selected_proxies.clone();
+                let s_clone = settings.clone();
+                if !saved_sel.is_empty() {
+                    std::thread::spawn(move || {
+                        for _ in 0..15 {
+                            if mihomo_client::get_version(&s_clone).is_some() {
+                                for (grp, node) in &saved_sel {
+                                    let p = format!("/proxies/{}", mihomo_client::percent_encode(grp));
+                                    let _ = mihomo_client::put_json(&s_clone, &p, json!({ "name": node }));
+                                }
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(250));
+                        }
+                    });
+                }
             }
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
@@ -230,15 +246,19 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             json!({ "ok": true })
         }
 
-        // ---- Proxies & Providers ----
+        // ---- Proxies & Providers (Live core first, automatic static YAML fallback when stopped) ----
         "/proxies/list" => {
-            let proxies = mihomo_client::get_json(&settings, "/proxies", 5)?;
-            let providers = mihomo_client::get_json(&settings, "/providers/proxies", 5)
-                .unwrap_or_else(|_| json!({ "providers": {} }));
-            json!({
-                "proxies": proxies.get("proxies").cloned().unwrap_or_else(|| json!({})),
-                "providers": providers.get("providers").cloned().unwrap_or_else(|| json!({})),
-            })
+            if let Ok(proxies) = mihomo_client::get_json(&settings, "/proxies", 3) {
+                let providers = mihomo_client::get_json(&settings, "/providers/proxies", 3)
+                    .unwrap_or_else(|_| json!({ "providers": {} }));
+                json!({
+                    "source": "live",
+                    "proxies": proxies.get("proxies").cloned().unwrap_or_else(|| json!({})),
+                    "providers": providers.get("providers").cloned().unwrap_or_else(|| json!({})),
+                })
+            } else {
+                config_merge::parse_static_proxies(&settings)?
+            }
         }
         "/proxies/select" => {
             let group = payload
@@ -249,8 +269,13 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .get("name")
                 .and_then(|v| v.as_str())
                 .ok_or("缺少 name")?;
+            settings
+                .selected_proxies
+                .insert(group.to_string(), name.to_string());
+            storage::save_settings(&settings)?;
             let path = format!("/proxies/{}", mihomo_client::percent_encode(group));
-            mihomo_client::put_json(&settings, &path, json!({ "name": name }))?
+            let applied_live = mihomo_client::put_json(&settings, &path, json!({ "name": name })).is_ok();
+            json!({ "ok": true, "appliedLive": applied_live })
         }
         "/proxies/delay" => {
             let name = payload
@@ -314,15 +339,19 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             json!({ "ok": true })
         }
 
-        // ---- Rules ----
+        // ---- Rules (Live core first, automatic static YAML fallback when stopped) ----
         "/rules/list" => {
-            let rules = mihomo_client::get_json(&settings, "/rules", 5)?;
-            let providers = mihomo_client::get_json(&settings, "/providers/rules", 5)
-                .unwrap_or_else(|_| json!({ "providers": {} }));
-            json!({
-                "rules": rules.get("rules").cloned().unwrap_or_else(|| json!([])),
-                "providers": providers.get("providers").cloned().unwrap_or_else(|| json!({})),
-            })
+            if let Ok(rules) = mihomo_client::get_json(&settings, "/rules", 3) {
+                let providers = mihomo_client::get_json(&settings, "/providers/rules", 3)
+                    .unwrap_or_else(|_| json!({ "providers": {} }));
+                json!({
+                    "source": "live",
+                    "rules": rules.get("rules").cloned().unwrap_or_else(|| json!([])),
+                    "providers": providers.get("providers").cloned().unwrap_or_else(|| json!({})),
+                })
+            } else {
+                config_merge::parse_static_rules(&settings)?
+            }
         }
         "/providers/rules/update" => {
             let name = payload

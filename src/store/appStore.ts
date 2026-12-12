@@ -84,6 +84,7 @@ export const overrides = signal<OverrideMeta[]>([]);
 
 export const proxiesMap = signal<Record<string, RawProxyNode>>({});
 export const proxyProviders = signal<Record<string, ProxyProviderItem>>({});
+export const proxiesSource = signal<"live" | "config">("config");
 export const delayOverrides = signal<Record<string, number>>({});
 
 export const connections = signal<ConnectionItem[]>([]);
@@ -92,6 +93,7 @@ export const connectionsTotals = signal<{ up: number; down: number }>({ up: 0, d
 
 export const rules = signal<RuleItem[]>([]);
 export const ruleProviders = signal<Record<string, RuleProviderItem>>({});
+export const rulesSource = signal<"live" | "config">("config");
 
 export const busyAction = signal<string | null>(null);
 export const toastNotice = signal<ToastNotice | null>(null);
@@ -131,6 +133,7 @@ export async function refreshStatusAndSettings() {
     applyLanguage(cfg.language ?? "system");
     const st = await api.status();
     coreStatus.set(st);
+    await Promise.all([refreshProxies(), refreshRules()]);
   } catch (err) {
     showToast(t("toast.initFailed", { err: String(err) }), "error");
   }
@@ -142,9 +145,10 @@ export async function refreshProxies() {
     batch(() => {
       proxiesMap.set(res.proxies ?? {});
       proxyProviders.set(res.providers ?? {});
+      proxiesSource.set(res.source ?? "config");
     });
   } catch {
-    // Core may be stopped
+    // Keep existing view if config cannot be parsed
   }
 }
 
@@ -170,6 +174,7 @@ export async function refreshRules() {
     batch(() => {
       rules.set(res.rules ?? []);
       ruleProviders.set(res.providers ?? {});
+      rulesSource.set(res.source ?? "config");
     });
   } catch {
     rules.set([]);
@@ -200,10 +205,8 @@ export async function toggleCoreRunning() {
       await Promise.all([refreshProxies(), refreshRules(), refreshTelemetry()]);
     } else {
       showToast(t("toast.coreStopped"), "info");
-      batch(() => {
-        proxiesMap.set({});
-        connections.set([]);
-      });
+      connections.set([]);
+      await Promise.all([refreshProxies(), refreshRules()]);
     }
   } catch (err) {
     showToast(String(err), "error");
@@ -233,13 +236,18 @@ export async function switchOutboundMode(mode: OutboundMode) {
 
 export async function selectProxyNode(group: string, name: string) {
   try {
-    await api.selectProxy(group, name);
+    const res = await api.selectProxy(group, name);
     proxiesMap.update((prev) => {
       const target = prev[group];
       if (!target) return prev;
       return { ...prev, [group]: { ...target, now: name } };
     });
-    showToast(t("toast.nodeSelected", { group, name }), "success");
+    showToast(
+      res.appliedLive
+        ? t("toast.nodeSelected", { group, name })
+        : t("toast.nodeSelectedSaved", { group, name }),
+      "success",
+    );
   } catch (err) {
     showToast(t("toast.nodeSelectFailed", { err: String(err) }), "error");
   }

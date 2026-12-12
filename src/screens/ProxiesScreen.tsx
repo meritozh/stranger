@@ -12,6 +12,7 @@ import {
   coreStatus,
   delayOverrides,
   proxiesMap,
+  proxiesSource,
   proxyProviders,
   refreshProxies,
   selectProxyNode,
@@ -111,6 +112,10 @@ export function ProxiesScreen() {
             onChange={(v) => search.set(v)}
             placeholder={t("proxies.searchPlaceholder")}
             class="flex-1 min-w-[200px]"
+          />
+          <StatusPill
+            label={proxiesSource() === "live" ? t("proxies.sourceLive") : t("proxies.sourceConfig")}
+            tone={proxiesSource() === "live" ? "success" : "primary"}
           />
           <ActionButton
             label={t("common.refresh")}
@@ -237,6 +242,7 @@ export function ProxiesScreen() {
                       label={t("proxies.testSpeed")}
                       icon="bolt"
                       size="sm"
+                      disabled={proxiesSource() !== "live"}
                       busy={testing()}
                       onPress={() => void testGroupNodesDelay(group().name)}
                     />
@@ -289,13 +295,15 @@ export function ProxiesScreen() {
                                 </If>
                               </View>
                               <View class="flex-row items-center justify-between gap-2">
-                                <Text class="text-[11px] text-muted-foreground">
+                                <Text class="flex-1 line-clamp-1 text-[11px] text-muted-foreground">
                                   {raw()?.type ?? "Proxy"}
+                                  {raw()?.server ? ` · ${raw()?.server}` : ""}
                                 </Text>
-                                <Button
-                                  onPress={() => void testSingleNodeDelay(nodeName())}
-                                  class="px-1.5 py-0.5 rounded bg-muted hover:bg-accent"
-                                >
+                                <If when={proxiesSource() === "live"}>
+                                  <Button
+                                    onPress={() => void testSingleNodeDelay(nodeName())}
+                                    class="px-1.5 py-0.5 rounded bg-muted hover:bg-accent"
+                                  >
                                   <Text
                                     class={`text-[11px] font-semibold tabular-nums ${delayBadgeColor(delay())}`}
                                   >
@@ -306,6 +314,7 @@ export function ProxiesScreen() {
                                         : `${delay()} ms`}
                                   </Text>
                                 </Button>
+                                </If>
                               </View>
                             </Button>
                           );

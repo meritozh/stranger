@@ -41,6 +41,8 @@ pub struct AppSettings {
     pub latency_test_url: String,
     #[serde(default)]
     pub active_profile_id: Option<String>,
+    #[serde(default)]
+    pub selected_proxies: std::collections::HashMap<String, String>,
 }
 
 fn default_controller_mode() -> String { "local".into() }
@@ -80,6 +82,7 @@ impl Default for AppSettings {
             core_repo: default_core_repo(),
             latency_test_url: default_test_url(),
             active_profile_id: None,
+            selected_proxies: std::collections::HashMap::new(),
         }
     }
 }

@@ -51,11 +51,12 @@ export const api = {
 
   listProxies: () =>
     nativeCall<{
+      source?: "live" | "config";
       proxies: Record<string, RawProxyNode>;
       providers: Record<string, ProxyProviderItem>;
     }>("/proxies/list"),
   selectProxy: (group: string, name: string) =>
-    nativeCall<{ ok: boolean }>("/proxies/select", { group, name }),
+    nativeCall<{ ok: boolean; appliedLive?: boolean }>("/proxies/select", { group, name }),
   testProxyDelay: (name: string, timeout = 5000) =>
     nativeCall<{ delay?: number; message?: string }>("/proxies/delay", { name, timeout }),
   testGroupDelay: (group: string, timeout = 5000) =>
@@ -70,6 +71,7 @@ export const api = {
 
   listRules: () =>
     nativeCall<{
+      source?: "live" | "config";
       rules: RuleItem[];
       providers: Record<string, RuleProviderItem>;
     }>("/rules/list"),

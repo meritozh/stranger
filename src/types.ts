@@ -122,6 +122,8 @@ export interface RawProxyNode {
   type: string;
   now?: string;
   all?: string[];
+  server?: string;
+  port?: number;
   udp?: boolean;
   history?: ProxyHistoryItem[];
 }

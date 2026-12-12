@@ -90,6 +90,7 @@ toast:
   modeSwitched: "Switched to %{mode} mode"
   modeSwitchFailed: "Failed to switch mode: %{err}"
   nodeSelected: "%{group} → %{name}"
+  nodeSelectedSaved: "%{group} → %{name} (saved for next start)"
   nodeSelectFailed: "Failed to select node: %{err}"
   groupDelayDone: "%{group} latency test finished"
   delayTestFailed: "Latency test failed: %{err}"
@@ -169,6 +170,8 @@ proxies:
   startNow: Start Now
   nodeCount: "%{count} nodes"
   testSpeed: Test
+  sourceConfig: From Config · Offline Selection
+  sourceLive: Live Core
 
 profiles:
   tabProfiles: "Profiles (%{count})"

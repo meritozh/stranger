@@ -482,10 +482,9 @@ function StrangerApp() {
 
   effect(() => {
     const tab = activeTab();
-    if (!coreStatus().running) return;
     if (tab === "proxies") void refreshProxies();
-    if (tab === "connections") void refreshConnections();
     if (tab === "rules") void refreshRules();
+    if (tab === "connections" && coreStatus().running) void refreshConnections();
   });
 
   const trayKey = computed(() => {
