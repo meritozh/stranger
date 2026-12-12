@@ -1,0 +1,340 @@
+nav:
+  dashboard: Dashboard
+  proxies: Proxies
+  profiles: Profiles
+  connections: Connections
+  logs: Logs
+  rules: Rules
+  toolbox: Toolbox
+  settings: Settings
+  sectionLibrary: Library
+  sectionTools: Tools & Preferences
+  mobileHome: Home
+  mobileProxies: Proxies
+  mobileConnections: Connections
+  mobileProfiles: Profiles
+  mobileMore: More
+  mobileLogs: Logs
+  mobileRules: Rules
+  mobileToolbox: Toolbox
+  mobileSettings: Settings
+  collapseSidebar: Collapse Sidebar
+  expandSidebar: Expand Sidebar
+  refreshStatus: Refresh Status
+
+mode:
+  rule: Rule
+  global: Global
+  direct: Direct
+  ruleFull: Rule
+  globalFull: Global
+  directFull: Direct
+
+status:
+  running: Running
+  stopped: Stopped
+  processing: Working…
+  connected: Connected
+  connecting: Connecting
+  reasserting: Reconnecting
+  disconnecting: Disconnecting
+  disconnected: Disconnected
+  unconfigured: Not Configured
+  unknown: Unknown
+  active: Active
+  closed: Closed
+  inUse: Active
+  enabled: Enabled
+  unreachable: Unreachable
+  failed: Failed
+  timeout: Timeout
+
+tray:
+  tooltip: Stranger Proxy
+  startCore: Start Proxy
+  stopCore: Stop Proxy
+  modeRule: Rule Mode
+  modeGlobal: Global Mode
+  modeDirect: Direct Mode
+  quit: Quit Stranger
+  summaryStopped: Stopped
+  summaryRunning: "Running · %{mode}"
+
+common:
+  all: All
+  refresh: Refresh
+  cancel: Cancel
+  close: Close
+  save: Save
+  delete: Delete
+  enable: Activate
+  update: Update
+  editYaml: Edit YAML
+  moveUp: Move Up
+  moveDown: Move Down
+  backToList: Back
+  justNow: Just now
+  neverUpdated: Never updated
+  minutesAgo: "%{n}m ago"
+  hoursAgo: "%{n}h ago"
+  daysAgo: "%{n}d ago"
+  noExpiry: No expiration
+  unknownProcess: Unknown
+
+toast:
+  initFailed: "Initialization failed: %{err}"
+  coreStarted: Proxy tunnel started
+  coreStopped: Proxy tunnel stopped
+  modeSwitched: "Switched to %{mode} mode"
+  modeSwitchFailed: "Failed to switch mode: %{err}"
+  nodeSelected: "%{group} → %{name}"
+  nodeSelectFailed: "Failed to select node: %{err}"
+  groupDelayDone: "%{group} latency test finished"
+  delayTestFailed: "Latency test failed: %{err}"
+  settingsSaved: Settings saved
+  settingsSaveFailed: "Failed to save settings: %{err}"
+  providerUpdated: "Updated provider: %{name}"
+  ruleProviderUpdated: "Updated rule set: %{name}"
+  updateFailed: "Update failed: %{err}"
+  enterSubUrl: Please enter a subscription URL
+  subImported: Subscription imported and activated
+  localProfileCreated: Local profile created
+  overrideCreated: Override created and enabled
+  profileActivated: Active profile switched
+  profileUpdated: Subscription updated
+  profileDeleted: Profile deleted
+  yamlSaved: YAML validated, saved, and reloaded
+  overrideEnabled: Override enabled
+  overrideDisabled: Override disabled
+  overrideDeleted: Override deleted
+  allConnsClosed: Closed all active connections
+  closedHistoryCleared: Cleared closed history
+  connClosed: Connection closed
+  logsCleared: Logs cleared
+  ipCheckFailed: "IP check failed: %{err}"
+  dnsQueryFailed: "DNS query failed (ensure core is running): %{err}"
+  probeFailed: "Connectivity test failed: %{err}"
+
+dashboard:
+  heroActive: Network Protected
+  heroIdle: Proxy Stopped
+  tunnelRunning: Tunnel Active
+  currentConfig: "Profile: %{profile} · Controller: %{url}"
+  noProfileSelected: None
+  startProxy: Start Proxy
+  stopProxy: Stop Proxy
+  outboundMode: Outbound Mode
+  subUsage: "Used %{used} / %{total}"
+  expireAt: "Expires %{date}"
+  subProgressA11y: Subscription data usage
+  metricDownload: Download
+  metricUploadSub: "Upload %{speed}"
+  metricTotal: Total Traffic
+  metricTotalSub: "Down %{down} · Up %{up}"
+  metricConnections: Connections
+  metricPortSub: "Port :%{port}"
+  metricMemory: Core Memory
+  throughputTitle: Live Throughput
+  throughputSub: Download and upload throughput trend (KB/s)
+  throughputA11y: Live download and upload speed chart
+  extensionTitle: Network Extension
+  extensionSub: System-wide TUN routing via Apple Network Extension and embedded mihomo core
+  onDemandTitle: Connect On Demand
+  onDemandDesc: Automatically keep the tunnel active across Wi-Fi, Ethernet, and Cellular
+  groupsGlance: Policy Groups
+  allPolicies: All Policies
+  groupsEmpty: Start the proxy to inspect active policy groups and selected nodes.
+  groupNodesCount: "%{type} · %{count} nodes"
+  overridesGlance: Active Overrides
+  manageOverrides: Manage
+  overridesEmpty: No overrides enabled. Add custom rules or DNS layers in Profiles.
+  customOverrideDesc: Custom YAML override
+
+proxies:
+  searchPlaceholder: Search nodes or groups…
+  sortDefault: Default
+  sortLatency: Latency
+  sortName: Name
+  viewGrid: Grid
+  viewList: List
+  providersTitle: Proxy Providers
+  providerMeta: "%{count} nodes · %{vehicle}"
+  emptyRunningTitle: No Policy Groups
+  emptyStoppedTitle: Proxy Not Running
+  emptyRunningDesc: The active profile contains no policy groups. Import a subscription or edit YAML.
+  emptyStoppedDesc: Start the proxy core to load policy groups and test node latencies.
+  reload: Reload
+  startNow: Start Now
+  nodeCount: "%{count} nodes"
+  testSpeed: Test
+
+profiles:
+  tabProfiles: "Profiles (%{count})"
+  tabOverrides: "Overrides (%{enabled}/%{total})"
+  importSub: Import URL
+  newLocalYaml: New Local YAML
+  newOverride: New Override
+  previewMerged: Preview Merged YAML
+  emptyTitle: No Profiles Yet
+  emptyDesc: Import a subscription URL or create a local YAML profile to get started.
+  importAction: Import URL
+  kindRemote: Remote
+  kindLocal: Local
+  metaSummary: "%{nodes} nodes · %{groups} groups · %{rules} rules · Updated %{time}"
+  updateSub: Update
+  overridesHint: Overrides layer on top of the active profile in order, supporting prepended/appended rules, DNS, hosts, and policy groups without being overwritten by subscription updates.
+  mergedTitle: "Merged Runtime Config (%{nodes} nodes · %{rules} rules)"
+  readonlyPreview: Read-Only
+  yamlLines: "YAML · %{lines} lines"
+  wrapOn: Disable Wrap
+  wrapOff: Soft Wrap
+  saveAndReload: Save & Reload
+  findPlaceholder: Find nodes, domains, or rules in YAML…
+  findPrev: Previous
+  findNext: Next
+  importModalTitle: Import Subscription URL
+  importModalSub: Compatible with Clash, mihomo, and Stash YAML subscriptions
+  subUrlLabel: Subscription URL *
+  subUrlPlaceholder: https://example.com/subscribe?token=...
+  remarkLabel: Name (Optional)
+  remarkPlaceholder: Auto-detected from server or custom
+  importAndActivate: Import & Activate
+  createOverrideTitle: New Override
+  createProfileTitle: New Local Profile
+  nameLabel: Name
+  namePlaceholder: Name
+  descLabel: Description (Optional)
+  descPlaceholder: Brief summary of this override
+  defaultLocalName: Local Profile
+  defaultOverrideName: Custom Override
+
+connections:
+  byProcess: By Process
+  byHost: By Host
+  facetProcesses: Processes
+  facetHosts: Hosts
+  totalDown: "Down Total %{bytes}"
+  totalUp: "Up Total %{bytes}"
+  filterActive: "Active %{count}"
+  filterClosed: "Closed %{count}"
+  searchPlaceholder: Search process, host, rule, chain…
+  pause: Pause
+  resume: Resume
+  clearHistory: Clear Closed
+  closeAll: Close All
+  colId: ID
+  colProcess: Process
+  colHost: Host
+  colTime: Time
+  colStatus: Status
+  colRule: Rule
+  colUpSpeed: Upload
+  colDownSpeed: Download
+  colUpTotal: Up Total
+  colDownTotal: Down Total
+  colInbound: Inbound
+  colProtocol: Network
+  emptyTitle: No Connections
+  emptyDesc: Start the proxy to monitor real-time connections by process and host, including matched rules, speeds, totals, and status.
+  closeOne: Close
+  hideInspector: Hide
+  boxInfo: Info
+  boxTraffic: Traffic & Speed
+  boxRouting: Rule & Chain
+  boxAddress: Addresses
+  inboundType: Inbound
+  networkProto: Network
+  startTime: Started
+  liveSpeed: Current Speed
+  peakSpeed: Peak Speed
+  totalTraffic: Total Traffic
+  matchedRule: Rule
+  proxyChain: Proxy Chain
+  dnsMode: DNS Mode
+  sourceAddr: Source
+  destIp: Destination
+  processPath: Process Path
+
+logs:
+  levelAll: All
+  levelInfo: Info
+  levelWarn: Warn
+  levelError: Error
+  searchPlaceholder: Search kernel logs…
+  clearLogs: Clear Logs
+  emptyTitle: No Logs Yet
+  emptyDesc: Start the network extension to stream live mihomo kernel logs, rule matches, and diagnostics here.
+
+rules:
+  testerTitle: Rule Matcher
+  testerSub: Enter a domain to preview the first matching rule in the active table
+  testerPlaceholder: e.g. openai.com / apple.com / github.com
+  noMatch: No matching rule found in the active table.
+  matchedPrefix: "Matched: %{rule}"
+  matchedDomain: "Domain %{domain}"
+  providersTitle: "Rule Providers (%{count})"
+  providerMeta: "%{behavior} · %{count} rules"
+  searchPlaceholder: "Search %{count} rules…"
+  typeAll: All
+  typeDomain: Domain
+  typeIp: IP & Geo
+  typeRuleSet: Rule Set
+  typeMatch: Match
+  emptyTitle: No Active Rules
+  emptyDesc: Start the proxy core to synchronize the active routing rule table.
+  globalFallback: Global Fallback
+  ruleItemsCount: "%{count} rules"
+
+toolbox:
+  ipTitle: Outbound IP & Geo Check
+  ipSub: Compare direct and proxied egress IP addresses to verify routing
+  ipAction: Check Now
+  ipDirect: Direct Egress
+  ipProxied: Proxied Egress
+  ipError: "Error: %{err}"
+  dnsTitle: DNS Diagnostics
+  dnsSub: Query DNS records and resolution latency via mihomo's built-in DNS engine
+  dnsPlaceholder: Enter domain, e.g. google.com
+  dnsAction: Query DNS
+  dnsNoAnswer: "Status %{status}, no answer records."
+  probeTitle: Service Connectivity & Latency
+  probeSub: Concurrently probe AI, streaming, and developer endpoints through the proxy
+  probeAction: Run Test
+
+settings:
+  coreTitle: Core & Controller
+  coreSub: Core is embedded in the Network Extension; remote controller mode is also supported
+  runMode: Run Mode
+  modeLocal: Local Network Extension
+  modeRemote: Remote Controller
+  ctrlHost: Controller Host
+  ctrlPort: Controller Port
+  ctrlSecret: Controller Secret (Optional)
+  ctrlSecretPlaceholder: Leave blank if none
+  sharedDir: Shared Container Directory
+  networkTitle: Proxy Port & Tunnel Options
+  networkSub: Changes sync immediately to the Network Extension and runtime config
+  mixedPort: Mixed Proxy Port
+  coreRepo: Core CI Repository
+  testUrl: Latency Test URL
+  tunStack: TUN Stack
+  stackGvisor: gVisor (Recommended)
+  stackMixed: Mixed
+  stackSystem: System
+  onDemandDesc: Automatically reconnect the tunnel when switching networks
+  allowLanTitle: Allow LAN Connections
+  allowLanDesc: Share proxy access with other devices on the local network
+  ipv6Title: IPv6 Support
+  ipv6Desc: Allow IPv6 traffic routing and AAAA record resolution
+  saveNetwork: Save Network Options
+  appearanceTitle: Appearance & Language
+  themeLabel: Appearance
+  themeSystem: System
+  themeLight: Light
+  themeDark: Dark
+  languageLabel: Language
+  langSystem: System
+  langZh: 简体中文
+  langEn: English
+  aboutTitle: Stranger 1.0.0 · Native Network Utility
+  aboutDesc: "Powered by Apple Network Extension & mihomo core · CI repo: github.com/%{repo}"

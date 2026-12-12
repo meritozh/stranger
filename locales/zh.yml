@@ -1,0 +1,340 @@
+nav:
+  dashboard: 仪表盘
+  proxies: 策略组
+  profiles: 配置与覆写
+  connections: 实时连接
+  logs: 运行日志
+  rules: 分流规则
+  toolbox: 网络工具箱
+  settings: 设置
+  sectionLibrary: 资源库
+  sectionTools: 工具与偏好
+  mobileHome: 首页
+  mobileProxies: 策略
+  mobileConnections: 连接
+  mobileProfiles: 配置
+  mobileMore: 更多
+  mobileLogs: 日志
+  mobileRules: 规则
+  mobileToolbox: 工具箱
+  mobileSettings: 设置
+  collapseSidebar: 收起侧边栏
+  expandSidebar: 展开侧边栏
+  refreshStatus: 刷新状态
+
+mode:
+  rule: 规则
+  global: 全局
+  direct: 直连
+  ruleFull: 规则分流
+  globalFull: 全局代理
+  directFull: 全局直连
+
+status:
+  running: 运行中
+  stopped: 未启动
+  processing: 处理中…
+  connected: 已连接
+  connecting: 连接中
+  reasserting: 重连中
+  disconnecting: 断开中
+  disconnected: 已断开
+  unconfigured: 未配置隧道
+  unknown: 未知
+  active: 活跃
+  closed: 已关闭
+  inUse: 使用中
+  enabled: 已生效
+  unreachable: 不可达
+  failed: 失败
+  timeout: 超时
+
+tray:
+  tooltip: Stranger 代理
+  startCore: 启动代理核心
+  stopCore: 停止代理核心
+  modeRule: 规则模式
+  modeGlobal: 全局模式
+  modeDirect: 直连模式
+  quit: 退出 Stranger
+  summaryStopped: 未运行
+  summaryRunning: "运行中 · %{mode}"
+
+common:
+  all: 全部
+  refresh: 刷新
+  cancel: 取消
+  close: 关闭
+  save: 保存
+  delete: 删除
+  enable: 启用
+  update: 更新
+  editYaml: 编辑 YAML
+  moveUp: 上移
+  moveDown: 下移
+  backToList: 返回列表
+  justNow: 刚刚
+  neverUpdated: 从未更新
+  minutesAgo: "%{n} 分钟前"
+  hoursAgo: "%{n} 小时前"
+  daysAgo: "%{n} 天前"
+  noExpiry: 长期有效
+  unknownProcess: 未知进程
+
+toast:
+  initFailed: "初始化状态失败：%{err}"
+  coreStarted: 代理核心已启动
+  coreStopped: 代理核心已停止
+  modeSwitched: "已切换至%{mode}"
+  modeSwitchFailed: "切换模式失败：%{err}"
+  nodeSelected: "%{group} → %{name}"
+  nodeSelectFailed: "切换节点失败：%{err}"
+  groupDelayDone: "%{group} 测速完成"
+  delayTestFailed: "测速失败：%{err}"
+  settingsSaved: 设置已保存
+  settingsSaveFailed: "保存设置失败：%{err}"
+  providerUpdated: "已更新代理集：%{name}"
+  ruleProviderUpdated: "已更新规则集：%{name}"
+  updateFailed: "更新失败：%{err}"
+  enterSubUrl: 请输入订阅链接
+  subImported: 订阅导入成功并已设为当前配置
+  localProfileCreated: 已创建本地配置
+  overrideCreated: 已创建覆写规则并启用
+  profileActivated: 已切换生效配置
+  profileUpdated: 订阅已更新
+  profileDeleted: 已删除配置
+  yamlSaved: YAML 已校验保存并热重载
+  overrideEnabled: 覆写已启用
+  overrideDisabled: 覆写已停用
+  overrideDeleted: 已删除覆写
+  allConnsClosed: 已断开全部活跃连接
+  closedHistoryCleared: 已清空历史记录
+  connClosed: 已断开该连接
+  logsCleared: 日志已清空
+  ipCheckFailed: "出口 IP 检测失败：%{err}"
+  dnsQueryFailed: "DNS 查询失败（请确认核心已启动）：%{err}"
+  probeFailed: "连通性检测失败：%{err}"
+
+dashboard:
+  heroActive: 已接管系统网络
+  heroIdle: 代理未启动
+  tunnelRunning: 隧道运行中
+  currentConfig: "当前配置：%{profile} · 控制器：%{url}"
+  noProfileSelected: 未选择配置
+  startProxy: 启动代理
+  stopProxy: 停止代理
+  outboundMode: 出站模式
+  subUsage: "订阅已用 %{used} / %{total}"
+  expireAt: "到期 %{date}"
+  subProgressA11y: 订阅流量使用进度
+  metricDownload: 实时下载
+  metricUploadSub: "上传 %{speed}"
+  metricTotal: 累计流量
+  metricTotalSub: "下行 %{down} · 上行 %{up}"
+  metricConnections: 活跃连接
+  metricPortSub: "监听端口 :%{port}"
+  metricMemory: 内核内存
+  throughputTitle: 实时网络吞吐
+  throughputSub: 下行与上行实时速率趋势（KB/s）
+  throughputA11y: 实时上下行速率图
+  extensionTitle: 网络扩展隧道
+  extensionSub: 通过系统网络扩展与内置 mihomo 核心实现全系统流量接管
+  onDemandTitle: 按需连接
+  onDemandDesc: 切换无线局域网、以太网或蜂窝网络时自动保持隧道在线
+  groupsGlance: 策略组快览
+  allPolicies: 全部策略
+  groupsEmpty: 启动代理后将在此展示当前策略组与选中节点。
+  groupNodesCount: "%{type} · %{count} 个节点"
+  overridesGlance: 已启用覆写
+  manageOverrides: 管理覆写
+  overridesEmpty: 当前未开启覆写规则。可在「配置与覆写」中按需叠加自定义分流或 DNS。
+  customOverrideDesc: 自定义 YAML 覆写
+
+proxies:
+  searchPlaceholder: 搜索节点或策略组名称…
+  sortDefault: 默认
+  sortLatency: 按延迟
+  sortName: 按名称
+  viewGrid: 网格
+  viewList: 列表
+  providersTitle: 远程代理集
+  providerMeta: "%{count} 个节点 · %{vehicle}"
+  emptyRunningTitle: 暂无策略组
+  emptyStoppedTitle: 代理核心未运行
+  emptyRunningDesc: 当前配置文件未包含策略组，请导入订阅或在配置页编辑。
+  emptyStoppedDesc: 请先启动代理核心以加载策略组并进行延迟测速。
+  reload: 重新加载
+  startNow: 立即启动
+  nodeCount: "%{count} 个节点"
+  testSpeed: 测速
+
+profiles:
+  tabProfiles: "配置文件 (%{count})"
+  tabOverrides: "覆写规则 (%{enabled}/%{total})"
+  importSub: 订阅链接导入
+  newLocalYaml: 新建本地 YAML
+  newOverride: 新建覆写
+  previewMerged: 预览最终合成 YAML
+  emptyTitle: 还没有配置文件
+  emptyDesc: 粘贴订阅链接或新建本地 YAML 配置即可开始使用。
+  importAction: 导入订阅
+  kindRemote: 远程订阅
+  kindLocal: 本地配置
+  metaSummary: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则 · 更新于 %{time}"
+  updateSub: 更新订阅
+  overridesHint: 覆写按从上到下的顺序叠加在当前配置文件之上，支持前置/追加规则、DNS、主机映射与策略组覆写，更新远程订阅时不会丢失自定义改动。
+  mergedTitle: "合成运行配置 (%{nodes} 节点 · %{rules} 规则)"
+  readonlyPreview: 只读预览
+  yamlLines: "YAML · %{lines} 行"
+  wrapOn: 取消换行
+  wrapOff: 自动换行
+  saveAndReload: 保存并热重载
+  findPlaceholder: 在 YAML 中查找节点、域名或规则…
+  findPrev: 上一个
+  findNext: 下一个
+  importModalTitle: 从链接导入订阅
+  importModalSub: 兼容标准 Clash、mihomo 与 Stash YAML 订阅链接
+  subUrlLabel: 订阅链接 *
+  subUrlPlaceholder: https://example.com/subscribe?token=...
+  remarkLabel: 备注名称（可选）
+  remarkPlaceholder: 自动识别订阅名称或自定义
+  importAndActivate: 导入并启用
+  createOverrideTitle: 新建覆写规则
+  createProfileTitle: 新建本地配置文件
+  nameLabel: 名称
+  namePlaceholder: 名称
+  descLabel: 说明（可选）
+  descPlaceholder: 简短描述此覆写的用途
+  defaultLocalName: 本地配置
+  defaultOverrideName: 自定义覆写
+
+connections:
+  byProcess: 按进程
+  byHost: 按主机
+  facetProcesses: 客户端进程
+  facetHosts: 目标主机
+  totalDown: "累计下行 %{bytes}"
+  totalUp: "累计上行 %{bytes}"
+  filterActive: "活跃 %{count}"
+  filterClosed: "关闭 %{count}"
+  searchPlaceholder: 搜索进程、主机、规则、链路…
+  pause: 暂停
+  resume: 继续
+  clearHistory: 清历史
+  closeAll: 断开全部
+  colId: 编号
+  colProcess: 进程
+  colHost: 主机
+  colTime: 时间
+  colStatus: 状态
+  colRule: 命中规则
+  colUpSpeed: 上传速率
+  colDownSpeed: 下载速率
+  colUpTotal: 总上传
+  colDownTotal: 总下载
+  colInbound: 入站
+  colProtocol: 协议
+  emptyTitle: 暂无连接记录
+  emptyDesc: 启动代理并产生网络流量后，这里会按进程与主机实时展示每个连接的命中规则、实时速率、总流量、协议与状态。
+  closeOne: 断开连接
+  hideInspector: 收起详情
+  boxInfo: 基础信息
+  boxTraffic: 流量与速率
+  boxRouting: 分流与链路
+  boxAddress: 地址信息
+  inboundType: 入站类型
+  networkProto: 网络协议
+  startTime: 开始时间
+  liveSpeed: 实时速率
+  peakSpeed: 峰值速率
+  totalTraffic: 累计流量
+  matchedRule: 命中规则
+  proxyChain: 代理链路
+  dnsMode: DNS 模式
+  sourceAddr: 源地址
+  destIp: 目标地址
+  processPath: 进程路径
+
+logs:
+  levelAll: 全部
+  levelInfo: 信息
+  levelWarn: 警告
+  levelError: 错误
+  searchPlaceholder: 按关键词搜索内核日志…
+  clearLogs: 清空日志
+  emptyTitle: 暂无运行日志
+  emptyDesc: 启动网络扩展后，mihomo 内核的实时运行日志、规则匹配与诊断记录将显示在这里。
+
+rules:
+  testerTitle: 分流规则测试器
+  testerSub: 输入任意域名，即时预览按当前规则表会命中的首条分流策略
+  testerPlaceholder: 例如 openai.com / apple.com / github.com
+  noMatch: 当前加载的规则表中未匹配到规则。
+  matchedPrefix: "命中：%{rule}"
+  matchedDomain: "匹配域名 %{domain}"
+  providersTitle: "规则集 (%{count})"
+  providerMeta: "%{behavior} · %{count} 条规则"
+  searchPlaceholder: "搜索 %{count} 条规则…"
+  typeAll: 全部
+  typeDomain: 域名
+  typeIp: IP 与归属地
+  typeRuleSet: 规则集
+  typeMatch: 兜底
+  emptyTitle: 暂无生效规则
+  emptyDesc: 启动代理核心后将自动同步当前生效的完整分流规则列表。
+  globalFallback: 全局兜底
+  ruleItemsCount: "%{count} 条"
+
+toolbox:
+  ipTitle: 出口 IP 与归属地检测
+  ipSub: 同时探测本机直连 IP 与代理出口 IP，验证分流是否生效
+  ipAction: 开始检测
+  ipDirect: 直连出口
+  ipProxied: 代理出口
+  ipError: "错误：%{err}"
+  dnsTitle: DNS 解析诊断
+  dnsSub: 通过 mihomo 内置 DNS 引擎查询域名解析结果与耗时
+  dnsPlaceholder: 输入域名，如 google.com
+  dnsAction: 查询 DNS
+  dnsNoAnswer: "状态码 %{status}，无解析记录。"
+  probeTitle: 常用服务连通性与延迟测速
+  probeSub: 通过当前代理端口并发检测 AI、流媒体与开发服务可达性
+  probeAction: 一键测速
+
+settings:
+  coreTitle: 代理核心与控制器
+  coreSub: 内核已内置在系统网络扩展中，同时支持切换至远程控制器模式
+  runMode: 运行模式
+  modeLocal: 本机网络扩展
+  modeRemote: 远程控制器
+  ctrlHost: 控制器主机
+  ctrlPort: 控制器端口
+  ctrlSecret: 控制器密钥（可选）
+  ctrlSecretPlaceholder: 留空表示无密钥
+  sharedDir: 共享配置目录
+  networkTitle: 代理端口与隧道参数
+  networkSub: 修改后立即同步至网络扩展与运行配置
+  mixedPort: 混合代理端口
+  coreRepo: 核心构建仓库
+  testUrl: 延迟测速地址
+  tunStack: 隧道协议栈
+  stackGvisor: gVisor（推荐）
+  stackMixed: 混合栈
+  stackSystem: 系统栈
+  onDemandDesc: 网络切换时由系统自动重连隧道
+  allowLanTitle: 允许局域网设备连接
+  allowLanDesc: 开启后同局域网设备可通过本机地址与端口共享代理
+  ipv6Title: IPv6 支持
+  ipv6Desc: 允许内核处理与转发 IPv6 流量及 AAAA 记录解析
+  saveNetwork: 保存网络参数
+  appearanceTitle: 外观与语言
+  themeLabel: 主题外观
+  themeSystem: 跟随系统
+  themeLight: 浅色模式
+  themeDark: 深色模式
+  languageLabel: 界面语言
+  langSystem: 跟随系统
+  langZh: 简体中文
+  langEn: English
+  aboutTitle: Stranger 1.0.0 · 原生网络工具
+  aboutDesc: "基于系统网络扩展与 mihomo 核心构建 · 自动同步仓库：github.com/%{repo}"

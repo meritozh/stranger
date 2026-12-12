@@ -1,5 +1,6 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
+import { t } from "nsh/i18n";
 import {
   api,
   extractProxyGroups,
@@ -78,9 +79,9 @@ export function ProxiesScreen() {
     try {
       await api.updateProxyProvider(name);
       await refreshProxies();
-      showToast(`已更新代理集合：${name}`, "success");
+      showToast(t("toast.providerUpdated", { name }), "success");
     } catch (err) {
-      showToast(`更新失败: ${String(err)}`, "error");
+      showToast(t("toast.updateFailed", { err: String(err) }), "error");
     } finally {
       updatingProvider.set(null);
     }
@@ -102,18 +103,17 @@ export function ProxiesScreen() {
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-      {/* Toolbar */}
       <Card class="p-3.5 gap-3">
         <View class="flex-row items-center gap-2 flex-wrap">
           <TextField
             search
             value={search()}
             onChange={(v) => search.set(v)}
-            placeholder="搜索节点或策略组名称…"
+            placeholder={t("proxies.searchPlaceholder")}
             class="flex-1 min-w-[200px]"
           />
           <ActionButton
-            label="刷新"
+            label={t("common.refresh")}
             icon="refresh"
             size="sm"
             onPress={() => void refreshProxies()}
@@ -124,9 +124,9 @@ export function ProxiesScreen() {
             <SegmentedControl<SortBy>
               compact
               options={[
-                { value: "default", label: "默认" },
-                { value: "latency", label: "按延迟" },
-                { value: "name", label: "按名称" },
+                { value: "default", label: t("proxies.sortDefault") },
+                { value: "latency", label: t("proxies.sortLatency") },
+                { value: "name", label: t("proxies.sortName") },
               ]}
               value={sortBy}
               onChange={(v) => sortBy.set(v)}
@@ -136,8 +136,8 @@ export function ProxiesScreen() {
             <SegmentedControl<ViewStyle>
               compact
               options={[
-                { value: "grid", label: "网格" },
-                { value: "list", label: "列表" },
+                { value: "grid", label: t("proxies.viewGrid") },
+                { value: "list", label: t("proxies.viewList") },
               ]}
               value={viewStyle}
               onChange={(v) => {
@@ -149,10 +149,9 @@ export function ProxiesScreen() {
         </View>
       </Card>
 
-      {/* Proxy Providers */}
       <If when={providerList().length > 0}>
         <Card>
-          <SectionHeader title="远程代理集合 (Proxy Providers)" />
+          <SectionHeader title={t("proxies.providersTitle")} />
           <View class="gap-2">
             <Each of={providerList()} key={(p) => p.name}>
               {(p) => (
@@ -160,11 +159,14 @@ export function ProxiesScreen() {
                   <View class="gap-0.5">
                     <Text class="text-[13px] font-semibold text-foreground">{p().name}</Text>
                     <Text class="text-xs text-muted-foreground">
-                      {p().proxies?.length ?? 0} 个节点 · {p().vehicleType ?? "HTTP"}
+                      {t("proxies.providerMeta", {
+                        count: p().proxies?.length ?? 0,
+                        vehicle: p().vehicleType ?? "HTTP",
+                      })}
                     </Text>
                   </View>
                   <ActionButton
-                    label="更新"
+                    label={t("common.update")}
                     icon="refresh"
                     size="sm"
                     busy={updatingProvider() === p().name}
@@ -177,19 +179,22 @@ export function ProxiesScreen() {
         </Card>
       </If>
 
-      {/* Policy Groups */}
       <If
         when={groups().length > 0}
         else={
           <EmptyState
             icon="network"
-            title={coreStatus().running ? "暂无策略组" : "代理核心未运行"}
+            title={
+              coreStatus().running
+                ? t("proxies.emptyRunningTitle")
+                : t("proxies.emptyStoppedTitle")
+            }
             description={
               coreStatus().running
-                ? "当前配置文件未包含策略组，请导入订阅或在配置页编辑。"
-                : "请先启动代理核心以加载策略组并进行延迟测速。"
+                ? t("proxies.emptyRunningDesc")
+                : t("proxies.emptyStoppedDesc")
             }
-            actionLabel={coreStatus().running ? "重新加载" : "立即启动"}
+            actionLabel={coreStatus().running ? t("proxies.reload") : t("proxies.startNow")}
             onAction={() => (coreStatus().running ? void refreshProxies() : void toggleCoreRunning())}
           />
         }
@@ -224,12 +229,12 @@ export function ProxiesScreen() {
                           </If>
                         </View>
                         <Text class="text-xs text-muted-foreground">
-                          {nodes().length} 个节点
+                          {t("proxies.nodeCount", { count: nodes().length })}
                         </Text>
                       </View>
                     </Button>
                     <ActionButton
-                      label="测速"
+                      label={t("proxies.testSpeed")}
                       icon="bolt"
                       size="sm"
                       busy={testing()}
@@ -295,9 +300,9 @@ export function ProxiesScreen() {
                                     class={`text-[11px] font-semibold tabular-nums ${delayBadgeColor(delay())}`}
                                   >
                                     {delay() == null
-                                      ? "测速"
+                                      ? t("proxies.testSpeed")
                                       : delay()! <= 0
-                                        ? "超时"
+                                        ? t("status.timeout")
                                         : `${delay()} ms`}
                                   </Text>
                                 </Button>

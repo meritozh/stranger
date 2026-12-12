@@ -1,4 +1,5 @@
 import { Scroll, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import { showToast } from "../store/appStore";
 import type { DnsQueryResult, IpCheckResult, SiteProbeItem } from "../types";
@@ -31,7 +32,7 @@ export function ToolboxScreen() {
       const res = await api.checkIp();
       ipResult.set(res);
     } catch (err) {
-      showToast(`IP 检测失败: ${String(err)}`, "error");
+      showToast(t("toast.ipCheckFailed", { err: String(err) }), "error");
     } finally {
       ipBusy.set(false);
     }
@@ -45,7 +46,7 @@ export function ToolboxScreen() {
       const res = await api.dnsQuery(dom, dnsType());
       dnsResult.set(res);
     } catch (err) {
-      showToast(`DNS 查询失败（请确认核心已启动）: ${String(err)}`, "error");
+      showToast(t("toast.dnsQueryFailed", { err: String(err) }), "error");
     } finally {
       dnsBusy.set(false);
     }
@@ -57,7 +58,7 @@ export function ToolboxScreen() {
       const res = await api.probeSites(true);
       probeItems.set(res.items);
     } catch (err) {
-      showToast(`连通性检测失败: ${String(err)}`, "error");
+      showToast(t("toast.probeFailed", { err: String(err) }), "error");
     } finally {
       probeBusy.set(false);
     }
@@ -65,14 +66,13 @@ export function ToolboxScreen() {
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-      {/* 1. Outbound IP Check */}
       <Card class="gap-3">
         <SectionHeader
-          title="出口 IP 与归属地检测"
-          subtitle="同时探测本机直连 IP 与代理出口 IP，验证分流是否生效"
+          title={t("toolbox.ipTitle")}
+          subtitle={t("toolbox.ipSub")}
           right={
             <ActionButton
-              label="开始检测"
+              label={t("toolbox.ipAction")}
               icon="globe"
               variant="primary"
               size="sm"
@@ -84,28 +84,27 @@ export function ToolboxScreen() {
         <If when={ipResult()}>
           {(res) => (
             <View class="flex-row flex-wrap gap-3">
-              <IpBox title="直连出口 (DIRECT)" info={res().direct} />
-              <IpBox title="代理出口 (PROXY)" info={res().proxied} highlight />
+              <IpBox title={t("toolbox.ipDirect")} info={res().direct} />
+              <IpBox title={t("toolbox.ipProxied")} info={res().proxied} highlight />
             </View>
           )}
         </If>
       </Card>
 
-      {/* 2. DNS Diagnostics */}
       <Card class="gap-3">
         <SectionHeader
-          title="DNS 解析诊断"
-          subtitle="通过 mihomo 内置 DNS 引擎查询域名解析结果与耗时"
+          title={t("toolbox.dnsTitle")}
+          subtitle={t("toolbox.dnsSub")}
         />
         <View class="flex-row items-center gap-2 flex-wrap">
           <TextField
             value={dnsDomain()}
             onChange={(v) => dnsDomain.set(v)}
-            placeholder="输入域名，如 google.com"
+            placeholder={t("toolbox.dnsPlaceholder")}
             class="flex-1 min-w-[200px]"
           />
           <ActionButton
-            label="查询 DNS"
+            label={t("toolbox.dnsAction")}
             variant="primary"
             size="sm"
             busy={dnsBusy()}
@@ -137,7 +136,7 @@ export function ToolboxScreen() {
                 when={(r().response.Answer?.length ?? 0) > 0}
                 else={
                   <Text class="text-xs text-muted-foreground">
-                    状态码 {r().response.Status ?? 0}，无 Answer 记录。
+                    {t("toolbox.dnsNoAnswer", { status: r().response.Status ?? 0 })}
                   </Text>
                 }
               >
@@ -164,14 +163,13 @@ export function ToolboxScreen() {
         </If>
       </Card>
 
-      {/* 3. Service Connectivity Probe */}
       <Card class="gap-3">
         <SectionHeader
-          title="常用服务连通性与延迟测速"
-          subtitle="通过当前代理端口并发检测 AI / 流媒体 / 开发服务可达性"
+          title={t("toolbox.probeTitle")}
+          subtitle={t("toolbox.probeSub")}
           right={
             <ActionButton
-              label="一键测速"
+              label={t("toolbox.probeAction")}
               icon="bolt"
               variant="primary"
               size="sm"
@@ -190,7 +188,7 @@ export function ToolboxScreen() {
                       {item().name}
                     </Text>
                     <StatusPill
-                      label={item().ok ? `${item().latencyMs} ms` : "失败"}
+                      label={item().ok ? `${item().latencyMs} ms` : t("status.failed")}
                       tone={
                         !item().ok
                           ? "destructive"
@@ -201,7 +199,8 @@ export function ToolboxScreen() {
                     />
                   </View>
                   <Text class="text-[11px] text-muted-foreground">
-                    {item().category} · {item().ok ? `HTTP ${item().status}` : item().error ?? "不可达"}
+                    {item().category} ·{" "}
+                    {item().ok ? `HTTP ${item().status}` : item().error ?? t("status.unreachable")}
                   </Text>
                 </View>
               )}
@@ -242,7 +241,9 @@ function IpBox(props: {
         {props.info.country} · {props.info.city}
       </Text>
       <Text class="line-clamp-1 text-[11px] text-muted-foreground">
-        {props.info.error ? `错误：${props.info.error}` : props.info.isp}
+        {props.info.error
+          ? t("toolbox.ipError", { err: props.info.error })
+          : props.info.isp}
       </Text>
     </View>
   );

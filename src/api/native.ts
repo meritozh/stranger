@@ -1,3 +1,4 @@
+import { t } from "nsh/i18n";
 import { StrangerCore } from "stranger-native";
 import type {
   AppSettings,
@@ -142,37 +143,37 @@ export function formatSpeed(bytesPerSec: number): string {
 }
 
 export function formatTimeAgo(epochSecs: number): string {
-  if (!epochSecs) return "从未更新";
+  if (!epochSecs) return t("common.neverUpdated");
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - epochSecs);
-  if (diff < 60) return "刚刚";
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
-  return `${Math.floor(diff / 86400)} 天前`;
+  if (diff < 60) return t("common.justNow");
+  if (diff < 3600) return t("common.minutesAgo", { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t("common.hoursAgo", { n: Math.floor(diff / 3600) });
+  return t("common.daysAgo", { n: Math.floor(diff / 86400) });
 }
 
 export function formatVpnStatus(status: string): string {
   switch (status) {
     case "connected":
     case "running":
-      return "已连接";
+      return t("status.connected");
     case "connecting":
-      return "连接中";
+      return t("status.connecting");
     case "reasserting":
-      return "重连中";
+      return t("status.reasserting");
     case "disconnecting":
-      return "断开中";
+      return t("status.disconnecting");
     case "disconnected":
     case "stopped":
-      return "已断开";
+      return t("status.disconnected");
     case "unconfigured":
-      return "未配置隧道";
+      return t("status.unconfigured");
     default:
-      return status || "未知";
+      return status || t("status.unknown");
   }
 }
 
 export function formatExpireDate(epochSecs: number): string {
-  if (!epochSecs) return "长期有效";
+  if (!epochSecs) return t("common.noExpiry");
   const d = new Date(epochSecs * 1000);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");

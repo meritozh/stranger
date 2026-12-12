@@ -1,4 +1,5 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
   refreshRules,
@@ -23,12 +24,12 @@ function matchDomainAgainstRules(domain: string, list: RuleItem[]): RuleItem | n
   const target = domain.trim().toLowerCase();
   if (!target) return null;
   for (const r of list) {
-    const t = r.type.toUpperCase();
+    const ty = r.type.toUpperCase();
     const p = (r.payload || "").toLowerCase();
-    if (t === "DOMAIN" && target === p) return r;
-    if (t === "DOMAIN-SUFFIX" && (target === p || target.endsWith(`.${p}`))) return r;
-    if (t === "DOMAIN-KEYWORD" && p && target.includes(p)) return r;
-    if (t === "MATCH") return r;
+    if (ty === "DOMAIN" && target === p) return r;
+    if (ty === "DOMAIN-SUFFIX" && (target === p || target.endsWith(`.${p}`))) return r;
+    if (ty === "DOMAIN-KEYWORD" && p && target.includes(p)) return r;
+    if (ty === "MATCH") return r;
   }
   return null;
 }
@@ -67,7 +68,7 @@ export function RulesScreen() {
     try {
       await api.updateRuleProvider(name);
       await refreshRules();
-      showToast(`已更新规则集：${name}`, "success");
+      showToast(t("toast.ruleProviderUpdated", { name }), "success");
     } catch (err) {
       showToast(String(err), "error");
     } finally {
@@ -84,32 +85,33 @@ export function RulesScreen() {
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-      {/* Domain Match Tester */}
       <Card class="gap-3">
         <SectionHeader
-          title="分流规则测试器"
-          subtitle="输入任意域名，即时预览按当前规则表会命中的首条分流策略"
+          title={t("rules.testerTitle")}
+          subtitle={t("rules.testerSub")}
         />
         <TextField
           value={testDomain()}
           onChange={(v) => testDomain.set(v)}
-          placeholder="例如 openai.com / apple.com / github.com"
+          placeholder={t("rules.testerPlaceholder")}
         />
         <If when={testDomain().trim().length > 0}>
           <If
             when={matchedRule()}
             else={
-              <Text class="text-xs text-muted-foreground">当前加载的规则表中未匹配到规则。</Text>
+              <Text class="text-xs text-muted-foreground">{t("rules.noMatch")}</Text>
             }
           >
             {(m) => (
               <View class="flex-row items-center justify-between rounded-(--radius) border border-primary/30 bg-primary/10 px-3 py-2.5">
                 <View class="flex-1 gap-0.5">
                   <Text class="text-xs font-semibold text-foreground">
-                    命中：{m().type} {m().payload ? `· ${m().payload}` : ""}
+                    {t("rules.matchedPrefix", {
+                      rule: `${m().type}${m().payload ? ` · ${m().payload}` : ""}`,
+                    })}
                   </Text>
                   <Text class="text-[11px] text-muted-foreground">
-                    匹配域名 {testDomain().trim()}
+                    {t("rules.matchedDomain", { domain: testDomain().trim() })}
                   </Text>
                 </View>
                 <StatusPill label={m().proxy} tone={proxyTone(m().proxy)} />
@@ -119,10 +121,9 @@ export function RulesScreen() {
         </If>
       </Card>
 
-      {/* Rule Providers */}
       <If when={providers().length > 0}>
         <Card>
-          <SectionHeader title={`规则集 (Rule Providers · ${providers().length})`} />
+          <SectionHeader title={t("rules.providersTitle", { count: providers().length })} />
           <View class="gap-2">
             <Each of={providers()} key={(p) => p.name}>
               {(p) => (
@@ -130,11 +131,14 @@ export function RulesScreen() {
                   <View class="gap-0.5">
                     <Text class="text-[13px] font-semibold text-foreground">{p().name}</Text>
                     <Text class="text-xs text-muted-foreground">
-                      {p().behavior ?? "classical"} · {p().ruleCount ?? 0} 条规则
+                      {t("rules.providerMeta", {
+                        behavior: p().behavior ?? "classical",
+                        count: p().ruleCount ?? 0,
+                      })}
                     </Text>
                   </View>
                   <ActionButton
-                    label="更新"
+                    label={t("common.update")}
                     icon="refresh"
                     size="sm"
                     busy={updatingProvider() === p().name}
@@ -147,18 +151,17 @@ export function RulesScreen() {
         </Card>
       </If>
 
-      {/* Rule Search & List */}
       <Card class="p-3.5 gap-3">
         <View class="flex-row items-center gap-2">
           <TextField
             search
             value={search()}
             onChange={(v) => search.set(v)}
-            placeholder={`搜索 ${rules().length} 条规则…`}
+            placeholder={t("rules.searchPlaceholder", { count: rules().length })}
             class="flex-1"
           />
           <ActionButton
-            label="刷新"
+            label={t("common.refresh")}
             icon="refresh"
             size="sm"
             onPress={() => void refreshRules()}
@@ -167,11 +170,11 @@ export function RulesScreen() {
         <SegmentedControl<TypeFilter>
           compact
           options={[
-            { value: "ALL", label: "全部" },
-            { value: "DOMAIN", label: "域名" },
-            { value: "IP", label: "IP / Geo" },
-            { value: "RULE-SET", label: "规则集" },
-            { value: "MATCH", label: "兜底" },
+            { value: "ALL", label: t("rules.typeAll") },
+            { value: "DOMAIN", label: t("rules.typeDomain") },
+            { value: "IP", label: t("rules.typeIp") },
+            { value: "RULE-SET", label: t("rules.typeRuleSet") },
+            { value: "MATCH", label: t("rules.typeMatch") },
           ]}
           value={typeFilter}
           onChange={(v) => typeFilter.set(v)}
@@ -183,8 +186,8 @@ export function RulesScreen() {
         else={
           <EmptyState
             icon="filter"
-            title="暂无生效规则"
-            description="启动代理核心后将自动同步当前生效的完整分流规则列表。"
+            title={t("rules.emptyTitle")}
+            description={t("rules.emptyDesc")}
           />
         }
       >
@@ -195,11 +198,11 @@ export function RulesScreen() {
                 <View class="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-border">
                   <View class="flex-1 gap-0.5">
                     <Text class="text-xs font-semibold text-foreground">
-                      {r().payload || "(全局兜底)"}
+                      {r().payload || t("rules.globalFallback")}
                     </Text>
                     <Text class="text-[11px] text-muted-foreground">
                       {r().type}
-                      {r().size ? ` · ${r().size} 条` : ""}
+                      {r().size ? ` · ${t("rules.ruleItemsCount", { count: r().size! })}` : ""}
                     </Text>
                   </View>
                   <StatusPill label={r().proxy} tone={proxyTone(r().proxy)} />

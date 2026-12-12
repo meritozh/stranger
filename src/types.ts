@@ -2,6 +2,7 @@ export type OutboundMode = "rule" | "global" | "direct";
 export type ControllerMode = "local" | "remote";
 export type TunStack = "gvisor" | "mixed" | "system";
 export type ThemeChoice = "system" | "light" | "dark";
+export type LanguageChoice = "system" | "zh" | "en";
 
 export type TabId =
   | "dashboard"
@@ -27,6 +28,7 @@ export interface AppSettings {
   tunStack: TunStack;
   vpnOnDemand: boolean;
   theme: ThemeChoice;
+  language: LanguageChoice;
   coreRepo: string;
   latencyTestUrl: string;
   activeProfileId: string | null;

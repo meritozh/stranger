@@ -1,6 +1,8 @@
-import { cleanup, computed, effect, mount, platform, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, locale, mount, platform, signal, Text, View } from "nsh";
 import { Button, Tab, Tabs, TitleBar } from "nsh/base";
 import { isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
+import { t } from "nsh/i18n";
+import type { TranslationKey } from "nsh/i18n";
 import { formatSpeed } from "./src/api/native";
 import { ConnectionsScreen } from "./src/screens/ConnectionsScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
@@ -41,64 +43,64 @@ import type { IconName } from "./src/ui";
 
 interface NavItem {
   id: TabId;
-  label: string;
+  labelKey: TranslationKey;
   icon: IconName;
   section: "top" | "library" | "tools";
   count?: () => number | null;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "dashboard", label: "仪表盘", icon: "gauge", section: "top" },
-  { id: "proxies", label: "策略组", icon: "network", section: "top" },
+  { id: "dashboard", labelKey: "nav.dashboard", icon: "gauge", section: "top" },
+  { id: "proxies", labelKey: "nav.proxies", icon: "network", section: "top" },
   {
     id: "profiles",
-    label: "配置与覆写",
+    labelKey: "nav.profiles",
     icon: "layers",
     section: "library",
     count: () => profiles().length || null,
   },
   {
     id: "connections",
-    label: "实时连接",
+    labelKey: "nav.connections",
     icon: "activity",
     section: "library",
     count: () => telemetry().activeConnections || null,
   },
   {
     id: "logs",
-    label: "运行日志",
+    labelKey: "nav.logs",
     icon: "terminal",
     section: "library",
     count: () => telemetry().logs.length || null,
   },
   {
     id: "rules",
-    label: "分流规则",
+    labelKey: "nav.rules",
     icon: "filter",
     section: "library",
     count: () => rules().length || null,
   },
-  { id: "toolbox", label: "网络工具箱", icon: "wrench", section: "tools" },
-  { id: "settings", label: "设置", icon: "settings", section: "tools" },
+  { id: "toolbox", labelKey: "nav.toolbox", icon: "wrench", section: "tools" },
+  { id: "settings", labelKey: "nav.settings", icon: "settings", section: "tools" },
 ];
 
-const MOBILE_PRIMARY_TABS: Array<{ id: TabId | "more"; label: string; icon: IconName }> = [
-  { id: "dashboard", label: "首页", icon: "gauge" },
-  { id: "proxies", label: "策略", icon: "network" },
-  { id: "connections", label: "连接", icon: "activity" },
-  { id: "profiles", label: "配置", icon: "layers" },
-  { id: "more", label: "更多", icon: "ellipsis" },
+const MOBILE_PRIMARY_TABS: Array<{ id: TabId | "more"; labelKey: TranslationKey; icon: IconName }> = [
+  { id: "dashboard", labelKey: "nav.mobileHome", icon: "gauge" },
+  { id: "proxies", labelKey: "nav.mobileProxies", icon: "network" },
+  { id: "connections", labelKey: "nav.mobileConnections", icon: "activity" },
+  { id: "profiles", labelKey: "nav.mobileProfiles", icon: "layers" },
+  { id: "more", labelKey: "nav.mobileMore", icon: "ellipsis" },
 ];
 
-const PAGE_TITLES: Record<TabId, string> = {
-  dashboard: "仪表盘",
-  proxies: "策略组",
-  profiles: "配置与覆写",
-  connections: "实时连接",
-  logs: "运行日志",
-  rules: "分流规则",
-  toolbox: "网络工具箱",
-  settings: "设置",
+const PAGE_TITLE_KEYS: Record<TabId, TranslationKey> = {
+  dashboard: "nav.dashboard",
+  proxies: "nav.proxies",
+  profiles: "nav.profiles",
+  connections: "nav.connections",
+  logs: "nav.logs",
+  rules: "nav.rules",
+  toolbox: "nav.toolbox",
+  settings: "nav.settings",
 };
 
 function ScreenHost(props: { children: any }) {
@@ -167,7 +169,7 @@ function SidebarNavRow(props: { item: NavItem }) {
               : "font-normal text-sidebar-foreground"
           }`}
         >
-          {props.item.label}
+          {t(props.item.labelKey as any)}
         </Text>
       </View>
       <If when={countVal() !== null}>
@@ -201,7 +203,7 @@ function DesktopShell() {
     if (coreStatus().running) {
       const tab = activeTab();
       if (tab === "proxies") void refreshProxies();
-      else if (tab === "connections") void refreshConnections();
+      else if (tab === "connections") void refreshConnections(true);
       else if (tab === "rules") void refreshRules();
       else void refreshTelemetry();
     }
@@ -210,7 +212,7 @@ function DesktopShell() {
   return (
     <View class="flex-1">
       <View class="flex-1 flex-row">
-        {/* Native macOS Edge-to-Edge Translucent Sidebar (NSVisualEffectMaterial.sidebar) */}
+        {/* Native macOS Edge-to-Edge Translucent Sidebar */}
         <If when={sidebarOpen()}>
           <View
             macos={{
@@ -222,39 +224,36 @@ function DesktopShell() {
             }}
             class="w-[232px] border-r border-sidebar-border"
           >
-            {/* Sidebar TitleBar: padding lives on inner View so TitleBar preserves macOS traffic-light inset */}
             <TitleBar class="h-[52px]">
               <View class="flex-1 flex-row items-center justify-end gap-1.5 px-3">
                 <IconButton
                   icon="sidebar"
-                  accessibilityLabel="收起侧边栏"
+                  accessibilityLabel={t("nav.collapseSidebar")}
                   onPress={toggleSidebar}
                 />
               </View>
             </TitleBar>
 
-            {/* Navigation Sections */}
             <View class="flex-1 px-3 pt-2 gap-0.5">
               <Each of={topItems} key={(item) => item.id}>
                 {(item) => <SidebarNavRow item={item()} />}
               </Each>
 
               <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
-                资源库
+                {t("nav.sectionLibrary")}
               </Text>
               <Each of={libraryItems} key={(item) => item.id}>
                 {(item) => <SidebarNavRow item={item()} />}
               </Each>
 
               <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
-                工具与偏好
+                {t("nav.sectionTools")}
               </Text>
               <Each of={toolItems} key={(item) => item.id}>
                 {(item) => <SidebarNavRow item={item()} />}
               </Each>
             </View>
 
-            {/* Quiet Footer Telemetry Strip */}
             <View class="px-4 py-3 border-t border-sidebar-border gap-1.5">
               <View class="flex-row items-center justify-between">
                 <View class="flex-row items-center gap-1.5">
@@ -264,7 +263,7 @@ function DesktopShell() {
                     }`}
                   />
                   <Text class="text-xs font-medium text-muted-foreground">
-                    {coreStatus().running ? "PacketTunnel" : "未启动"}
+                    {coreStatus().running ? t("status.running") : t("status.stopped")}
                   </Text>
                 </View>
                 <Text class="text-[11px] text-muted-foreground tabular-nums">
@@ -300,12 +299,12 @@ function DesktopShell() {
               <If when={!sidebarOpen()}>
                 <IconButton
                   icon="sidebar"
-                  accessibilityLabel="展开侧边栏"
+                  accessibilityLabel={t("nav.expandSidebar")}
                   onPress={toggleSidebar}
                 />
               </If>
               <Text role="header" class="text-[15px] font-semibold text-foreground">
-                {PAGE_TITLES[activeTab()]}
+                {t(PAGE_TITLE_KEYS[activeTab()] as any)}
               </Text>
             </View>
           </TitleBar>
@@ -314,14 +313,14 @@ function DesktopShell() {
         </View>
       </View>
 
-      {/* Window-anchored Trailing Liquid Glass Toolbar: stays completely stationary when sidebar toggles */}
+      {/* Window-anchored Trailing Liquid Glass Toolbar */}
       <View
         desktop={{ windowDrag: false }}
         class="absolute top-0 right-6 h-[52px] flex-row items-center gap-2"
       >
         <IconButton
           icon="refresh"
-          accessibilityLabel="刷新状态"
+          accessibilityLabel={t("nav.refreshStatus")}
           onPress={handleToolbarRefresh}
         />
 
@@ -330,9 +329,9 @@ function DesktopShell() {
             variant="glass"
             compact
             options={[
-              { value: "rule", label: "规则" },
-              { value: "global", label: "全局" },
-              { value: "direct", label: "直连" },
+              { value: "rule", label: t("mode.rule") },
+              { value: "global", label: t("mode.global") },
+              { value: "direct", label: t("mode.direct") },
             ]}
             value={() => coreStatus().mode}
             onChange={(m) => void switchOutboundMode(m)}
@@ -368,10 +367,9 @@ function MobileShell() {
         paddingBottom: "env(safe-area-inset-bottom)",
       }}
     >
-      {/* iOS Top Navigation Header */}
       <View class="h-12 px-4 flex-row items-center justify-between">
         <Text role="header" class="text-xl font-bold text-foreground">
-          {PAGE_TITLES[activeTab()]}
+          {t(PAGE_TITLE_KEYS[activeTab()] as any)}
         </Text>
         <ToolbarStatusButton
           running={coreStatus().running}
@@ -380,17 +378,16 @@ function MobileShell() {
         />
       </View>
 
-      {/* Secondary Liquid Glass Segmented Switcher for More Section */}
       <If when={isMoreTab() || showMoreMenu()}>
         <View class="px-4 pb-2">
           <SegmentedControl<TabId>
             variant="glass"
             compact
             options={[
-              { value: "logs", label: "日志" },
-              { value: "rules", label: "规则" },
-              { value: "toolbox", label: "工具箱" },
-              { value: "settings", label: "设置" },
+              { value: "logs", label: t("nav.mobileLogs") },
+              { value: "rules", label: t("nav.mobileRules") },
+              { value: "toolbox", label: t("nav.mobileToolbox") },
+              { value: "settings", label: t("nav.mobileSettings") },
             ]}
             value={() => (isMoreTab() ? activeTab() : "rules")}
             onChange={(id) => {
@@ -403,7 +400,6 @@ function MobileShell() {
 
       <ScreenContent />
 
-      {/* iOS 27 Floating Liquid Glass Tab Bar */}
       <View class="px-4 pt-1 pb-2">
         <Tabs
           orientation="horizontal"
@@ -411,7 +407,7 @@ function MobileShell() {
           indicatorClass="inset-y-[4px] rounded-full bg-foreground/10"
           class="flex-row rounded-full p-[4px]"
         >
-          <Each of={MOBILE_PRIMARY_TABS} key={(t) => t.id}>
+          <Each of={MOBILE_PRIMARY_TABS} key={(tItem) => tItem.id}>
             {(tab) => {
               const active = () =>
                 tab().id === "more" ? isMoreTab() : activeTab() === tab().id;
@@ -440,7 +436,7 @@ function MobileShell() {
                       active() ? "text-primary" : "text-muted-foreground"
                     }`}
                   >
-                    {tab().label}
+                    {t(tab().labelKey as any)}
                   </Text>
                 </Tab>
               );
@@ -481,7 +477,7 @@ function StrangerApp() {
 
   const trayKey = computed(() => {
     const st = coreStatus();
-    return `${st.running}|${st.mode}`;
+    return `${locale()}|${st.running}|${st.mode}`;
   });
 
   effect(() => {
@@ -489,32 +485,31 @@ function StrangerApp() {
     trayKey();
     const st = coreStatus();
     Tray.set({
-      tooltip: "Stranger Proxy",
+      tooltip: t("tray.tooltip"),
       title: [{ text: `Stranger · ${traySummaryText()}` }],
       menu: [
         {
-          label: st.running ? "停止代理核心" : "启动代理核心",
+          label: st.running ? t("tray.stopCore") : t("tray.startCore"),
           onSelect: () => void toggleCoreRunning(),
         },
         { type: "separator" },
         {
-          label: "规则模式 (Rule)",
+          label: t("tray.modeRule"),
           checked: st.mode === "rule",
           onSelect: () => void switchOutboundMode("rule"),
         },
         {
-          label: "全局模式 (Global)",
+          label: t("tray.modeGlobal"),
           checked: st.mode === "global",
           onSelect: () => void switchOutboundMode("global"),
         },
         {
-          label: "直连模式 (Direct)",
+          label: t("tray.modeDirect"),
           checked: st.mode === "direct",
           onSelect: () => void switchOutboundMode("direct"),
         },
-
         { type: "separator" },
-        { label: "退出 Stranger", role: "quit" },
+        { label: t("tray.quit"), role: "quit" },
       ],
     });
   });

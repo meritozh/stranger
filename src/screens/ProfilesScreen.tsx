@@ -1,5 +1,6 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
 import type { EditorRef } from "nsh/base";
+import { t } from "nsh/i18n";
 import { api, formatBytes, formatExpireDate, formatTimeAgo } from "../api/native";
 import {
   activeProfileId,
@@ -52,15 +53,15 @@ export function ProfilesScreen() {
   let editorHandle: EditorRef | null = null;
 
   const editorLineCount = computed(() => {
-    const t = editorText();
-    if (!t) return 0;
-    return t.split("\n").length;
+    const txt = editorText();
+    if (!txt) return 0;
+    return txt.split("\n").length;
   });
 
   const handleImportUrl = async () => {
     const url = urlInput().trim();
     if (!url) {
-      showToast("请输入订阅链接", "error");
+      showToast(t("toast.enterSubUrl"), "error");
       return;
     }
     busy.set("import-url");
@@ -72,7 +73,7 @@ export function ProfilesScreen() {
       showUrlModal.set(false);
       urlInput.set("");
       nameInput.set("");
-      showToast("订阅导入成功并已设为当前配置", "success");
+      showToast(t("toast.subImported"), "success");
       await Promise.all([refreshProxies(), refreshRules()]);
     } catch (err) {
       showToast(String(err), "error");
@@ -88,22 +89,22 @@ export function ProfilesScreen() {
     try {
       if (kind === "profile") {
         const res = await api.importProfileLocal(
-          createName().trim() || "本地配置",
+          createName().trim() || t("profiles.defaultLocalName"),
           createYaml(),
         );
         animateLayout("ease");
         profiles.set(res.profiles);
         activeProfileId.set(res.activeProfileId);
-        showToast("已创建本地配置", "success");
+        showToast(t("toast.localProfileCreated"), "success");
       } else {
         const res = await api.createOverride(
-          createName().trim() || "自定义覆写",
+          createName().trim() || t("profiles.defaultOverrideName"),
           createDesc().trim(),
           createYaml(),
         );
         animateLayout("ease");
         overrides.set(res.overrides);
-        showToast("已创建覆写规则并启用", "success");
+        showToast(t("toast.overrideCreated"), "success");
       }
       showCreateModal.set(null);
       await Promise.all([refreshProxies(), refreshRules()]);
@@ -120,7 +121,7 @@ export function ProfilesScreen() {
       const res = await api.activateProfile(id);
       profiles.set(res.profiles);
       activeProfileId.set(res.activeProfileId);
-      showToast("已切换生效配置", "success");
+      showToast(t("toast.profileActivated"), "success");
       await Promise.all([refreshProxies(), refreshRules()]);
     } catch (err) {
       showToast(String(err), "error");
@@ -134,7 +135,7 @@ export function ProfilesScreen() {
     try {
       const res = await api.updateProfile(id);
       profiles.set(res.profiles);
-      showToast("订阅已更新", "success");
+      showToast(t("toast.profileUpdated"), "success");
       await Promise.all([refreshProxies(), refreshRules()]);
     } catch (err) {
       showToast(String(err), "error");
@@ -149,7 +150,7 @@ export function ProfilesScreen() {
       animateLayout("ease");
       profiles.set(res.profiles);
       activeProfileId.set(res.activeProfileId);
-      showToast("已删除配置", "info");
+      showToast(t("toast.profileDeleted"), "info");
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -177,7 +178,10 @@ export function ProfilesScreen() {
       editorTarget.set({
         kind: "preview",
         id: "runtime",
-        title: `合成运行配置 (${preview.nodeCount} 节点 · ${preview.ruleCount} 规则)`,
+        title: t("profiles.mergedTitle", {
+          nodes: preview.nodeCount,
+          rules: preview.ruleCount,
+        }),
         readonly: true,
       });
     } catch (err) {
@@ -198,7 +202,7 @@ export function ProfilesScreen() {
         overrides.set(res.overrides);
       }
       editorTarget.set(null);
-      showToast("YAML 已校验保存并热重载", "success");
+      showToast(t("toast.yamlSaved"), "success");
       await Promise.all([refreshProxies(), refreshRules()]);
     } catch (err) {
       showToast(String(err), "error");
@@ -211,7 +215,7 @@ export function ProfilesScreen() {
     try {
       const res = await api.toggleOverride(id, enabled);
       overrides.set(res.overrides);
-      showToast(enabled ? "覆写已启用" : "覆写已停用", "success");
+      showToast(enabled ? t("toast.overrideEnabled") : t("toast.overrideDisabled"), "success");
       await Promise.all([refreshProxies(), refreshRules()]);
     } catch (err) {
       showToast(String(err), "error");
@@ -233,7 +237,7 @@ export function ProfilesScreen() {
       const res = await api.deleteOverride(id);
       animateLayout("ease");
       overrides.set(res.overrides);
-      showToast("已删除覆写", "info");
+      showToast(t("toast.overrideDeleted"), "info");
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -241,19 +245,23 @@ export function ProfilesScreen() {
 
   return (
     <View class="flex-1 min-h-0">
-      {/* Full-Pane Native YAML Code Editor Workspace */}
       <If
         when={editorTarget()}
         else={
           <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-            {/* Top Mode Switch & Actions */}
             <Card class="p-3.5 gap-3">
               <SegmentedControl<SubTab>
                 options={[
-                  { value: "profiles", label: `配置文件 (${profiles().length})` },
+                  {
+                    value: "profiles",
+                    label: t("profiles.tabProfiles", { count: profiles().length }),
+                  },
                   {
                     value: "overrides",
-                    label: `覆写规则 (${overrides().filter((o) => o.enabled).length}/${overrides().length})`,
+                    label: t("profiles.tabOverrides", {
+                      enabled: overrides().filter((o) => o.enabled).length,
+                      total: overrides().length,
+                    }),
                   },
                 ]}
                 value={subTab}
@@ -264,7 +272,7 @@ export function ProfilesScreen() {
                   when={subTab() === "profiles"}
                   else={
                     <ActionButton
-                      label="新建覆写"
+                      label={t("profiles.newOverride")}
                       icon="plus"
                       variant="primary"
                       size="sm"
@@ -280,14 +288,14 @@ export function ProfilesScreen() {
                   }
                 >
                   <ActionButton
-                    label="订阅链接导入"
+                    label={t("profiles.importSub")}
                     icon="plus"
                     variant="primary"
                     size="sm"
                     onPress={() => showUrlModal.set(true)}
                   />
                   <ActionButton
-                    label="新建本地 YAML"
+                    label={t("profiles.newLocalYaml")}
                     size="sm"
                     onPress={() => {
                       createName.set("");
@@ -300,23 +308,22 @@ export function ProfilesScreen() {
                   />
                 </If>
                 <ActionButton
-                  label="预览最终合成 YAML"
+                  label={t("profiles.previewMerged")}
                   size="sm"
                   onPress={() => void openMergedPreview()}
                 />
               </View>
             </Card>
 
-            {/* Profiles List */}
             <If when={subTab() === "profiles"}>
               <If
                 when={profiles().length > 0}
                 else={
                   <EmptyState
                     icon="layers"
-                    title="还没有配置文件"
-                    description="粘贴 Clash / Stash 订阅链接或新建本地 YAML 配置即可开始使用。"
-                    actionLabel="导入订阅"
+                    title={t("profiles.emptyTitle")}
+                    description={t("profiles.emptyDesc")}
+                    actionLabel={t("profiles.importAction")}
                     onAction={() => showUrlModal.set(true)}
                   />
                 }
@@ -341,15 +348,24 @@ export function ProfilesScreen() {
                                   {p().name}
                                 </Text>
                                 <If when={isActive()}>
-                                  <StatusPill label="使用中" tone="success" />
+                                  <StatusPill label={t("status.inUse")} tone="success" />
                                 </If>
                                 <StatusPill
-                                  label={p().kind === "remote" ? "远程订阅" : "本地配置"}
+                                  label={
+                                    p().kind === "remote"
+                                      ? t("profiles.kindRemote")
+                                      : t("profiles.kindLocal")
+                                  }
                                   tone="neutral"
                                 />
                               </View>
                               <Text class="text-xs text-muted-foreground">
-                                {p().nodeCount} 节点 · {p().groupCount} 策略组 · {p().ruleCount} 规则 · 更新于 {formatTimeAgo(p().updatedAt)}
+                                {t("profiles.metaSummary", {
+                                  nodes: p().nodeCount,
+                                  groups: p().groupCount,
+                                  rules: p().ruleCount,
+                                  time: formatTimeAgo(p().updatedAt),
+                                })}
                               </Text>
                               <If when={p().url}>
                                 <Text class="line-clamp-1 text-[11px] text-muted-foreground">
@@ -363,10 +379,15 @@ export function ProfilesScreen() {
                                 <View class="gap-1.5">
                                   <View class="flex-row items-center justify-between">
                                     <Text class="text-xs text-foreground tabular-nums">
-                                      已用 {formatBytes(info().upload + info().download)} / {formatBytes(info().total)}
+                                      {t("dashboard.subUsage", {
+                                        used: formatBytes(info().upload + info().download),
+                                        total: formatBytes(info().total),
+                                      })}
                                     </Text>
                                     <Text class="text-xs text-muted-foreground">
-                                      到期 {formatExpireDate(info().expire)}
+                                      {t("dashboard.expireAt", {
+                                        date: formatExpireDate(info().expire),
+                                      })}
                                     </Text>
                                   </View>
                                   <ProgressBar value={pct()} />
@@ -379,7 +400,7 @@ export function ProfilesScreen() {
                             <View class="flex-row items-center gap-2 flex-wrap">
                               <If when={!isActive()}>
                                 <ActionButton
-                                  label="启用"
+                                  label={t("common.enable")}
                                   variant="primary"
                                   size="sm"
                                   busy={busy() === `act:${p().id}`}
@@ -388,7 +409,7 @@ export function ProfilesScreen() {
                               </If>
                               <If when={p().kind === "remote"}>
                                 <ActionButton
-                                  label="更新订阅"
+                                  label={t("profiles.updateSub")}
                                   icon="refresh"
                                   size="sm"
                                   busy={busy() === `upd:${p().id}`}
@@ -396,13 +417,13 @@ export function ProfilesScreen() {
                                 />
                               </If>
                               <ActionButton
-                                label="编辑 YAML"
+                                label={t("common.editYaml")}
                                 size="sm"
                                 onPress={() => void openEditor("profile", p().id, p().name)}
                               />
                               <If when={profiles().length > 1}>
                                 <ActionButton
-                                  label="删除"
+                                  label={t("common.delete")}
                                   variant="danger"
                                   size="sm"
                                   onPress={() => void handleDeleteProfile(p().id)}
@@ -418,11 +439,10 @@ export function ProfilesScreen() {
               </If>
             </If>
 
-            {/* Overrides List */}
             <If when={subTab() === "overrides"}>
               <Card class="p-3.5">
                 <Text class="text-xs text-muted-foreground">
-                  覆写 (Overrides) 按从上到下的顺序叠加在当前配置文件之上，支持 prepend-rules / append-rules / dns / hosts / proxy-groups 等语法。远程订阅更新时不会覆盖您的自定义覆写。
+                  {t("profiles.overridesHint")}
                 </Text>
               </Card>
 
@@ -438,11 +458,11 @@ export function ProfilesScreen() {
                                 {o().name}
                               </Text>
                               <If when={o().enabled}>
-                                <StatusPill label="已生效" tone="success" />
+                                <StatusPill label={t("status.enabled")} tone="success" />
                               </If>
                             </View>
                             <Text class="text-xs text-muted-foreground">
-                              {o().description || "自定义 YAML 覆写"}
+                              {o().description || t("dashboard.customOverrideDesc")}
                             </Text>
                           </View>
                           <ToggleSwitch
@@ -454,26 +474,26 @@ export function ProfilesScreen() {
                         <Divider />
                         <View class="flex-row items-center gap-2 flex-wrap">
                           <ActionButton
-                            label="编辑 YAML"
+                            label={t("common.editYaml")}
                             size="sm"
                             onPress={() => void openEditor("override", o().id, o().name)}
                           />
                           <If when={idx() > 0}>
                             <ActionButton
-                              label="上移"
+                              label={t("common.moveUp")}
                               size="sm"
                               onPress={() => void handleMoveOverride(o().id, "up")}
                             />
                           </If>
                           <If when={idx() + 1 < overrides().length}>
                             <ActionButton
-                              label="下移"
+                              label={t("common.moveDown")}
                               size="sm"
                               onPress={() => void handleMoveOverride(o().id, "down")}
                             />
                           </If>
                           <ActionButton
-                            label="删除"
+                            label={t("common.delete")}
                             variant="danger"
                             size="sm"
                             onPress={() => void handleDeleteOverride(o().id)}
@@ -490,12 +510,11 @@ export function ProfilesScreen() {
       >
         {(target) => (
           <View class="flex-1 min-h-0 px-6 pt-1 pb-5 gap-3">
-            {/* Editor Workspace Header Bar */}
             <Card class="p-3 gap-2.5">
               <View class="flex-row items-center justify-between gap-3 flex-wrap">
                 <View class="flex-row items-center gap-2.5 flex-1 min-w-[200px]">
                   <ActionButton
-                    label="返回列表"
+                    label={t("common.backToList")}
                     size="sm"
                     onPress={() => editorTarget.set(null)}
                   />
@@ -505,7 +524,11 @@ export function ProfilesScreen() {
                         {target().title}
                       </Text>
                       <StatusPill
-                        label={target().readonly ? "只读预览" : `YAML · ${editorLineCount()} 行`}
+                        label={
+                          target().readonly
+                            ? t("profiles.readonlyPreview")
+                            : t("profiles.yamlLines", { lines: editorLineCount() })
+                        }
                         tone={target().readonly ? "neutral" : "primary"}
                       />
                     </View>
@@ -514,13 +537,13 @@ export function ProfilesScreen() {
 
                 <View class="flex-row items-center gap-2">
                   <ActionButton
-                    label={editorSoftWrap() ? "取消换行" : "自动换行"}
+                    label={editorSoftWrap() ? t("profiles.wrapOn") : t("profiles.wrapOff")}
                     size="sm"
                     onPress={() => editorSoftWrap.update((v) => !v)}
                   />
                   <If when={!target().readonly}>
                     <ActionButton
-                      label="保存并热重载"
+                      label={t("profiles.saveAndReload")}
                       variant="primary"
                       size="sm"
                       busy={busy() === "save-yaml"}
@@ -530,23 +553,22 @@ export function ProfilesScreen() {
                 </View>
               </View>
 
-              {/* Inline Search Bar inside YAML Editor */}
               <View class="flex-row items-center gap-2">
                 <TextField
                   search
                   value={editorSearch()}
                   onChange={(v) => editorSearch.set(v)}
-                  placeholder="在 YAML 中查找节点、域名或规则…"
+                  placeholder={t("profiles.findPlaceholder")}
                   class="flex-1"
                 />
                 <If when={editorSearch().trim().length > 0}>
                   <ActionButton
-                    label="上一个"
+                    label={t("profiles.findPrev")}
                     size="sm"
                     onPress={() => editorHandle?.run("findPrevious")}
                   />
                   <ActionButton
-                    label="下一个"
+                    label={t("profiles.findNext")}
                     size="sm"
                     onPress={() => editorHandle?.run("findNext")}
                   />
@@ -554,7 +576,6 @@ export function ProfilesScreen() {
               </View>
             </Card>
 
-            {/* Full-Height Native Code Editor (nsh/base Editor with YAML syntax highlighting & line numbers) */}
             <CodeEditor
               value={editorText()}
               onChange={(v) => editorText.set(v)}
@@ -569,31 +590,33 @@ export function ProfilesScreen() {
         )}
       </If>
 
-      {/* Import Subscription URL Dialog */}
       <ModalDialog
         open={showUrlModal()}
         onClose={() => showUrlModal.set(false)}
-        accessibilityLabel="从 URL 导入订阅"
+        accessibilityLabel={t("profiles.importModalTitle")}
       >
-        <SectionHeader title="从 URL 导入订阅" subtitle="兼容 Clash / Mihomo / Stash YAML 订阅链接" />
+        <SectionHeader
+          title={t("profiles.importModalTitle")}
+          subtitle={t("profiles.importModalSub")}
+        />
         <View class="gap-3">
           <TextField
-            label="订阅链接 *"
+            label={t("profiles.subUrlLabel")}
             value={urlInput()}
             onChange={(v) => urlInput.set(v)}
-            placeholder="https://example.com/subscribe?token=..."
+            placeholder={t("profiles.subUrlPlaceholder")}
           />
           <TextField
-            label="备注名称（可选）"
+            label={t("profiles.remarkLabel")}
             value={nameInput()}
             onChange={(v) => nameInput.set(v)}
-            placeholder="自动识别订阅名称或自定义"
+            placeholder={t("profiles.remarkPlaceholder")}
           />
         </View>
         <View class="flex-row justify-end gap-2">
-          <ActionButton label="取消" onPress={() => showUrlModal.set(false)} />
+          <ActionButton label={t("common.cancel")} onPress={() => showUrlModal.set(false)} />
           <ActionButton
-            label="导入并启用"
+            label={t("profiles.importAndActivate")}
             variant="primary"
             busy={busy() === "import-url"}
             onPress={() => void handleImportUrl()}
@@ -601,29 +624,32 @@ export function ProfilesScreen() {
         </View>
       </ModalDialog>
 
-      {/* Create Local Profile / Override Dialog */}
       <ModalDialog
         open={showCreateModal() !== null}
         onClose={() => showCreateModal.set(null)}
         maxWidthClass="max-w-2xl"
-        accessibilityLabel="新建配置或覆写"
+        accessibilityLabel={t("profiles.createProfileTitle")}
       >
         <SectionHeader
-          title={showCreateModal() === "override" ? "新建覆写规则" : "新建本地配置文件"}
+          title={
+            showCreateModal() === "override"
+              ? t("profiles.createOverrideTitle")
+              : t("profiles.createProfileTitle")
+          }
         />
         <View class="gap-3">
           <TextField
-            label="名称"
+            label={t("profiles.nameLabel")}
             value={createName()}
             onChange={(v) => createName.set(v)}
-            placeholder="名称"
+            placeholder={t("profiles.namePlaceholder")}
           />
           <If when={showCreateModal() === "override"}>
             <TextField
-              label="说明（可选）"
+              label={t("profiles.descLabel")}
               value={createDesc()}
               onChange={(v) => createDesc.set(v)}
-              placeholder="简短描述此覆写的用途"
+              placeholder={t("profiles.descPlaceholder")}
             />
           </If>
           <CodeEditor
@@ -634,9 +660,9 @@ export function ProfilesScreen() {
           />
         </View>
         <View class="flex-row justify-end gap-2">
-          <ActionButton label="取消" onPress={() => showCreateModal.set(null)} />
+          <ActionButton label={t("common.cancel")} onPress={() => showCreateModal.set(null)} />
           <ActionButton
-            label="保存"
+            label={t("common.save")}
             variant="primary"
             busy={busy() === "create"}
             onPress={() => void handleCreateSubmit()}

@@ -29,6 +29,8 @@ pub struct AppSettings {
     pub vpn_on_demand: bool,
     #[serde(default = "default_theme")]
     pub theme: String, // "system" | "light" | "dark"
+    #[serde(default = "default_language")]
+    pub language: String, // "system" | "zh" | "en"
     #[serde(default = "default_core_repo")]
     pub core_repo: String,
     #[serde(default = "default_test_url")]
@@ -46,6 +48,7 @@ fn default_outbound_mode() -> String { "rule".into() }
 fn default_log_level() -> String { "info".into() }
 fn default_tun_stack() -> String { "gvisor".into() }
 fn default_theme() -> String { "system".into() }
+fn default_language() -> String { "system".into() }
 fn default_core_repo() -> String { "meritozh/stranger-core".into() }
 fn default_test_url() -> String { "https://www.gstatic.com/generate_204".into() }
 
@@ -65,6 +68,7 @@ impl Default for AppSettings {
             tun_stack: default_tun_stack(),
             vpn_on_demand: false,
             theme: default_theme(),
+            language: default_language(),
             core_repo: default_core_repo(),
             latency_test_url: default_test_url(),
             active_profile_id: None,

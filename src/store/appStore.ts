@@ -1,9 +1,11 @@
 import { batch, setColorScheme, signal } from "nsh";
+import { setLocale, t } from "nsh/i18n";
 import { api } from "../api/native";
 import type {
   AppSettings,
   ConnectionItem,
   CoreStatus,
+  LanguageChoice,
   OutboundMode,
   OverrideMeta,
   ProfileMeta,
@@ -50,6 +52,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   tunStack: "gvisor",
   vpnOnDemand: false,
   theme: "system",
+  language: "system",
   coreRepo: "meritozh/stranger-core",
   latencyTestUrl: "https://www.gstatic.com/generate_204",
   activeProfileId: null,
@@ -94,6 +97,10 @@ export const toastNotice = signal<ToastNotice | null>(null);
 let toastSeq = 1;
 let toastTimer: number | undefined;
 
+export function applyLanguage(lang: LanguageChoice) {
+  setLocale(lang === "system" ? null : lang);
+}
+
 export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
   const id = toastSeq++;
   toastNotice.set({ id, message, tone });
@@ -119,10 +126,11 @@ export async function refreshStatusAndSettings() {
       overrides.set(ovrRes.overrides);
     });
     setColorScheme(cfg.theme);
+    applyLanguage(cfg.language ?? "system");
     const st = await api.status();
     coreStatus.set(st);
   } catch (err) {
-    showToast(`初始化状态失败: ${String(err)}`, "error");
+    showToast(t("toast.initFailed", { err: String(err) }), "error");
   }
 }
 
@@ -186,10 +194,10 @@ export async function toggleCoreRunning() {
     const st = currentlyRunning ? await api.stopCore() : await api.startCore();
     coreStatus.set(st);
     if (st.running) {
-      showToast("代理核心已启动", "success");
+      showToast(t("toast.coreStarted"), "success");
       await Promise.all([refreshProxies(), refreshRules(), refreshTelemetry()]);
     } else {
-      showToast("代理核心已停止", "info");
+      showToast(t("toast.coreStopped"), "info");
       batch(() => {
         proxiesMap.set({});
         connections.set([]);
@@ -209,18 +217,17 @@ export async function switchOutboundMode(mode: OutboundMode) {
       coreStatus.set(st);
       appSettings.update((s) => ({ ...s, outboundMode: mode }));
     });
-    const labels: Record<OutboundMode, string> = {
-      rule: "规则模式",
-      global: "全局模式",
-      direct: "直连模式",
-    };
-    showToast(`已切换至${labels[mode]}`, "success");
+    const modeLabel =
+      mode === "global"
+        ? t("mode.globalFull")
+        : mode === "direct"
+          ? t("mode.directFull")
+          : t("mode.ruleFull");
+    showToast(t("toast.modeSwitched", { mode: modeLabel }), "success");
   } catch (err) {
-    showToast(`切换模式失败: ${String(err)}`, "error");
+    showToast(t("toast.modeSwitchFailed", { err: String(err) }), "error");
   }
 }
-
-
 
 export async function selectProxyNode(group: string, name: string) {
   try {
@@ -230,9 +237,9 @@ export async function selectProxyNode(group: string, name: string) {
       if (!target) return prev;
       return { ...prev, [group]: { ...target, now: name } };
     });
-    showToast(`${group} → ${name}`, "success");
+    showToast(t("toast.nodeSelected", { group, name }), "success");
   } catch (err) {
-    showToast(`切换节点失败: ${String(err)}`, "error");
+    showToast(t("toast.nodeSelectFailed", { err: String(err) }), "error");
   }
 }
 
@@ -252,9 +259,9 @@ export async function testGroupNodesDelay(group: string) {
     const res = await api.testGroupDelay(group);
     delayOverrides.update((m) => ({ ...m, ...res }));
     await refreshProxies();
-    showToast(`${group} 测速完成`, "success");
+    showToast(t("toast.groupDelayDone", { group }), "success");
   } catch (err) {
-    showToast(`测速失败: ${String(err)}`, "error");
+    showToast(t("toast.delayTestFailed", { err: String(err) }), "error");
   } finally {
     busyAction.set(null);
   }
@@ -262,19 +269,25 @@ export async function testGroupNodesDelay(group: string) {
 
 export async function updateAppSettings(patch: Partial<AppSettings>) {
   try {
+    if (patch.language) applyLanguage(patch.language);
+    if (patch.theme) setColorScheme(patch.theme);
     const updated = await api.updateSettings(patch);
     appSettings.set(updated);
-    if (patch.theme) setColorScheme(patch.theme);
     await refreshStatusAndSettings();
-    showToast("设置已保存", "success");
+    showToast(t("toast.settingsSaved"), "success");
   } catch (err) {
-    showToast(`保存设置失败: ${String(err)}`, "error");
+    showToast(t("toast.settingsSaveFailed", { err: String(err) }), "error");
   }
 }
 
 export function traySummaryText(): string {
   const st = coreStatus();
-  if (!st.running) return "未运行";
-  const modeLabel = st.mode === "global" ? "全局" : st.mode === "direct" ? "直连" : "规则";
-  return `运行中 · ${modeLabel}`;
+  if (!st.running) return t("tray.summaryStopped");
+  const modeLabel =
+    st.mode === "global"
+      ? t("mode.global")
+      : st.mode === "direct"
+        ? t("mode.direct")
+        : t("mode.rule");
+  return t("tray.summaryRunning", { mode: modeLabel });
 }

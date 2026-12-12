@@ -1,4 +1,5 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import { showToast, telemetry } from "../store/appStore";
 import {
@@ -39,7 +40,7 @@ export function LogsScreen() {
 
   const handleClearLogs = async () => {
     await api.clearLogs();
-    showToast("日志已清空", "info");
+    showToast(t("toast.logsCleared"), "info");
   };
 
   const levelTone = (lvl: string) => {
@@ -57,16 +58,15 @@ export function LogsScreen() {
 
   return (
     <View class="flex-1 min-h-0">
-      {/* Clean Single-Row Filter & Search Bar */}
       <View class="h-12 px-6 flex-row items-center justify-between gap-3 border-b border-border">
         <View class="w-72">
           <SegmentedControl<LogFilter>
             compact
             options={[
-              { value: "all", label: "全部" },
-              { value: "info", label: "Info" },
-              { value: "warning", label: "Warn" },
-              { value: "error", label: "Error" },
+              { value: "all", label: t("logs.levelAll") },
+              { value: "info", label: t("logs.levelInfo") },
+              { value: "warning", label: t("logs.levelWarn") },
+              { value: "error", label: t("logs.levelError") },
             ]}
             value={logLevel}
             onChange={(v) => logLevel.set(v)}
@@ -78,26 +78,25 @@ export function LogsScreen() {
             search
             value={query()}
             onChange={(v) => query.set(v)}
-            placeholder="按关键词搜索内核日志…"
+            placeholder={t("logs.searchPlaceholder")}
             class="w-64"
           />
           <ActionButton
-            label="清空日志"
+            label={t("logs.clearLogs")}
             size="sm"
             onPress={() => void handleClearLogs()}
           />
         </View>
       </View>
 
-      {/* Log Stream Body */}
       <Scroll class="flex-1" contentClass="px-6 py-4 pb-10">
         <If
           when={filteredLogs().length > 0}
           else={
             <EmptyState
               icon="terminal"
-              title="暂无运行日志"
-              description="启动 PacketTunnel 扩展后，mihomo 内核的实时运行日志、规则匹配与诊断记录将显示在这里。"
+              title={t("logs.emptyTitle")}
+              description={t("logs.emptyDesc")}
             />
           }
         >

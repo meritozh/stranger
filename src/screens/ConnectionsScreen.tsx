@@ -1,6 +1,7 @@
 import { computed, platform, Scroll, signal, Text, View } from "nsh";
 import { Button, DataTable } from "nsh/base";
 import type { DataTableColumn, DataTableSort } from "nsh/base";
+import { t } from "nsh/i18n";
 import { api, formatBytes, formatSpeed } from "../api/native";
 import {
   connections,
@@ -47,7 +48,7 @@ function processDisplayName(c: ConnectionItem): string {
     const parts = path.split("/");
     return parts[parts.length - 1] || path;
   }
-  return "Unknown";
+  return t("common.unknownProcess");
 }
 
 function hostDisplayName(c: ConnectionItem): string {
@@ -72,21 +73,6 @@ function formatRuleSummary(c: ConnectionItem): string {
   return `${policy} (${rulePart})`;
 }
 
-const TABLE_COLUMNS: DataTableColumn[] = [
-  { key: "seq", title: "ID", width: 52, align: "end", sortable: true },
-  { key: "process", title: "进程", width: 150, sortable: true },
-  { key: "host", title: "主机", width: 190, sortable: true },
-  { key: "time", title: "时间", width: 78, sortable: true },
-  { key: "status", title: "状态", width: 68, sortable: true },
-  { key: "rule", title: "命中规则", width: 200, sortable: true },
-  { key: "uploadSpeed", title: "上传速率", width: 88, align: "end", sortable: true },
-  { key: "downloadSpeed", title: "下载速率", width: 88, align: "end", sortable: true },
-  { key: "upTotal", title: "总上传", width: 84, align: "end", sortable: true },
-  { key: "downTotal", title: "总下载", width: 84, align: "end", sortable: true },
-  { key: "inbound", title: "入站", width: 76 },
-  { key: "network", title: "协议", width: 60 },
-];
-
 export function ConnectionsScreen() {
   const groupMode = signal<GroupMode>("process");
   const selectedGroupKey = signal<string | null>(null);
@@ -94,6 +80,21 @@ export function ConnectionsScreen() {
   const query = signal("");
   const sort = signal<DataTableSort | null>({ key: "seq", direction: "descending" });
   const selectedConnId = signal<string | null>(null);
+
+  const tableColumns = computed<DataTableColumn[]>(() => [
+    { key: "seq", title: t("connections.colId"), width: 54, align: "end", sortable: true },
+    { key: "process", title: t("connections.colProcess"), width: 150, sortable: true },
+    { key: "host", title: t("connections.colHost"), width: 190, sortable: true },
+    { key: "time", title: t("connections.colTime"), width: 78, sortable: true },
+    { key: "status", title: t("connections.colStatus"), width: 72, sortable: true },
+    { key: "rule", title: t("connections.colRule"), width: 200, sortable: true },
+    { key: "uploadSpeed", title: t("connections.colUpSpeed"), width: 88, align: "end", sortable: true },
+    { key: "downloadSpeed", title: t("connections.colDownSpeed"), width: 88, align: "end", sortable: true },
+    { key: "upTotal", title: t("connections.colUpTotal"), width: 84, align: "end", sortable: true },
+    { key: "downTotal", title: t("connections.colDownTotal"), width: 84, align: "end", sortable: true },
+    { key: "inbound", title: t("connections.colInbound"), width: 76 },
+    { key: "network", title: t("connections.colProtocol"), width: 68 },
+  ]);
 
   const groupFacets = computed(() => {
     const mode = groupMode();
@@ -187,7 +188,7 @@ export function ConnectionsScreen() {
       process: processDisplayName(c),
       host: hostDisplayName(c),
       time: formatClock(c.start),
-      status: c.status === "active" ? "活跃" : "已关闭",
+      status: c.status === "active" ? t("status.active") : t("status.closed"),
       rule: formatRuleSummary(c),
       uploadSpeed: formatSpeed(c.uploadSpeed),
       downloadSpeed: formatSpeed(c.downloadSpeed),
@@ -217,7 +218,7 @@ export function ConnectionsScreen() {
     try {
       await api.closeAllConnections();
       await refreshConnections(true);
-      showToast("已断开全部活跃连接", "info");
+      showToast(t("toast.allConnsClosed"), "info");
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -227,7 +228,7 @@ export function ConnectionsScreen() {
     try {
       await api.clearClosedConnections();
       await refreshConnections(true);
-      showToast("已清空历史记录", "info");
+      showToast(t("toast.closedHistoryCleared"), "info");
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -237,7 +238,7 @@ export function ConnectionsScreen() {
     try {
       await api.closeConnection(id);
       await refreshConnections(true);
-      showToast("已断开该连接", "info");
+      showToast(t("toast.connClosed"), "info");
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -245,15 +246,14 @@ export function ConnectionsScreen() {
 
   return (
     <View class="flex-1 min-h-0 flex-row border-t border-border">
-      {/* Left Process / Host Filter Sidebar (aligned single-hairline top bar!) */}
       <If when={platform.desktop}>
         <View class="w-52 border-r border-border bg-card/45 flex-col">
           <View class="h-12 px-2.5 justify-center border-b border-border">
             <SegmentedControl<GroupMode>
               compact
               options={[
-                { value: "process", label: "按进程" },
-                { value: "host", label: "按主机" },
+                { value: "process", label: t("connections.byProcess") },
+                { value: "host", label: t("connections.byHost") },
               ]}
               value={groupMode}
               onChange={(m) => {
@@ -265,7 +265,9 @@ export function ConnectionsScreen() {
 
           <Scroll class="flex-1" contentClass="p-2 gap-0.5">
             <Text class="px-2.5 pt-1 pb-1 text-[11px] font-semibold text-muted-foreground">
-              {groupMode() === "process" ? "客户端进程" : "目标主机"}
+              {groupMode() === "process"
+                ? t("connections.facetProcesses")
+                : t("connections.facetHosts")}
             </Text>
 
             <Button
@@ -282,7 +284,7 @@ export function ConnectionsScreen() {
                     : "font-medium text-foreground"
                 }`}
               >
-                全部
+                {t("common.all")}
               </Text>
               <Text
                 class={`text-[11px] tabular-nums ${
@@ -337,26 +339,24 @@ export function ConnectionsScreen() {
 
           <View class="px-3 py-2.5 border-t border-border gap-0.5">
             <Text class="text-[11px] text-muted-foreground tabular-nums">
-              累计下行 {formatBytes(connectionsTotals().down)}
+              {t("connections.totalDown", { bytes: formatBytes(connectionsTotals().down) })}
             </Text>
             <Text class="text-[11px] text-muted-foreground tabular-nums">
-              累计上行 {formatBytes(connectionsTotals().up)}
+              {t("connections.totalUp", { bytes: formatBytes(connectionsTotals().up) })}
             </Text>
           </View>
         </View>
       </If>
 
-      {/* Right Pane: Aligned Clean Single-Row Toolbar + Virtualized DataTable + Bottom Inspector */}
       <View class="flex-1 min-w-0 min-h-0">
-        {/* Clean Single-Row Filter & Action Bar (same h-12 as left pane header!) */}
         <View class="h-12 px-4 flex-row items-center justify-between gap-3 border-b border-border">
-          <View class="w-56">
+          <View class="w-60">
             <SegmentedControl<StatusFilter>
               compact
               options={[
-                { value: "all", label: "全部" },
-                { value: "active", label: `活跃 ${activeCount()}` },
-                { value: "closed", label: `关闭 ${closedCount()}` },
+                { value: "all", label: t("common.all") },
+                { value: "active", label: t("connections.filterActive", { count: activeCount() }) },
+                { value: "closed", label: t("connections.filterClosed", { count: closedCount() }) },
               ]}
               value={statusFilter}
               onChange={(v) => statusFilter.set(v)}
@@ -368,24 +368,24 @@ export function ConnectionsScreen() {
               search
               value={query()}
               onChange={(v) => query.set(v)}
-              placeholder="搜索进程、主机、规则、链路…"
+              placeholder={t("connections.searchPlaceholder")}
               class="flex-1 max-w-[260px]"
             />
             <ActionButton
-              label={connectionsPaused() ? "继续" : "暂停"}
+              label={connectionsPaused() ? t("connections.resume") : t("connections.pause")}
               icon={connectionsPaused() ? "play" : "stop"}
               size="sm"
               onPress={() => connectionsPaused.update((v) => !v)}
             />
             <If when={closedCount() > 0}>
               <ActionButton
-                label="清历史"
+                label={t("connections.clearHistory")}
                 size="sm"
                 onPress={() => void handleClearClosed()}
               />
             </If>
             <ActionButton
-              label="断开全部"
+              label={t("connections.closeAll")}
               variant="danger"
               size="sm"
               onPress={() => void handleCloseAll()}
@@ -393,10 +393,9 @@ export function ConnectionsScreen() {
           </View>
         </View>
 
-        {/* Native Virtualized DataTable */}
         <View class="flex-1 min-h-0">
           <DataTable<TableRow>
-            columns={TABLE_COLUMNS}
+            columns={tableColumns()}
             data={tableRows()}
             stripe
             resizableColumns
@@ -436,15 +435,14 @@ export function ConnectionsScreen() {
             empty={
               <EmptyState
                 icon="activity"
-                title="暂无连接记录"
-                description="启动代理并产生网络流量后，这里会按进程与主机实时展示每个连接的命中规则、实时速率、总流量、协议与状态。"
+                title={t("connections.emptyTitle")}
+                description={t("connections.emptyDesc")}
               />
             }
             class="flex-1"
           />
         </View>
 
-        {/* Bottom Inspector Panel (Stash Mac style) */}
         <If when={selectedConn()}>
           {(conn) => (
             <View class="border-t border-border bg-card px-5 py-3.5 gap-3">
@@ -459,7 +457,7 @@ export function ConnectionsScreen() {
                         {processDisplayName(conn())}
                       </Text>
                       <StatusPill
-                        label={conn().status === "active" ? "活跃" : "已关闭"}
+                        label={conn().status === "active" ? t("status.active") : t("status.closed")}
                         tone={conn().status === "active" ? "success" : "neutral"}
                       />
                       <Text class="text-[11px] text-muted-foreground tabular-nums">
@@ -478,14 +476,14 @@ export function ConnectionsScreen() {
                 <View class="flex-row items-center gap-2">
                   <If when={conn().status === "active"}>
                     <ActionButton
-                      label="断开连接"
+                      label={t("connections.closeOne")}
                       variant="danger"
                       size="sm"
                       onPress={() => void handleCloseOne(conn().id)}
                     />
                   </If>
                   <ActionButton
-                    label="收起详情"
+                    label={t("connections.hideInspector")}
                     variant="ghost"
                     size="sm"
                     onPress={() => selectedConnId.set(null)}
@@ -494,36 +492,36 @@ export function ConnectionsScreen() {
               </View>
 
               <View class="flex-row flex-wrap gap-2.5">
-                <InspectorBox title="基础信息">
+                <InspectorBox title={t("connections.boxInfo")}>
                   <DetailRow
-                    label="入站类型"
+                    label={t("connections.inboundType")}
                     value={(conn().metadata.type || "TUN").toUpperCase()}
                   />
                   <DetailRow
-                    label="网络协议"
+                    label={t("connections.networkProto")}
                     value={(conn().metadata.network || "TCP").toUpperCase()}
                   />
-                  <DetailRow label="开始时间" value={formatClock(conn().start)} />
+                  <DetailRow label={t("connections.startTime")} value={formatClock(conn().start)} />
                 </InspectorBox>
 
-                <InspectorBox title="流量与速率">
+                <InspectorBox title={t("connections.boxTraffic")}>
                   <DetailRow
-                    label="实时速率"
+                    label={t("connections.liveSpeed")}
                     value={`↑ ${formatSpeed(conn().uploadSpeed)} · ↓ ${formatSpeed(conn().downloadSpeed)}`}
                   />
                   <DetailRow
-                    label="峰值速率"
+                    label={t("connections.peakSpeed")}
                     value={`↑ ${formatSpeed(conn().maxUploadSpeed)} · ↓ ${formatSpeed(conn().maxDownloadSpeed)}`}
                   />
                   <DetailRow
-                    label="累计流量"
+                    label={t("connections.totalTraffic")}
                     value={`↑ ${formatBytes(conn().upload)} · ↓ ${formatBytes(conn().download)}`}
                   />
                 </InspectorBox>
 
-                <InspectorBox title="分流与链路">
+                <InspectorBox title={t("connections.boxRouting")}>
                   <DetailRow
-                    label="命中规则"
+                    label={t("connections.matchedRule")}
                     value={
                       conn().rulePayload
                         ? `${conn().rule} (${conn().rulePayload})`
@@ -531,23 +529,26 @@ export function ConnectionsScreen() {
                     }
                   />
                   <DetailRow
-                    label="代理链路"
+                    label={t("connections.proxyChain")}
                     value={[...conn().chains].reverse().join(" → ") || "DIRECT"}
                   />
-                  <DetailRow label="DNS 模式" value={conn().metadata.dnsMode || "-"} />
+                  <DetailRow
+                    label={t("connections.dnsMode")}
+                    value={conn().metadata.dnsMode || "-"}
+                  />
                 </InspectorBox>
 
-                <InspectorBox title="地址信息">
+                <InspectorBox title={t("connections.boxAddress")}>
                   <DetailRow
-                    label="源地址"
+                    label={t("connections.sourceAddr")}
                     value={`${conn().metadata.sourceIP || "-"}:${conn().metadata.sourcePort || "-"}`}
                   />
                   <DetailRow
-                    label="目标 IP"
+                    label={t("connections.destIp")}
                     value={`${conn().metadata.destinationIP || "-"}:${conn().metadata.destinationPort || "-"}`}
                   />
                   <DetailRow
-                    label="进程路径"
+                    label={t("connections.processPath")}
                     value={conn().metadata.processPath || processDisplayName(conn())}
                   />
                 </InspectorBox>

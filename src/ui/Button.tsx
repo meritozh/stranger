@@ -1,4 +1,5 @@
 import { Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import type { ViewStyle } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Icon } from "./Icon";
@@ -134,14 +135,14 @@ export function ToolbarStatusButton(props: {
     <BaseButton
       disabled={props.busy}
       busy={props.busy}
-      accessibilityLabel={props.running ? "停止代理" : "启动代理"}
+      accessibilityLabel={props.running ? t("dashboard.stopProxy") : t("dashboard.startProxy")}
       onPress={props.onPress}
       style={GLASS_INTERACTIVE}
       class="h-8 px-3.5 rounded-full flex-row items-center justify-center gap-2 transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
     >
       <View class={`size-2 rounded-full ${props.running ? "bg-success" : "bg-muted-foreground/50"}`} />
       <Text class="text-xs font-semibold text-foreground">
-        {props.busy ? "处理中…" : props.running ? "运行中" : "未启动"}
+        {props.busy ? t("status.processing") : props.running ? t("status.running") : t("status.stopped")}
       </Text>
     </BaseButton>
   );

@@ -1,4 +1,5 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { formatVpnStatus } from "../api/native";
 import {
   appSettings,
@@ -6,7 +7,7 @@ import {
   refreshStatusAndSettings,
   updateAppSettings,
 } from "../store/appStore";
-import type { ControllerMode, ThemeChoice, TunStack } from "../types";
+import type { ControllerMode, LanguageChoice, ThemeChoice, TunStack } from "../types";
 import {
   ActionButton,
   Card,
@@ -51,11 +52,44 @@ export function SettingsScreen() {
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+      {/* Appearance & Language */}
+      <Card class="gap-3">
+        <SectionHeader title={t("settings.appearanceTitle")} />
+        <View class="gap-1.5">
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("settings.languageLabel")}
+          </Text>
+          <SegmentedControl<LanguageChoice>
+            options={[
+              { value: "system", label: t("settings.langSystem") },
+              { value: "zh", label: t("settings.langZh") },
+              { value: "en", label: t("settings.langEn") },
+            ]}
+            value={() => appSettings().language ?? "system"}
+            onChange={(v) => void updateAppSettings({ language: v })}
+          />
+        </View>
+        <View class="gap-1.5">
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("settings.themeLabel")}
+          </Text>
+          <SegmentedControl<ThemeChoice>
+            options={[
+              { value: "system", label: t("settings.themeSystem") },
+              { value: "light", label: t("settings.themeLight") },
+              { value: "dark", label: t("settings.themeDark") },
+            ]}
+            value={() => appSettings().theme}
+            onChange={(v) => void updateAppSettings({ theme: v })}
+          />
+        </View>
+      </Card>
+
       {/* Core & Controller */}
       <Card class="gap-3">
         <SectionHeader
-          title="代理核心与控制器"
-          subtitle="内核以 LibMihomo.xcframework 内置在 PacketTunnel 扩展中，同时支持远程控制器模式"
+          title={t("settings.coreTitle")}
+          subtitle={t("settings.coreSub")}
           right={
             <StatusPill
               label={
@@ -69,11 +103,13 @@ export function SettingsScreen() {
         />
 
         <View class="gap-1.5">
-          <Text class="text-xs font-medium text-muted-foreground">运行模式</Text>
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("settings.runMode")}
+          </Text>
           <SegmentedControl<ControllerMode>
             options={[
-              { value: "local", label: "本机 PacketTunnel 扩展" },
-              { value: "remote", label: "远程控制器 (LAN / Remote)" },
+              { value: "local", label: t("settings.modeLocal") },
+              { value: "remote", label: t("settings.modeRemote") },
             ]}
             value={() => appSettings().controllerMode}
             onChange={(m) => void updateAppSettings({ controllerMode: m })}
@@ -82,14 +118,14 @@ export function SettingsScreen() {
 
         <View class="flex-row flex-wrap gap-3">
           <TextField
-            label="控制器主机"
+            label={t("settings.ctrlHost")}
             value={ctrlHostText()}
             onChange={(v) => ctrlHostText.set(v)}
             placeholder="127.0.0.1"
             class="flex-1 min-w-[200px]"
           />
           <TextField
-            label="控制器端口"
+            label={t("settings.ctrlPort")}
             value={ctrlPortText()}
             onChange={(v) => ctrlPortText.set(v)}
             placeholder="9090"
@@ -98,15 +134,15 @@ export function SettingsScreen() {
         </View>
 
         <TextField
-          label="Controller Secret（可选）"
+          label={t("settings.ctrlSecret")}
           value={ctrlSecretText()}
           onChange={(v) => ctrlSecretText.set(v)}
-          placeholder="留空表示无密钥"
+          placeholder={t("settings.ctrlSecretPlaceholder")}
           masked
         />
 
         <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
-          <Text class="text-xs font-medium text-foreground">App Group 共享配置目录</Text>
+          <Text class="text-xs font-medium text-foreground">{t("settings.sharedDir")}</Text>
           <Text class="text-[11px] text-muted-foreground">
             {coreStatus().dataDir || "group.io.augite.stranger"}
           </Text>
@@ -116,20 +152,20 @@ export function SettingsScreen() {
       {/* TUN & Proxy Network Options */}
       <Card class="gap-3">
         <SectionHeader
-          title="代理端口与 TUN 参数"
-          subtitle="修改后立即同步至 PacketTunnel 扩展与运行配置"
+          title={t("settings.networkTitle")}
+          subtitle={t("settings.networkSub")}
         />
 
         <View class="flex-row flex-wrap gap-3">
           <TextField
-            label="Mixed 端口 (HTTP + SOCKS5)"
+            label={t("settings.mixedPort")}
             value={mixedPortText()}
             onChange={(v) => mixedPortText.set(v)}
             placeholder="7890"
             class="flex-1 min-w-[200px]"
           />
           <TextField
-            label="核心 CI 仓库 (GitHub)"
+            label={t("settings.coreRepo")}
             value={coreRepoText()}
             onChange={(v) => coreRepoText.set(v)}
             placeholder="meritozh/stranger-core"
@@ -138,19 +174,21 @@ export function SettingsScreen() {
         </View>
 
         <TextField
-          label="延迟测速地址"
+          label={t("settings.testUrl")}
           value={testUrlText()}
           onChange={(v) => testUrlText.set(v)}
           placeholder="https://www.gstatic.com/generate_204"
         />
 
         <View class="gap-1.5">
-          <Text class="text-xs font-medium text-muted-foreground">TUN 协议栈 (Stack)</Text>
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("settings.tunStack")}
+          </Text>
           <SegmentedControl<TunStack>
             options={[
-              { value: "gvisor", label: "gVisor (推荐)" },
-              { value: "mixed", label: "Mixed" },
-              { value: "system", label: "System" },
+              { value: "gvisor", label: t("settings.stackGvisor") },
+              { value: "mixed", label: t("settings.stackMixed") },
+              { value: "system", label: t("settings.stackSystem") },
             ]}
             value={() => appSettings().tunStack}
             onChange={(v) => void updateAppSettings({ tunStack: v })}
@@ -159,22 +197,22 @@ export function SettingsScreen() {
 
         <View>
           <ToggleRow
-            title="按需连接 (VPN On Demand)"
-            description="网络切换时由系统自动重连 PacketTunnel 隧道"
+            title={t("dashboard.onDemandTitle")}
+            description={t("settings.onDemandDesc")}
             checked={appSettings().vpnOnDemand}
             onChange={(v) => void updateAppSettings({ vpnOnDemand: v })}
           />
           <Divider />
           <ToggleRow
-            title="允许局域网设备连接 (Allow LAN)"
-            description="开启后同局域网设备可通过本机 IP + 端口共享代理"
+            title={t("settings.allowLanTitle")}
+            description={t("settings.allowLanDesc")}
             checked={appSettings().allowLan}
             onChange={(v) => void updateAppSettings({ allowLan: v })}
           />
           <Divider />
           <ToggleRow
-            title="IPv6 支持"
-            description="允许内核处理与转发 IPv6 流量及 AAAA 解析"
+            title={t("settings.ipv6Title")}
+            description={t("settings.ipv6Desc")}
             checked={appSettings().ipv6}
             onChange={(v) => void updateAppSettings({ ipv6: v })}
           />
@@ -182,13 +220,13 @@ export function SettingsScreen() {
 
         <View class="flex-row justify-end gap-2">
           <ActionButton
-            label="刷新状态"
+            label={t("nav.refreshStatus")}
             icon="refresh"
             size="sm"
             onPress={() => void refreshStatusAndSettings()}
           />
           <ActionButton
-            label="保存网络参数"
+            label={t("settings.saveNetwork")}
             variant="primary"
             size="sm"
             onPress={saveNetworkFields}
@@ -196,29 +234,14 @@ export function SettingsScreen() {
         </View>
       </Card>
 
-      {/* Appearance & About */}
-      <Card class="gap-3">
-        <SectionHeader title="外观与关于" />
-        <View class="gap-1.5">
-          <Text class="text-xs font-medium text-muted-foreground">主题外观</Text>
-          <SegmentedControl<ThemeChoice>
-            options={[
-              { value: "system", label: "跟随系统" },
-              { value: "light", label: "浅色模式" },
-              { value: "dark", label: "深色模式" },
-            ]}
-            value={() => appSettings().theme}
-            onChange={(v) => void updateAppSettings({ theme: v })}
-          />
-        </View>
-        <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
-          <Text class="text-xs font-semibold text-foreground">
-            Stranger v1.0.0 · Native Shell (nsh) + LibMihomo.xcframework
-          </Text>
-          <Text class="text-[11px] text-muted-foreground">
-            macOS Apple Silicon & iPhone 统一 NEPacketTunnelProvider 架构 · 核心自动化同步仓库：github.com/{appSettings().coreRepo}
-          </Text>
-        </View>
+      {/* About */}
+      <Card class="gap-1">
+        <Text class="text-xs font-semibold text-foreground">
+          {t("settings.aboutTitle")}
+        </Text>
+        <Text class="text-[11px] text-muted-foreground">
+          {t("settings.aboutDesc", { repo: appSettings().coreRepo })}
+        </Text>
       </Card>
     </Scroll>
   );

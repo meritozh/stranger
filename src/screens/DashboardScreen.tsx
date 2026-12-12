@@ -1,6 +1,7 @@
 import { computed, platform, Scroll, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Area, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
+import { t } from "nsh/i18n";
 import {
   extractProxyGroups,
   formatBytes,
@@ -83,32 +84,34 @@ export function DashboardScreen() {
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-      {/* Focused Hero Status Card (single focal point; no duplicated desktop mode switcher) */}
       <Card class="p-5 gap-4">
         <View class="flex-row items-center justify-between gap-4 flex-wrap">
           <View class="flex-1 gap-1.5">
             <View class="flex-row items-center gap-2.5 flex-wrap">
               <Text class="text-lg font-bold text-foreground">
-                {coreStatus().running ? "已接管系统网络" : "代理未启动"}
+                {coreStatus().running ? t("dashboard.heroActive") : t("dashboard.heroIdle")}
               </Text>
               <StatusPill
                 label={
                   coreStatus().running
                     ? coreStatus().coreVersion
                       ? `mihomo ${coreStatus().coreVersion}`
-                      : "隧道运行中"
+                      : t("dashboard.tunnelRunning")
                     : formatVpnStatus(coreStatus().vpnStatus)
                 }
                 tone={coreStatus().running ? "success" : "neutral"}
               />
             </View>
             <Text class="text-xs text-muted-foreground">
-              当前配置：{activeProfile()?.name ?? "未选择配置"} · 控制器：{coreStatus().controllerUrl}
+              {t("dashboard.currentConfig", {
+                profile: activeProfile()?.name ?? t("dashboard.noProfileSelected"),
+                url: coreStatus().controllerUrl,
+              })}
             </Text>
           </View>
 
           <ActionButton
-            label={coreStatus().running ? "停止代理" : "启动代理"}
+            label={coreStatus().running ? t("dashboard.stopProxy") : t("dashboard.startProxy")}
             icon={coreStatus().running ? "stop" : "play"}
             variant={coreStatus().running ? "danger" : "primary"}
             busy={busyAction() === "start" || busyAction() === "stop"}
@@ -116,15 +119,16 @@ export function DashboardScreen() {
           />
         </View>
 
-        {/* On iPhone (no desktop toolbar), keep Outbound Mode right inside the Hero */}
         <If when={!platform.desktop}>
           <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">出站模式</Text>
+            <Text class="text-xs font-medium text-muted-foreground">
+              {t("dashboard.outboundMode")}
+            </Text>
             <SegmentedControl<OutboundMode>
               options={[
-                { value: "rule", label: "规则分流" },
-                { value: "global", label: "全局代理" },
-                { value: "direct", label: "全局直连" },
+                { value: "rule", label: t("mode.ruleFull") },
+                { value: "global", label: t("mode.globalFull") },
+                { value: "direct", label: t("mode.directFull") },
               ]}
               value={() => coreStatus().mode}
               onChange={(m) => void switchOutboundMode(m)}
@@ -132,7 +136,6 @@ export function DashboardScreen() {
           </View>
         </If>
 
-        {/* Subscription traffic bar when available */}
         <If when={activeProfile()?.subscriptionInfo}>
           {(info) => {
             const used = () => info().upload + info().download;
@@ -142,52 +145,56 @@ export function DashboardScreen() {
               <View class="rounded-(--radius) bg-surface-elevated border border-border p-3 gap-2">
                 <View class="flex-row items-center justify-between">
                   <Text class="text-xs font-medium text-foreground tabular-nums">
-                    订阅已用 {formatBytes(used())} / {formatBytes(total())}
+                    {t("dashboard.subUsage", {
+                      used: formatBytes(used()),
+                      total: formatBytes(total()),
+                    })}
                   </Text>
                   <Text class="text-xs text-muted-foreground">
-                    到期 {formatExpireDate(info().expire)}
+                    {t("dashboard.expireAt", { date: formatExpireDate(info().expire) })}
                   </Text>
                 </View>
-                <ProgressBar value={pct()} accessibilityLabel="订阅流量使用进度" />
+                <ProgressBar value={pct()} accessibilityLabel={t("dashboard.subProgressA11y")} />
               </View>
             );
           }}
         </If>
       </Card>
 
-      {/* 4 Clean Telemetry Tiles (monochrome SVG icons, no decorative status colors) */}
       <View class="flex-row flex-wrap gap-3">
         <MetricTile
-          label="实时下载"
+          label={t("dashboard.metricDownload")}
           value={formatSpeed(telemetry().down)}
-          sub={`上传 ${formatSpeed(telemetry().up)}`}
+          sub={t("dashboard.metricUploadSub", { speed: formatSpeed(telemetry().up) })}
           icon="arrowDown"
         />
         <MetricTile
-          label="累计流量"
+          label={t("dashboard.metricTotal")}
           value={formatBytes(telemetry().downTotal + telemetry().upTotal)}
-          sub={`下行 ${formatBytes(telemetry().downTotal)} · 上行 ${formatBytes(telemetry().upTotal)}`}
+          sub={t("dashboard.metricTotalSub", {
+            down: formatBytes(telemetry().downTotal),
+            up: formatBytes(telemetry().upTotal),
+          })}
           icon="activity"
         />
         <MetricTile
-          label="活跃连接"
+          label={t("dashboard.metricConnections")}
           value={String(telemetry().activeConnections)}
-          sub={`监听端口 :${appSettings().mixedPort}`}
+          sub={t("dashboard.metricPortSub", { port: appSettings().mixedPort })}
           icon="network"
         />
         <MetricTile
-          label="内核内存"
+          label={t("dashboard.metricMemory")}
           value={formatBytes(telemetry().memory)}
           sub={formatVpnStatus(coreStatus().vpnStatus)}
           icon="shield"
         />
       </View>
 
-      {/* Real-time Throughput Plot */}
       <Card>
         <SectionHeader
-          title="实时网络吞吐"
-          subtitle="下行与上行实时速率趋势（KB/s）"
+          title={t("dashboard.throughputTitle")}
+          subtitle={t("dashboard.throughputSub")}
           right={
             <View class="flex-row items-center gap-3">
               <View class="flex-row items-center gap-1">
@@ -211,7 +218,7 @@ export function DashboardScreen() {
             x="idx"
             y="downKb"
             yScale={{ type: "linear", domain: [0, maxChartY()] }}
-            accessibilityLabel="实时上下行速率图"
+            accessibilityLabel={t("dashboard.throughputA11y")}
             class="h-32 w-full"
           >
             <Grid
@@ -231,11 +238,10 @@ export function DashboardScreen() {
         </View>
       </Card>
 
-      {/* Unified Apple Network Extension Controls */}
       <Card>
         <SectionHeader
-          title="Apple 网络扩展 (PacketTunnel)"
-          subtitle="通过 NEPacketTunnelProvider 与 LibMihomo.xcframework 实现全系统 TUN 接管"
+          title={t("dashboard.extensionTitle")}
+          subtitle={t("dashboard.extensionSub")}
           right={
             <StatusPill
               label={formatVpnStatus(coreStatus().vpnStatus)}
@@ -244,21 +250,20 @@ export function DashboardScreen() {
           }
         />
         <ToggleRow
-          title="按需连接 (VPN On Demand)"
-          description="切换 Wi-Fi、以太网或蜂窝网络时自动保持 Stranger 隧道在线"
+          title={t("dashboard.onDemandTitle")}
+          description={t("dashboard.onDemandDesc")}
           checked={appSettings().vpnOnDemand}
           onChange={(checked) => void updateAppSettings({ vpnOnDemand: checked })}
         />
       </Card>
 
-      {/* Policy Groups & Overrides Quick Glance */}
       <View class="flex-row flex-wrap gap-4">
         <Card class="flex-1 min-w-[260px]">
           <SectionHeader
-            title="策略组快览"
+            title={t("dashboard.groupsGlance")}
             right={
               <ActionButton
-                label="全部策略"
+                label={t("dashboard.allPolicies")}
                 variant="ghost"
                 size="sm"
                 onPress={() => activeTab.set("proxies")}
@@ -269,7 +274,7 @@ export function DashboardScreen() {
             when={topGroups().length > 0}
             else={
               <Text class="text-xs text-muted-foreground py-2">
-                启动代理后将在此展示当前策略组与选中节点。
+                {t("dashboard.groupsEmpty")}
               </Text>
             }
           >
@@ -283,7 +288,10 @@ export function DashboardScreen() {
                     <View class="gap-0.5">
                       <Text class="text-xs font-semibold text-foreground">{g().name}</Text>
                       <Text class="text-[11px] text-muted-foreground">
-                        {g().type} · {g().all.length} 个节点
+                        {t("dashboard.groupNodesCount", {
+                          type: g().type,
+                          count: g().all.length,
+                        })}
                       </Text>
                     </View>
                     <StatusPill label={g().now || "-"} tone="primary" />
@@ -296,10 +304,10 @@ export function DashboardScreen() {
 
         <Card class="flex-1 min-w-[260px]">
           <SectionHeader
-            title="已启用覆写"
+            title={t("dashboard.overridesGlance")}
             right={
               <ActionButton
-                label="管理覆写"
+                label={t("dashboard.manageOverrides")}
                 variant="ghost"
                 size="sm"
                 onPress={() => activeTab.set("profiles")}
@@ -310,7 +318,7 @@ export function DashboardScreen() {
             when={enabledOverrides().length > 0}
             else={
               <Text class="text-xs text-muted-foreground py-2">
-                当前未开启覆写规则。可在「配置与覆写」中按需叠加自定义分流或 DNS。
+                {t("dashboard.overridesEmpty")}
               </Text>
             }
           >
@@ -321,10 +329,10 @@ export function DashboardScreen() {
                     <View class="flex-1 gap-0.5">
                       <Text class="text-xs font-semibold text-foreground">{o().name}</Text>
                       <Text class="text-[11px] text-muted-foreground">
-                        {o().description || "自定义 YAML 覆写"}
+                        {o().description || t("dashboard.customOverrideDesc")}
                       </Text>
                     </View>
-                    <StatusPill label="生效中" tone="success" />
+                    <StatusPill label={t("status.enabled")} tone="success" />
                   </View>
                 )}
               </Each>
