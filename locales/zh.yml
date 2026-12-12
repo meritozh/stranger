@@ -421,7 +421,7 @@ customRules:
   targetDirect: 直连 (DIRECT)
   targetReject: 拦截 (REJECT)
   noteLabel: 备注（可选）
-  notePlaceholder: 例如 AI 服务走新加坡节点
+  notePlaceholder: 例如 AI 走新加坡
   saveRule: 保存并生效
   createdToast: "已添加规则：%{rule}"
   deletedToast: 已删除自定义规则

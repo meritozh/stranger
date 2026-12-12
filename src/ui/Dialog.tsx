@@ -18,9 +18,9 @@ export function ModalDialog(props: {
       onOpenChange={({ open }) => {
         if (!open) props.onClose();
       }}
-      backdropClass="bg-scrim items-center justify-center p-5"
+      backdropClass="bg-scrim"
       style={GLASS_REGULAR}
-      class={`w-full ${props.maxWidthClass ?? "max-w-md"} rounded-(--radius-sheet) p-5 gap-4`}
+      class={`m-auto w-[92%] ${props.maxWidthClass ?? "max-w-md"} rounded-(--radius-sheet) p-5 gap-4`}
     >
       <View class="gap-4">{props.children}</View>
     </BaseDialog>

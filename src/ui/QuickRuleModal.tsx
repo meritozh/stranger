@@ -60,7 +60,7 @@ export function QuickRuleModal() {
       .filter((p) => !GROUP_TYPES.has(p.type) && p.name !== "GLOBAL")
       .map((p) => p.name)
       .filter((name) => !q || name.toLowerCase().includes(q))
-      .slice(0, 60);
+      .slice(0, 80);
   });
 
   const payloadPlaceholder = computed(() => {
@@ -113,6 +113,7 @@ export function QuickRuleModal() {
       />
 
       <View class="gap-3">
+        {/* Match Type */}
         <View class="gap-1.5">
           <Text class="text-xs font-medium text-muted-foreground">
             {t("customRules.typeLabel")}
@@ -131,12 +132,25 @@ export function QuickRuleModal() {
           />
         </View>
 
-        <TextField
-          label={t("customRules.payloadLabel")}
-          value={payloadText()}
-          onChange={(v) => payloadText.set(v)}
-          placeholder={payloadPlaceholder()}
-        />
+        {/* Match Payload & Note side-by-side to keep modal compact and scannable */}
+        <View class="flex-row gap-3">
+          <View class="flex-1 min-w-0">
+            <TextField
+              label={t("customRules.payloadLabel")}
+              value={payloadText()}
+              onChange={(v) => payloadText.set(v)}
+              placeholder={payloadPlaceholder()}
+            />
+          </View>
+          <View class="w-52">
+            <TextField
+              label={t("customRules.noteLabel")}
+              value={noteText()}
+              onChange={(v) => noteText.set(v)}
+              placeholder={t("customRules.notePlaceholder")}
+            />
+          </View>
+        </View>
 
         {/* Target Picker: Built-in + Policy Groups + Individual Proxy Nodes */}
         <View class="gap-2">
@@ -144,7 +158,7 @@ export function QuickRuleModal() {
             <Text class="text-xs font-medium text-muted-foreground">
               {t("customRules.targetLabel")}
             </Text>
-            <Text class="text-xs font-semibold text-primary">
+            <Text class="flex-1 text-right line-clamp-1 text-xs font-semibold text-primary">
               {targetText()}
             </Text>
           </View>
@@ -156,77 +170,77 @@ export function QuickRuleModal() {
             placeholder={t("customRules.targetSearchPlaceholder")}
           />
 
-          <Scroll class="max-h-44 rounded-(--radius) border border-border bg-card/70" contentClass="p-2.5 gap-2.5">
-            {/* Built-in DIRECT / REJECT */}
-            <View class="gap-1.5">
-              <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
-                {t("customRules.targetBuiltin")}
-              </Text>
-              <View class="flex-row flex-wrap gap-1.5">
-                <TargetChip
-                  label={t("customRules.targetDirect")}
-                  selected={targetText() === "DIRECT"}
-                  onPress={() => targetText.set("DIRECT")}
-                />
-                <TargetChip
-                  label={t("customRules.targetReject")}
-                  selected={targetText() === "REJECT"}
-                  onPress={() => targetText.set("REJECT")}
-                />
-              </View>
-            </View>
-
-            {/* Policy Groups */}
-            <If when={policyGroups().length > 0}>
+          {/* Strictly bounded 168px scroll viewport so 80+ nodes never overflow the modal */}
+          <View
+            class="rounded-(--radius) border border-border bg-card/70 overflow-hidden"
+            style={{ height: 220 }}
+          >
+            <Scroll class="flex-1" contentClass="p-2.5 gap-2.5">
+              {/* Built-in DIRECT / REJECT */}
               <View class="gap-1.5">
                 <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
-                  {t("customRules.targetGroups")}
+                  {t("customRules.targetBuiltin")}
                 </Text>
                 <View class="flex-row flex-wrap gap-1.5">
-                  <Each of={policyGroups()} key={(g) => g}>
-                    {(g) => (
-                      <TargetChip
-                        label={g()}
-                        selected={targetText() === g()}
-                        onPress={() => targetText.set(g())}
-                      />
-                    )}
-                  </Each>
+                  <TargetChip
+                    label={t("customRules.targetDirect")}
+                    selected={targetText() === "DIRECT"}
+                    onPress={() => targetText.set("DIRECT")}
+                  />
+                  <TargetChip
+                    label={t("customRules.targetReject")}
+                    selected={targetText() === "REJECT"}
+                    onPress={() => targetText.set("REJECT")}
+                  />
                 </View>
               </View>
-            </If>
 
-            {/* Individual Proxy Nodes (route a specific process/host directly to ANY node!) */}
-            <If when={individualNodes().length > 0}>
-              <View class="gap-1.5">
-                <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
-                  {t("customRules.targetNodes")}
-                </Text>
-                <View class="flex-row flex-wrap gap-1.5">
-                  <Each of={individualNodes()} key={(n) => n}>
-                    {(n) => (
-                      <TargetChip
-                        label={n()}
-                        selected={targetText() === n()}
-                        onPress={() => targetText.set(n())}
-                      />
-                    )}
-                  </Each>
+              {/* Policy Groups */}
+              <If when={policyGroups().length > 0}>
+                <View class="gap-1.5">
+                  <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
+                    {t("customRules.targetGroups")}
+                  </Text>
+                  <View class="flex-row flex-wrap gap-1.5">
+                    <Each of={policyGroups()} key={(g) => g}>
+                      {(g) => (
+                        <TargetChip
+                          label={g()}
+                          selected={targetText() === g()}
+                          onPress={() => targetText.set(g())}
+                        />
+                      )}
+                    </Each>
+                  </View>
                 </View>
-              </View>
-            </If>
-          </Scroll>
+              </If>
+
+              {/* Individual Proxy Nodes */}
+              <If when={individualNodes().length > 0}>
+                <View class="gap-1.5">
+                  <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
+                    {t("customRules.targetNodes")}
+                  </Text>
+                  <View class="flex-row flex-wrap gap-1.5">
+                    <Each of={individualNodes()} key={(n) => n}>
+                      {(n) => (
+                        <TargetChip
+                          label={n()}
+                          selected={targetText() === n()}
+                          onPress={() => targetText.set(n())}
+                        />
+                      )}
+                    </Each>
+                  </View>
+                </View>
+              </If>
+            </Scroll>
+          </View>
         </View>
-
-        <TextField
-          label={t("customRules.noteLabel")}
-          value={noteText()}
-          onChange={(v) => noteText.set(v)}
-          placeholder={t("customRules.notePlaceholder")}
-        />
       </View>
 
-      <View class="flex-row justify-end gap-2">
+      {/* Pinned Footer Actions */}
+      <View class="flex-row justify-end gap-2 pt-1">
         <ActionButton label={t("common.cancel")} onPress={() => quickRuleDraft.set(null)} />
         <ActionButton
           label={t("customRules.saveRule")}
@@ -244,14 +258,14 @@ function TargetChip(props: { label: string; selected: boolean; onPress: () => vo
     <Button
       selected={props.selected}
       onPress={props.onPress}
-      class={`rounded-full px-3 py-1 border transition-colors duration-150 ${
+      class={`max-w-[240px] rounded-lg px-2.5 py-1 border transition-colors duration-150 ${
         props.selected
           ? "bg-primary border-primary"
           : "bg-surface-elevated border-border hover:bg-accent"
       }`}
     >
       <Text
-        class={`text-xs ${
+        class={`text-xs line-clamp-1 ${
           props.selected ? "font-semibold text-primary-foreground" : "text-foreground"
         }`}
       >

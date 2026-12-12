@@ -421,7 +421,7 @@ customRules:
   targetDirect: Direct
   targetReject: Reject
   noteLabel: Note (Optional)
-  notePlaceholder: e.g. Route AI traffic to Singapore
+  notePlaceholder: e.g. AI via Singapore
   saveRule: Save & Apply
   createdToast: "Added rule: %{rule}"
   deletedToast: Custom rule deleted
