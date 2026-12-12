@@ -210,13 +210,15 @@ function DesktopShell() {
           }}
           class="w-[232px] border-r border-sidebar-border"
         >
-          {/* Sidebar TitleBar: macOS traffic lights on left, circular Liquid Glass sidebar toggle on right */}
-          <TitleBar class="h-[52px] px-3 flex-row items-center justify-end gap-1.5">
-            <IconButton
-              icon="sidebar"
-              accessibilityLabel="收起侧边栏"
-              onPress={toggleSidebar}
-            />
+          {/* Sidebar TitleBar: padding lives on inner View so TitleBar preserves macOS traffic-light inset */}
+          <TitleBar class="h-[52px]">
+            <View class="flex-1 flex-row items-center justify-end gap-1.5 px-3">
+              <IconButton
+                icon="sidebar"
+                accessibilityLabel="收起侧边栏"
+                onPress={toggleSidebar}
+              />
+            </View>
           </TitleBar>
 
           {/* Navigation Sections */}
@@ -277,47 +279,53 @@ function DesktopShell() {
 
       {/* Crisp Opaque macOS Content Canvas + Pure Liquid Glass Toolbar */}
       <View class="flex-1 min-w-0 bg-background">
-        <TitleBar class="h-[52px] px-6 flex-row items-center justify-between gap-3">
-          <View class="flex-row items-center gap-2.5">
-            <If when={!sidebarOpen()}>
-              <IconButton
-                icon="sidebar"
-                accessibilityLabel="展开侧边栏"
-                onPress={toggleSidebar}
-              />
-            </If>
-            <Text role="header" class="text-[15px] font-semibold text-foreground">
-              {PAGE_TITLES[activeTab()]}
-            </Text>
-          </View>
-
-          {/* Apple macOS 27 Pure Liquid Glass Floating Toolbar Group */}
-          <View class="flex-row items-center gap-2">
-            <IconButton
-              icon="refresh"
-              accessibilityLabel="刷新状态"
-              onPress={handleToolbarRefresh}
-            />
-
-            <View class="w-[186px]">
-              <SegmentedControl<OutboundMode>
-                variant="glass"
-                compact
-                options={[
-                  { value: "rule", label: "规则" },
-                  { value: "global", label: "全局" },
-                  { value: "direct", label: "直连" },
-                ]}
-                value={() => coreStatus().mode}
-                onChange={(m) => void switchOutboundMode(m)}
-              />
+        <TitleBar class="h-[52px]">
+          <View
+            class={`flex-1 flex-row items-center justify-between gap-3 ${
+              sidebarOpen() ? "px-6" : "pl-2 pr-6"
+            }`}
+          >
+            <View class="flex-row items-center gap-2.5">
+              <If when={!sidebarOpen()}>
+                <IconButton
+                  icon="sidebar"
+                  accessibilityLabel="展开侧边栏"
+                  onPress={toggleSidebar}
+                />
+              </If>
+              <Text role="header" class="text-[15px] font-semibold text-foreground">
+                {PAGE_TITLES[activeTab()]}
+              </Text>
             </View>
 
-            <ToolbarStatusButton
-              running={coreStatus().running}
-              busy={busyAction() === "start" || busyAction() === "stop"}
-              onPress={() => void toggleCoreRunning()}
-            />
+            {/* Apple macOS 27 Pure Liquid Glass Floating Toolbar Group */}
+            <View class="flex-row items-center gap-2">
+              <IconButton
+                icon="refresh"
+                accessibilityLabel="刷新状态"
+                onPress={handleToolbarRefresh}
+              />
+
+              <View class="w-[186px]">
+                <SegmentedControl<OutboundMode>
+                  variant="glass"
+                  compact
+                  options={[
+                    { value: "rule", label: "规则" },
+                    { value: "global", label: "全局" },
+                    { value: "direct", label: "直连" },
+                  ]}
+                  value={() => coreStatus().mode}
+                  onChange={(m) => void switchOutboundMode(m)}
+                />
+              </View>
+
+              <ToolbarStatusButton
+                running={coreStatus().running}
+                busy={busyAction() === "start" || busyAction() === "stop"}
+                onPress={() => void toggleCoreRunning()}
+              />
+            </View>
           </View>
         </TitleBar>
 

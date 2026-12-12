@@ -14,8 +14,9 @@ export function ToggleSwitch(props: {
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel}
       onChange={({ checked }) => props.onChange(checked)}
-      trackClass="w-10 h-6 rounded-full bg-muted-foreground/30 checked:bg-success p-0.5 justify-center transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring"
-      thumbClass="size-5 rounded-full bg-primary-foreground checked:translate-x-4 transition-transform duration-150"
+      class="flex-row items-center"
+      trackClass="w-11 h-6 rounded-full bg-muted-foreground/30 checked:bg-success p-0.5 justify-center transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring"
+      thumbClass="size-5 rounded-full bg-primary-foreground shadow-sm origin-left active:scale-x-120 checked:origin-right checked:translate-x-5 transition-transform duration-150"
     />
   );
 }
