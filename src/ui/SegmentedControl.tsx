@@ -4,8 +4,9 @@ import { GLASS_REGULAR } from "./Button";
 
 /**
  * Native macOS 27 / iOS 27 Segmented Control.
- * - `glass` (default): Pure unobstructed NSGlassEffectView capsule with sliding native selection lens.
- * - `surface`: Quiet content-layer segmented track for inside opaque cards.
+ * Outer track uses p-[3px] with rounded-full (r = h/2), and the sliding indicator uses
+ * inset-y-[3px] rounded-full (r = (h-6)/2) with no extra horizontal margin — ensuring
+ * exact 3px concentric gap on all 4 edges.
  */
 export function SegmentedControl<T extends string>(props: {
   options: Array<{ value: T; label: string }>;
@@ -21,12 +22,12 @@ export function SegmentedControl<T extends string>(props: {
       style={isGlass() ? GLASS_REGULAR : undefined}
       indicatorClass={
         isGlass()
-          ? "inset-y-[3px] mx-[3px] rounded-full bg-foreground/10"
-          : "inset-y-[3px] mx-[3px] rounded-full bg-surface-elevated border border-border"
+          ? "inset-y-[3px] rounded-full bg-foreground/10"
+          : "inset-y-[3px] rounded-full bg-surface-elevated shadow-xs"
       }
-      class={`flex-row items-center rounded-full p-[3px] ${
-        props.compact ? "h-8" : "h-9"
-      } ${isGlass() ? "" : "bg-muted border border-border"}`}
+      class={`flex-row items-center rounded-full p-[3px] h-8 ${
+        isGlass() ? "" : "bg-muted border border-border"
+      }`}
     >
       <Each of={props.options} key={(o) => o.value}>
         {(opt) => {
