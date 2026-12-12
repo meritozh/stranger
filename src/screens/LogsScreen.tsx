@@ -103,7 +103,10 @@ export function LogsScreen() {
         </View>
       </View>
 
-      <Scroll class="flex-1" contentClass="px-6 py-4 pb-10">
+      <Scroll
+        class="flex-1"
+        contentClass={`${platform.desktop ? "px-6" : "px-4"} py-4 pb-10`}
+      >
         <If
           when={filteredLogs().length > 0}
           else={
@@ -146,7 +149,9 @@ export function LogsScreen() {
       {/* Bottom Status Strip showing exact Memory & Disk Rotation Limits */}
       <If when={logStats()}>
         {(st) => (
-          <View class="h-[58px] px-6 justify-center border-t border-border bg-card/45">
+          <View
+            class={`h-[58px] ${platform.desktop ? "px-6" : "px-4"} justify-center border-t border-border bg-card/45`}
+          >
             <Text class="text-xs text-muted-foreground tabular-nums">
               {t("logs.storageStatus", {
                 count: st().memoryCount,

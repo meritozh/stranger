@@ -181,6 +181,17 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let updated: AppSettings =
                 serde_json::from_value(merged).map_err(|e| format!("设置格式无效: {e}"))?;
             storage::save_settings(&updated)?;
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if payload.get("vpnOnDemand").is_some() {
+                crate::apple_runtime::sync_on_demand(updated.vpn_on_demand);
+            }
+            let needs_full_reload = payload.get("ipv6").is_some()
+                || payload.get("controllerPort").is_some()
+                || payload.get("controllerSecret").is_some()
+                || payload.get("dnsOverrideEnabled").is_some()
+                || payload.get("dnsOverride").is_some()
+                || payload.get("unifiedDelay").is_some();
+
             if mihomo_client::get_version(&updated).is_some() {
                 let _ = mihomo_client::patch_json(
                     &updated,
@@ -194,10 +205,12 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                         "log-level": updated.log_level,
                     }),
                 );
-                if payload.get("dnsOverrideEnabled").is_some()
-                    || payload.get("dnsOverride").is_some()
-                    || payload.get("unifiedDelay").is_some()
-                {
+                if needs_full_reload {
+                    let _ = apply_config_if_running(&updated);
+                }
+            } else if needs_full_reload && updated.controller_mode == "local" {
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                if crate::apple_runtime::is_vpn_running() {
                     let _ = apply_config_if_running(&updated);
                 }
             }
@@ -229,6 +242,9 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .get("rangeDays")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1) as u32;
+            #[cfg(target_os = "ios")]
+            let group_by = "host";
+            #[cfg(not(target_os = "ios"))]
             let group_by = payload
                 .get("groupBy")
                 .and_then(|v| v.as_str())
@@ -617,12 +633,21 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .unwrap_or("DOMAIN-SUFFIX")
                 .trim()
                 .to_ascii_uppercase();
+            #[cfg(target_os = "ios")]
+            if config_merge::is_process_rule_type(&rule_type) {
+                return Err("iOS 沙盒不支持按进程分流规则，请改用域名或 IP 规则".into());
+            }
             let r_payload = payload
                 .get("payload")
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty())
-                .ok_or("请输入匹配内容（域名 / 进程名 / IP）")?;
+                .ok_or({
+                    #[cfg(target_os = "ios")]
+                    { "请输入匹配内容（域名 / IP）" }
+                    #[cfg(not(target_os = "ios"))]
+                    { "请输入匹配内容（域名 / 进程名 / IP）" }
+                })?;
             let target = payload
                 .get("target")
                 .and_then(|v| v.as_str())

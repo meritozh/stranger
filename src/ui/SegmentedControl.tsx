@@ -39,7 +39,7 @@ export function SegmentedControl<T extends string>(props: {
             <Tab
               selected={active()}
               onPress={() => props.onChange(opt().value)}
-              class={`${props.fullWidth ? "flex-1" : ""} h-full items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring ${props.compact ? "px-3" : "px-3.5"}`}
+              class={`${props.fullWidth ? "flex-1" : ""} h-full items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring ${props.compact ? (props.fullWidth ? "px-1.5" : "px-3") : "px-3.5"}`}
             >
               <Text
                 class={`line-clamp-1 text-xs transition-colors duration-150 ${

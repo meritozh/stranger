@@ -22,6 +22,7 @@ import {
   openTableContextMenu,
   RowContextMenu,
   SegmentedControl,
+  SelectField,
   StatusPill,
   TextField,
 } from "../ui";
@@ -79,7 +80,7 @@ function formatRuleSummary(c: ConnectionItem): string {
 }
 
 export function ConnectionsScreen() {
-  const groupMode = signal<GroupMode>("process");
+  const groupMode = signal<GroupMode>(supportsProcessRouting ? "process" : "host");
   const selectedGroupKey = signal<string | null>(null);
   const statusFilter = signal<StatusFilter>("all");
   const query = signal("");
@@ -256,19 +257,28 @@ export function ConnectionsScreen() {
       <If when={platform.desktop}>
         <View class="w-[232px] border-r border-border bg-card/45 flex-col">
           <View class="h-12 px-2.5 justify-center border-b border-border">
-            <SegmentedControl<GroupMode>
-              compact
-              fullWidth
-              options={[
-                { value: "process", label: t("connections.byProcess") },
-                { value: "host", label: t("connections.byHost") },
-              ]}
-              value={groupMode}
-              onChange={(m) => {
-                groupMode.set(m);
-                selectedGroupKey.set(null);
-              }}
-            />
+            <If
+              when={supportsProcessRouting}
+              else={
+                <Text class="px-1.5 text-xs font-semibold text-muted-foreground">
+                  {t("connections.facetHosts")}
+                </Text>
+              }
+            >
+              <SegmentedControl<GroupMode>
+                compact
+                fullWidth
+                options={[
+                  { value: "process", label: t("connections.byProcess") },
+                  { value: "host", label: t("connections.byHost") },
+                ]}
+                value={groupMode}
+                onChange={(m) => {
+                  groupMode.set(m);
+                  selectedGroupKey.set(null);
+                }}
+              />
+            </If>
           </View>
 
           <Scroll class="flex-1" contentClass="p-2 gap-0.5">
@@ -473,13 +483,32 @@ export function ConnectionsScreen() {
             onChange={(v) => statusFilter.set(v)}
           />
 
-          <View class="flex-row items-center gap-2 flex-1 justify-end">
+          <View class="flex-row items-center gap-2 flex-1 justify-end flex-wrap">
+            <If when={!platform.desktop}>
+              <SelectField<string>
+                compact
+                options={[
+                  { value: "__ALL__", label: t("connections.allHosts") },
+                  ...groupFacets()
+                    .slice(0, 30)
+                    .map((f) => ({ value: f.name, label: `${f.name} (${f.total})` })),
+                ]}
+                value={() => selectedGroupKey() ?? "__ALL__"}
+                onChange={(v) => selectedGroupKey.set(v === "__ALL__" ? null : v)}
+                accessibilityLabel={t("connections.facetHosts")}
+                widthClass="w-36"
+              />
+            </If>
             <TextField
               search
               value={query()}
               onChange={(v) => query.set(v)}
-              placeholder={t("connections.searchPlaceholder")}
-              class="flex-1 max-w-[260px]"
+              placeholder={
+                supportsProcessRouting
+                  ? t("connections.searchPlaceholder")
+                  : t("connections.searchPlaceholderHostOnly")
+              }
+              class="flex-1 min-w-[140px] max-w-[260px]"
             />
             <ActionButton
               label={connectionsPaused() ? t("connections.resume") : t("connections.pause")}
@@ -630,7 +659,11 @@ export function ConnectionsScreen() {
               <EmptyState
                 icon="activity"
                 title={t("connections.emptyTitle")}
-                description={t("connections.emptyDesc")}
+                description={
+                  supportsProcessRouting
+                    ? t("connections.emptyDesc")
+                    : t("connections.emptyDescHostOnly")
+                }
               />
             }
             class="flex-1"
@@ -639,7 +672,9 @@ export function ConnectionsScreen() {
 
         <If when={selectedConn()}>
           {(conn) => (
-            <View class="border-t border-border bg-card px-5 py-3.5 gap-3">
+            <View
+              class={`border-t border-border bg-card ${platform.desktop ? "px-5" : "px-4"} py-3.5 gap-3`}
+            >
               <View class="flex-row items-center justify-between gap-3 flex-wrap">
                 <View class="flex-row items-center gap-2.5 flex-1 min-w-[200px]">
                   <View class="size-8 rounded-(--radius) bg-surface-elevated border border-border items-center justify-center">
@@ -647,8 +682,8 @@ export function ConnectionsScreen() {
                   </View>
                   <View class="flex-1 min-w-0 gap-0.5">
                     <View class="flex-row items-center gap-2">
-                      <Text class="text-[14px] font-semibold text-foreground">
-                        {processDisplayName(conn())}
+                      <Text class="line-clamp-1 text-[14px] font-semibold text-foreground">
+                        {supportsProcessRouting ? processDisplayName(conn()) : hostDisplayName(conn())}
                       </Text>
                       <StatusPill
                         label={conn().status === "active" ? t("status.active") : t("status.closed")}
@@ -662,7 +697,9 @@ export function ConnectionsScreen() {
                       class="line-clamp-1 text-xs text-muted-foreground"
                       style={{ fontFamily: "Menlo" }}
                     >
-                      {hostDisplayName(conn())}:{conn().metadata.destinationPort || "-"}
+                      {supportsProcessRouting
+                        ? `${hostDisplayName(conn())}:${conn().metadata.destinationPort || "-"}`
+                        : `${conn().metadata.destinationIP || "-"}:${conn().metadata.destinationPort || "-"} · ${(conn().metadata.network || "TCP").toUpperCase()}`}
                     </Text>
                   </View>
                 </View>
@@ -679,6 +716,17 @@ export function ConnectionsScreen() {
                       })
                     }
                   />
+                  <If when={!platform.desktop}>
+                    <ActionButton
+                      label={t("contextMenu.copyHost")}
+                      size="sm"
+                      onPress={() => {
+                        const h = hostDisplayName(conn());
+                        void Clipboard.writeText(h);
+                        showToast(t("contextMenu.copied", { value: h }), "info");
+                      }}
+                    />
+                  </If>
                   <If when={supportsProcessRouting && Boolean(conn().metadata.process)}>
                     <ActionButton
                       label={t("customRules.ruleForProcess")}
@@ -709,7 +757,10 @@ export function ConnectionsScreen() {
                 </View>
               </View>
 
-              <View class="flex-row flex-wrap gap-2.5">
+              <Scroll
+                style={{ maxHeight: platform.desktop ? 220 : 170 }}
+                contentClass="flex-row flex-wrap gap-2.5"
+              >
                 <InspectorBox title={t("connections.boxInfo")}>
                   <DetailRow
                     label={t("connections.inboundType")}
@@ -765,12 +816,14 @@ export function ConnectionsScreen() {
                     label={t("connections.destIp")}
                     value={`${conn().metadata.destinationIP || "-"}:${conn().metadata.destinationPort || "-"}`}
                   />
-                  <DetailRow
-                    label={t("connections.processPath")}
-                    value={conn().metadata.processPath || processDisplayName(conn())}
-                  />
+                  <If when={supportsProcessRouting}>
+                    <DetailRow
+                      label={t("connections.processPath")}
+                      value={conn().metadata.processPath || processDisplayName(conn())}
+                    />
+                  </If>
                 </InspectorBox>
-              </View>
+              </Scroll>
             </View>
           )}
         </If>

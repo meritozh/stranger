@@ -223,6 +223,8 @@ connections:
   filterActive: "Active %{count}"
   filterClosed: "Closed %{count}"
   searchPlaceholder: Search process, host, rule, chain…
+  searchPlaceholderHostOnly: Search host, rule, chain…
+  allHosts: All Hosts
   pause: Pause
   resume: Resume
   clearHistory: Clear Closed
@@ -241,6 +243,7 @@ connections:
   colProtocol: Network
   emptyTitle: No Connections
   emptyDesc: Start the proxy to monitor real-time connections by process and host, including matched rules, speeds, totals, and status.
+  emptyDescHostOnly: Start the proxy to monitor real-time connections by host, including matched rules, speeds, totals, and status.
   closeOne: Close
   hideInspector: Hide
   boxInfo: Info
@@ -372,6 +375,7 @@ traffic:
   byHost: By Host
   byProcess: By Process
   searchPlaceholder: Search host or process…
+  searchPlaceholderHostOnly: Search host or domain…
   clearStats: Clear Stats
   summaryTotal: Total Traffic
   summaryDownload: Total Download
@@ -387,6 +391,7 @@ traffic:
   colConnections: Conns
   emptyTitle: No Traffic Statistics Yet
   emptyDesc: Once the proxy handles traffic, Stranger records hourly upload and download consumption per host and process for the last 7 days so you can spot anomalies and refine rules.
+  emptyDescHostOnly: Once the proxy handles traffic, Stranger records hourly upload and download consumption per host for the last 7 days so you can spot anomalies and refine rules.
   copyRuleDirect: Copy Direct Rule
   copyRuleReject: Copy Reject Rule
   ruleCopied: "Copied rule: %{rule}"
@@ -414,8 +419,11 @@ customNodes:
 customRules:
   sectionTitle: "Custom Routing Rules (%{count})"
   sectionSub: Highest priority — route any process or host to a policy group, specific node, Direct, or Reject
+  sectionSubHostOnly: Highest priority — route any domain or IP to a policy group, specific node, Direct, or Reject
   addRule: Add Rule
   emptyHint: No custom rules yet. Click Add Rule or create one directly from Traffic or Connections.
+  emptyHintHostOnly: No custom rules yet. Click Add Rule or create one directly from Traffic or Connections.
+  unsupportedOnDevice: Unsupported on iOS
   modalTitle: New Routing Rule
   modalSub: Inserted at top priority and hot-reloaded automatically without editing YAML
   typeLabel: Match Type

@@ -94,6 +94,20 @@ const DEFAULT_TELEMETRY: TelemetrySnapshot = {
 export const isIOS = platform.os === "ios";
 export const supportsProcessRouting = platform.os !== "ios";
 
+const PROCESS_RULE_TYPES = new Set([
+  "PROCESS-NAME",
+  "PROCESS-PATH",
+  "PROCESS-NAME-REGEX",
+  "PROCESS-PATH-REGEX",
+  "PROCESS-NAME-WILDCARD",
+  "PROCESS-PATH-WILDCARD",
+  "UID",
+]);
+
+export function isProcessRuleType(ruleType: string): boolean {
+  return PROCESS_RULE_TYPES.has(ruleType.trim().toUpperCase());
+}
+
 export const activeTab = signal<TabId>("dashboard");
 export const coreStatus = signal<CoreStatus>(DEFAULT_STATUS, {
   equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
@@ -119,6 +133,10 @@ export async function refreshMergePlan() {
 }
 
 export function openQuickRuleModal(draft: QuickRuleDraft) {
+  if (!supportsProcessRouting && isProcessRuleType(draft.ruleType)) {
+    quickRuleDraft.set({ ...draft, ruleType: "DOMAIN-SUFFIX" });
+    return;
+  }
   quickRuleDraft.set(draft);
 }
 

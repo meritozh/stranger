@@ -83,7 +83,10 @@ export function DashboardScreen() {
   });
 
   return (
-    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+    <Scroll
+      class="flex-1"
+      contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+    >
       <Card class="p-5 gap-4">
         <View class="flex-row items-center justify-between gap-4 flex-wrap">
           <View class="flex-1 gap-1.5">

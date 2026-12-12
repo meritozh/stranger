@@ -200,6 +200,17 @@ function SidebarNavRow(props: { item: NavItem }) {
   );
 }
 
+function handleToolbarRefresh() {
+  void refreshStatusAndSettings();
+  if (coreStatus().running) {
+    const tab = activeTab();
+    if (tab === "proxies") void refreshProxies();
+    else if (tab === "connections") void refreshConnections(true);
+    else if (tab === "rules") void refreshRules();
+    else void refreshTelemetry();
+  }
+}
+
 function DesktopShell() {
   const sidebarOpen = signal(true);
   const topItems = NAV_ITEMS.filter((i) => i.section === "top");
@@ -209,17 +220,6 @@ function DesktopShell() {
   const toggleSidebar = () => {
     animateLayout("ease");
     sidebarOpen.update((v) => !v);
-  };
-
-  const handleToolbarRefresh = () => {
-    void refreshStatusAndSettings();
-    if (coreStatus().running) {
-      const tab = activeTab();
-      if (tab === "proxies") void refreshProxies();
-      else if (tab === "connections") void refreshConnections(true);
-      else if (tab === "rules") void refreshRules();
-      else void refreshTelemetry();
-    }
   };
 
   return (
@@ -360,7 +360,7 @@ function DesktopShell() {
 }
 
 function MobileShell() {
-  const showMoreMenu = signal(false);
+  const moreBarExpanded = signal(true);
 
   const isMoreTab = computed(
     () =>
@@ -383,14 +383,21 @@ function MobileShell() {
         <Text role="header" class="text-xl font-bold text-foreground">
           {t(PAGE_TITLE_KEYS[activeTab()] as any)}
         </Text>
-        <ToolbarStatusButton
-          running={coreStatus().running}
-          busy={busyAction() === "start" || busyAction() === "stop"}
-          onPress={() => void toggleCoreRunning()}
-        />
+        <View class="flex-row items-center gap-2">
+          <IconButton
+            icon="refresh"
+            accessibilityLabel={t("nav.refreshStatus")}
+            onPress={handleToolbarRefresh}
+          />
+          <ToolbarStatusButton
+            running={coreStatus().running}
+            busy={busyAction() === "start" || busyAction() === "stop"}
+            onPress={() => void toggleCoreRunning()}
+          />
+        </View>
       </View>
 
-      <If when={isMoreTab() || showMoreMenu()}>
+      <If when={isMoreTab() && moreBarExpanded()}>
         <View class="px-4 pb-2">
           <SegmentedControl<TabId>
             variant="glass"
@@ -406,7 +413,6 @@ function MobileShell() {
             value={() => (isMoreTab() ? activeTab() : "rules")}
             onChange={(id) => {
               activeTab.set(id);
-              showMoreMenu.set(false);
             }}
           />
         </View>
@@ -431,10 +437,13 @@ function MobileShell() {
                   onPress={() => {
                     const id = tab().id;
                     if (id === "more") {
-                      if (!isMoreTab()) activeTab.set("rules");
-                      else showMoreMenu.update((v) => !v);
+                      if (!isMoreTab()) {
+                        moreBarExpanded.set(true);
+                        activeTab.set("rules");
+                      } else {
+                        moreBarExpanded.update((v) => !v);
+                      }
                     } else {
-                      showMoreMenu.set(false);
                       activeTab.set(id);
                     }
                   }}

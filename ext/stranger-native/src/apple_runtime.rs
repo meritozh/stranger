@@ -11,11 +11,15 @@ unsafe extern "C" {
     fn stranger_apple_vpn_status() -> c_int;
     fn stranger_apple_vpn_start(
         config_path: *const c_char,
+        controller_addr: *const c_char,
+        controller_secret: *const c_char,
+        ipv6_enabled: c_int,
         on_demand: c_int,
         err_buf: *mut c_char,
         err_len: c_int,
     ) -> c_int;
     fn stranger_apple_vpn_stop() -> c_int;
+    fn stranger_apple_vpn_set_on_demand(enabled: c_int) -> c_int;
     fn stranger_apple_vpn_send_message(
         msg: *const c_char,
         out_buf: *mut c_char,
@@ -57,10 +61,16 @@ pub fn start_tunnel(settings: &AppSettings) -> Result<(), String> {
     let _ = crate::config_merge::write_runtime_config(settings)?;
     let cfg_path = storage::runtime_config_path();
     let c_path = CString::new(cfg_path.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
+    let c_ctrl_addr = CString::new(settings.local_controller_addr()).map_err(|e| e.to_string())?;
+    let c_ctrl_secret =
+        CString::new(settings.controller_secret.trim()).map_err(|e| e.to_string())?;
     let mut err_buf = [0u8; 512];
     let rc = unsafe {
         stranger_apple_vpn_start(
             c_path.as_ptr(),
+            c_ctrl_addr.as_ptr(),
+            c_ctrl_secret.as_ptr(),
+            if settings.ipv6 { 1 } else { 0 },
             if settings.vpn_on_demand { 1 } else { 0 },
             err_buf.as_mut_ptr() as *mut c_char,
             err_buf.len() as c_int,
@@ -82,6 +92,16 @@ pub fn start_tunnel(settings: &AppSettings) -> Result<(), String> {
 pub fn stop_tunnel() -> Result<(), String> {
     unsafe { stranger_apple_vpn_stop() };
     Ok(())
+}
+
+pub fn sync_on_demand(enabled: bool) {
+    // Only push `isOnDemandEnabled = true` when the tunnel is already running;
+    // enabling On-Demand while intentionally stopped would immediately auto-start iOS VPN.
+    if !enabled || is_vpn_running() {
+        unsafe {
+            stranger_apple_vpn_set_on_demand(if enabled { 1 } else { 0 });
+        }
+    }
 }
 
 pub fn send_reload_message() -> Result<String, String> {

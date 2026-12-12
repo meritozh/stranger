@@ -24,6 +24,8 @@
     <string>15.0</string>
     <key>StrangerAppGroup</key>
     <string>group.io.augite.stranger</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Stranger 需要访问局域网以连接本地或局域网内的代理控制器。</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key>

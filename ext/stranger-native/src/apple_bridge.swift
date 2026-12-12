@@ -85,9 +85,23 @@ public func stranger_apple_vpn_status() -> Int32 {
     return Int32(manager.connection.status.rawValue)
 }
 
+private func configureOnDemand(_ manager: NETunnelProviderManager, enabled: Bool) {
+    manager.isOnDemandEnabled = enabled
+    if enabled {
+        let rule = NEOnDemandRuleConnect()
+        rule.interfaceTypeMatch = .any
+        manager.onDemandRules = [rule]
+    } else {
+        manager.onDemandRules = []
+    }
+}
+
 @_cdecl("stranger_apple_vpn_start")
 public func stranger_apple_vpn_start(
     _ configPathPtr: UnsafePointer<CChar>?,
+    _ controllerAddrPtr: UnsafePointer<CChar>?,
+    _ controllerSecretPtr: UnsafePointer<CChar>?,
+    _ ipv6Enabled: Int32,
     _ onDemand: Int32,
     _ errBuf: UnsafeMutablePointer<CChar>?,
     _ errLen: Int32
@@ -98,6 +112,11 @@ public func stranger_apple_vpn_start(
     let groupId = appGroupId()
     let tunnelId = tunnelBundleId()
     let cfgPath = configPathPtr.map { String(cString: $0) } ?? ""
+    let rawCtrlAddr = controllerAddrPtr
+        .map { String(cString: $0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+    let ctrlAddr = rawCtrlAddr.isEmpty ? "127.0.0.1:9090" : rawCtrlAddr
+    let ctrlSecret = controllerSecretPtr.map { String(cString: $0) } ?? ""
+    let ipv6 = (ipv6Enabled != 0)
 
     let proto = NETunnelProviderProtocol()
     proto.providerBundleIdentifier = tunnelId
@@ -105,19 +124,15 @@ public func stranger_apple_vpn_start(
     proto.providerConfiguration = [
         "configPath": cfgPath,
         "appGroup": groupId,
+        "controllerAddr": ctrlAddr,
+        "controllerSecret": ctrlSecret,
+        "ipv6Enabled": ipv6,
     ]
 
     manager.localizedDescription = "Stranger"
     manager.protocolConfiguration = proto
     manager.isEnabled = true
-    manager.isOnDemandEnabled = (onDemand != 0)
-    if onDemand != 0 {
-        let rule = NEOnDemandRuleConnect()
-        rule.interfaceTypeMatch = .any
-        manager.onDemandRules = [rule]
-    } else {
-        manager.onDemandRules = []
-    }
+    configureOnDemand(manager, enabled: onDemand != 0)
 
     let saveSem = DispatchSemaphore(value: 0)
     var saveErr: Error?
@@ -125,8 +140,12 @@ public func stranger_apple_vpn_start(
         saveErr = error
         saveSem.signal()
     }
-    _ = saveSem.wait(timeout: .now() + .seconds(8))
+    let saveResult = saveSem.wait(timeout: .now() + .seconds(45))
 
+    if saveResult == .timedOut {
+        _ = writeCString("等待系统 VPN 权限确认超时，请重试", to: errBuf, capacity: errLen)
+        return -1
+    }
     if let saveErr = saveErr {
         _ = writeCString(saveErr.localizedDescription, to: errBuf, capacity: errLen)
         return -1
@@ -142,6 +161,9 @@ public func stranger_apple_vpn_start(
         try manager.connection.startVPNTunnel(options: [
             "configPath": cfgPath as NSString,
             "appGroup": groupId as NSString,
+            "controllerAddr": ctrlAddr as NSString,
+            "controllerSecret": ctrlSecret as NSString,
+            "ipv6Enabled": NSNumber(value: ipv6),
         ])
         return 0
     } catch {
@@ -153,7 +175,38 @@ public func stranger_apple_vpn_start(
 @_cdecl("stranger_apple_vpn_stop")
 public func stranger_apple_vpn_stop() -> Int32 {
     let (manager, _) = loadManagerSync()
-    manager?.connection.stopVPNTunnel()
+    guard let manager = manager else {
+        return 0
+    }
+    if manager.isOnDemandEnabled {
+        configureOnDemand(manager, enabled: false)
+        let sem = DispatchSemaphore(value: 0)
+        manager.saveToPreferences { _ in
+            sem.signal()
+        }
+        _ = sem.wait(timeout: .now() + .seconds(5))
+    }
+    manager.connection.stopVPNTunnel()
+    return 0
+}
+
+@_cdecl("stranger_apple_vpn_set_on_demand")
+public func stranger_apple_vpn_set_on_demand(_ enabled: Int32) -> Int32 {
+    let (manager, _) = loadManagerSync()
+    guard let manager = manager else {
+        return 0
+    }
+    configureOnDemand(manager, enabled: enabled != 0)
+    let sem = DispatchSemaphore(value: 0)
+    var saveErr: Error?
+    manager.saveToPreferences { error in
+        saveErr = error
+        sem.signal()
+    }
+    let res = sem.wait(timeout: .now() + .seconds(8))
+    if res == .timedOut || saveErr != nil {
+        return -1
+    }
     return 0
 }
 
