@@ -15,11 +15,14 @@ describe("Stranger App", () => {
     await app.press("连接");
     expect(app.shows("暂无活跃连接") || app.shows("断开全部")).toBe(true);
 
-    // Navigate to Profiles & Overrides
+    // Navigate to Profiles & Overrides and open YAML code editor
     await app.press("配置");
     expect(app.shows("预览最终合成 YAML")).toBe(true);
-    await app.waitFor("Stranger 默认配置");
-    expect(app.shows("Stranger 默认配置")).toBe(true);
+    await app.waitFor("编辑 YAML");
+    await app.press("编辑 YAML");
+    await app.waitFor("返回列表");
+    expect(app.shows("保存并热重载")).toBe(true);
+    await app.press("返回列表");
 
     // Navigate to More -> Rules / Toolbox / Settings
     await app.press("更多");

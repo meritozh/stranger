@@ -69,18 +69,7 @@ fn fetch_remote_profile(url: &str) -> Result<(String, Option<SubscriptionInfo>, 
         .header("subscription-userinfo")
         .and_then(storage::parse_subscription_userinfo);
 
-    let suggested_name = resp.header("content-disposition").and_then(|cd| {
-        cd.split(';').find_map(|part| {
-            let trimmed = part.trim();
-            if let Some(rest) = trimmed.strip_prefix("filename*=") {
-                Some(rest.trim_start_matches("UTF-8''").trim_matches('"').to_string())
-            } else if let Some(rest) = trimmed.strip_prefix("filename=") {
-                Some(rest.trim_matches('"').to_string())
-            } else {
-                None
-            }
-        })
-    });
+    let suggested_name = extract_profile_name(&resp);
 
     let body = resp
         .into_string()
@@ -412,7 +401,12 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let mut list = storage::load_profiles();
             let item = list.iter_mut().find(|p| p.id == id).ok_or("配置不存在")?;
             let url = item.url.clone().ok_or("本地配置不支持远程更新")?;
-            let (yaml, sub_info, _) = fetch_remote_profile(&url)?;
+            let (yaml, sub_info, suggested) = fetch_remote_profile(&url)?;
+            if let Some(clean_name) = suggested {
+                if item.name.contains('%') || item.name.starts_with("UTF-8''") || item.name.starts_with("utf-8''") {
+                    item.name = clean_name;
+                }
+            }
             let (n, g, r) = config_merge::inspect_yaml_counts(&yaml);
             storage::write_profile_yaml(id, &yaml)?;
             item.updated_at = storage::now_secs();
@@ -612,4 +606,150 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
     };
 
     serde_json::to_string(&result).map_err(|e| e.to_string())
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+pub fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
+}
+
+fn decode_base64_utf8(input: &str) -> Option<String> {
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    let mut out = Vec::with_capacity(cleaned.len() * 3 / 4);
+    let val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' | b'-' => Some(62),
+            b'/' | b'_' => Some(63),
+            _ => None,
+        }
+    };
+    let mut i = 0;
+    while i < cleaned.len() {
+        let a = val(cleaned[i])?;
+        let b = if i + 1 < cleaned.len() { val(cleaned[i + 1])? } else { break };
+        out.push((a << 2) | (b >> 4));
+        if i + 2 < cleaned.len() && cleaned[i + 2] != b'=' {
+            let c = val(cleaned[i + 2])?;
+            out.push((b << 4) | (c >> 2));
+            if i + 3 < cleaned.len() && cleaned[i + 3] != b'=' {
+                let d = val(cleaned[i + 3])?;
+                out.push((c << 6) | d);
+            }
+        }
+        i += 4;
+    }
+    String::from_utf8(out).ok()
+}
+
+fn parse_content_disposition_name(cd: &str) -> Option<String> {
+    let mut filename_star: Option<String> = None;
+    let mut filename_plain: Option<String> = None;
+    for part in cd.split(';') {
+        let trimmed = part.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("filename*=") {
+            let raw = trimmed[10..].trim().trim_matches('"');
+            let value = if let Some(idx) = raw.find("''") {
+                &raw[idx + 2..]
+            } else {
+                raw
+            };
+            let decoded = percent_decode(value).trim().to_string();
+            if !decoded.is_empty() {
+                filename_star = Some(decoded);
+            }
+        } else if lower.starts_with("filename=") {
+            let raw = trimmed[9..].trim().trim_matches('"');
+            let decoded = percent_decode(raw).trim().to_string();
+            if !decoded.is_empty() {
+                filename_plain = Some(decoded);
+            }
+        }
+    }
+    let name = filename_star.or(filename_plain)?;
+    let stripped = name
+        .strip_suffix(".yaml")
+        .or_else(|| name.strip_suffix(".yml"))
+        .unwrap_or(&name)
+        .trim()
+        .to_string();
+    if stripped.is_empty() { None } else { Some(stripped) }
+}
+
+fn extract_profile_name(resp: &ureq::Response) -> Option<String> {
+    if let Some(pt) = resp.header("profile-title") {
+        let trimmed = pt.trim();
+        if let Some(b64) = trimmed
+            .strip_prefix("base64:")
+            .or_else(|| trimmed.strip_prefix("BASE64:"))
+        {
+            if let Some(decoded) = decode_base64_utf8(b64) {
+                let clean = decoded.trim().to_string();
+                if !clean.is_empty() {
+                    return Some(clean);
+                }
+            }
+        } else if !trimmed.is_empty() {
+            return Some(percent_decode(trimmed));
+        }
+    }
+    resp.header("content-disposition")
+        .and_then(parse_content_disposition_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_rfc5987_utf8_content_disposition() {
+        let name = parse_content_disposition_name(
+            "attachment;filename*=UTF-8''%E7%8B%97%E7%8B%97%E5%8A%A0%E9%80%9F.com",
+        );
+        assert_eq!(name.as_deref(), Some("狗狗加速.com"));
+    }
+
+    #[test]
+    fn decodes_plain_percent_and_strips_yaml_ext() {
+        let name = parse_content_disposition_name(
+            r#"attachment; filename="%E6%B5%8B%E8%AF%95%E8%AE%A2%E9%98%85.yaml""#,
+        );
+        assert_eq!(name.as_deref(), Some("测试订阅"));
+    }
+
+    #[test]
+    fn decodes_base64_profile_title() {
+        assert_eq!(
+            decode_base64_utf8("54uX54uX5Yqg6YCf").as_deref(),
+            Some("狗狗加速")
+        );
+    }
 }

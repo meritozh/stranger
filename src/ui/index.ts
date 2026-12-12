@@ -3,6 +3,7 @@ export type { ButtonSize, ButtonVariant } from "./Button";
 export { ModalDialog } from "./Dialog";
 export { Icon } from "./Icon";
 export type { IconName, IconTone } from "./Icon";
+export { CodeEditor } from "./CodeEditor";
 export { CodeArea, TextField } from "./Input";
 export { animateLayout, createEntranceMotion, createRevealMotion, MOTION } from "./motion";
 export { SegmentedControl } from "./SegmentedControl";

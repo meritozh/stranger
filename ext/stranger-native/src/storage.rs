@@ -166,10 +166,24 @@ pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
 pub fn load_profiles() -> Vec<ProfileMeta> {
     ensure_initialized();
     let path = profiles_index_path();
-    fs::read_to_string(&path)
+    let mut list: Vec<ProfileMeta> = fs::read_to_string(&path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    let mut repaired = false;
+    for item in &mut list {
+        if item.name.contains('%') {
+            let decoded = crate::api::percent_decode(&item.name);
+            if decoded != item.name && !decoded.trim().is_empty() {
+                item.name = decoded;
+                repaired = true;
+            }
+        }
+    }
+    if repaired {
+        let _ = save_profiles(&list);
+    }
+    list
 }
 
 pub fn save_profiles(list: &[ProfileMeta]) -> Result<(), String> {
