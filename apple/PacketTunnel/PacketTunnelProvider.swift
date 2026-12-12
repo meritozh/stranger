@@ -144,13 +144,51 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                     activeControllerAddr = addr
                 }
                 activeControllerSecret = hints.secret ?? ""
-                try reloadCore(
-                    yaml: yaml,
-                    tunFd: activeTunFd,
-                    controllerAddr: activeControllerAddr,
-                    controllerSecret: activeControllerSecret
-                )
-                completionHandler?("{\"ok\":true}".data(using: .utf8))
+                let nextIpv6 = hints.ipv6 ?? activeIpv6Enabled
+                let ipv6Changed = (nextIpv6 != activeIpv6Enabled)
+
+                let finishReload = { [weak self] in
+                    guard let self = self else {
+                        completionHandler?("{\"ok\":false,\"error\":\"tunnel released\"}".data(using: .utf8))
+                        return
+                    }
+                    let refreshedFd = self.resolveTunnelFileDescriptor()
+                    if refreshedFd >= 0 {
+                        self.activeTunFd = refreshedFd
+                    }
+                    do {
+                        try self.reloadCore(
+                            yaml: yaml,
+                            tunFd: self.activeTunFd,
+                            controllerAddr: self.activeControllerAddr,
+                            controllerSecret: self.activeControllerSecret
+                        )
+                        completionHandler?("{\"ok\":true}".data(using: .utf8))
+                    } catch {
+                        let msg = "{\"ok\":false,\"error\":\"\(error.localizedDescription)\"}"
+                        completionHandler?(msg.data(using: .utf8))
+                    }
+                }
+
+                if ipv6Changed {
+                    let settings = buildNetworkSettings(ipv6Enabled: nextIpv6)
+                    setTunnelNetworkSettings(settings) { [weak self] error in
+                        guard let self = self else {
+                            completionHandler?("{\"ok\":false,\"error\":\"tunnel released\"}".data(using: .utf8))
+                            return
+                        }
+                        if let error = error {
+                            os_log("Failed to reapply tunnel network settings on reload: %{public}@", log: self.logger, type: .error, error.localizedDescription)
+                            let msg = "{\"ok\":false,\"error\":\"\(error.localizedDescription)\"}"
+                            completionHandler?(msg.data(using: .utf8))
+                            return
+                        }
+                        self.activeIpv6Enabled = nextIpv6
+                        finishReload()
+                    }
+                } else {
+                    finishReload()
+                }
             } catch {
                 let msg = "{\"ok\":false,\"error\":\"\(error.localizedDescription)\"}"
                 completionHandler?(msg.data(using: .utf8))
@@ -187,15 +225,15 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             if trimmed.isEmpty || trimmed.hasPrefix("#") {
                 continue
             }
-            if let range = trimmed.range(of: "external-controller:") {
-                let val = unquoteYamlScalar(String(trimmed[range.upperBound...]))
+            if trimmed.hasPrefix("external-controller:") {
+                let val = unquoteYamlScalar(String(trimmed.dropFirst("external-controller:".count)))
                 if !val.isEmpty {
                     controllerAddr = val
                 }
-            } else if let range = trimmed.range(of: "secret:") {
-                secret = unquoteYamlScalar(String(trimmed[range.upperBound...]))
-            } else if let range = trimmed.range(of: "ipv6:") {
-                let val = unquoteYamlScalar(String(trimmed[range.upperBound...])).lowercased()
+            } else if trimmed.hasPrefix("secret:") {
+                secret = unquoteYamlScalar(String(trimmed.dropFirst("secret:".count)))
+            } else if trimmed.hasPrefix("ipv6:") {
+                let val = unquoteYamlScalar(String(trimmed.dropFirst("ipv6:".count))).lowercased()
                 if val == "true" || val == "yes" || val == "1" {
                     ipv6 = true
                 } else if val == "false" || val == "no" || val == "0" {

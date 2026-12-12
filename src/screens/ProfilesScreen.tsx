@@ -415,72 +415,7 @@ export function ProfilesScreen() {
                     onPress={() => showNodeModal.set(true)}
                   />
                 </If>
-                <If when={subTab() === "nodes"}>
-              <Card class="p-3.5">
-                <Text class="text-xs text-muted-foreground">
-                  {t("customNodes.hint")}
-                </Text>
-              </Card>
-
-              <If
-                when={customNodes().length > 0}
-                else={
-                  <EmptyState
-                    icon="network"
-                    title={t("customNodes.emptyTitle")}
-                    description={t("customNodes.emptyDesc")}
-                    actionLabel={t("customNodes.importUri")}
-                    onAction={() => showNodeModal.set(true)}
-                  />
-                }
-              >
-                <View class="gap-3">
-                  <Each of={customNodes()} key={(n) => n.id}>
-                    {(n) => (
-                      <Card>
-                        <View class="gap-3">
-                          <View class="flex-row items-center justify-between gap-3">
-                            <View class="flex-1 gap-0.5">
-                              <View class="flex-row items-center gap-2 flex-wrap">
-                                <Text class="text-[14px] font-semibold text-foreground">
-                                  {n().name}
-                                </Text>
-                                <StatusPill label={n().proxyType} tone="neutral" />
-                                <If when={n().enabled}>
-                                  <StatusPill label={t("status.enabled")} tone="success" />
-                                </If>
-                              </View>
-                              <Text
-                                class="text-xs text-muted-foreground"
-                                style={{ fontFamily: "Menlo" }}
-                              >
-                                {n().server}:{n().port}
-                              </Text>
-                            </View>
-                            <ToggleSwitch
-                              checked={n().enabled}
-                              accessibilityLabel={n().name}
-                              onChange={(checked) => void handleToggleCustomNode(n().id, checked)}
-                            />
-                          </View>
-                          <Divider />
-                          <View class="flex-row items-center gap-2">
-                            <ActionButton
-                              label={t("common.delete")}
-                              variant="danger"
-                              size="sm"
-                              onPress={() => void handleDeleteCustomNode(n().id)}
-                            />
-                          </View>
-                        </View>
-                      </Card>
-                    )}
-                  </Each>
-                </View>
-              </If>
-            </If>
-
-            <If when={subTab() === "overrides"}>
+                <If when={subTab() === "overrides"}>
                   <ActionButton
                     label={t("profiles.newOverride")}
                     icon="plus"
