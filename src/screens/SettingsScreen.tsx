@@ -14,7 +14,6 @@ import type {
   LanguageChoice,
   LogLevelChoice,
   ThemeChoice,
-  TunStack,
 } from "../types";
 import {
   ActionButton,
@@ -227,18 +226,6 @@ export function SettingsScreen() {
               description={t("settings.unifiedDelayDesc")}
               checked={appSettings().unifiedDelay !== false}
               onChange={(v) => void updateAppSettings({ unifiedDelay: v })}
-            />
-            <Divider />
-            <SelectRow<TunStack>
-              title={t("settings.tunStack")}
-              options={[
-                { value: "gvisor", label: t("settings.stackGvisor") },
-                { value: "mixed", label: t("settings.stackMixed") },
-                { value: "system", label: t("settings.stackSystem") },
-              ]}
-              value={() => appSettings().tunStack}
-              onChange={(v) => void updateAppSettings({ tunStack: v })}
-              widthClass="w-56"
             />
           </View>
 

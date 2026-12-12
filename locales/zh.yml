@@ -323,10 +323,6 @@ settings:
   mixedPort: 混合代理端口
   coreRepo: 核心构建仓库
   testUrl: 延迟测速地址
-  tunStack: 隧道协议栈
-  stackGvisor: gVisor（推荐）
-  stackMixed: 混合栈
-  stackSystem: 系统栈
   onDemandDesc: 网络切换时由系统自动重连隧道
   allowLanTitle: 允许局域网设备连接
   allowLanDesc: 开启后同局域网设备可通过本机地址与端口共享代理

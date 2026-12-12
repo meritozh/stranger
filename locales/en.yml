@@ -323,10 +323,6 @@ settings:
   mixedPort: Mixed Proxy Port
   coreRepo: Core CI Repository
   testUrl: Latency Test URL
-  tunStack: TUN Stack
-  stackGvisor: gVisor (Recommended)
-  stackMixed: Mixed
-  stackSystem: System
   onDemandDesc: Automatically reconnect the tunnel when switching networks
   allowLanTitle: Allow LAN Connections
   allowLanDesc: Share proxy access with other devices on the local network

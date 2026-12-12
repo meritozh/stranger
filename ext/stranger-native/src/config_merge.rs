@@ -577,12 +577,11 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
     if settings.tun_enabled {
         let mut tun = Mapping::new();
         tun.insert(Value::String("enable".into()), Value::Bool(true));
-        tun.insert(
-            Value::String("stack".into()),
-            Value::String(settings.tun_stack.clone()),
-        );
-        tun.insert(Value::String("auto-route".into()), Value::Bool(true));
-        tun.insert(Value::String("auto-detect-interface".into()), Value::Bool(true));
+        // Sandboxed Apple NEPacketTunnelProvider (macOS & iOS) runs safely on userspace gVisor stack;
+        // system routing and utun fd lifecycle are owned directly by NEPacketTunnelProvider.
+        tun.insert(Value::String("stack".into()), Value::String("gvisor".into()));
+        tun.insert(Value::String("auto-route".into()), Value::Bool(false));
+        tun.insert(Value::String("auto-detect-interface".into()), Value::Bool(false));
         let mut dns_hijack = Vec::new();
         dns_hijack.push(Value::String("any:53".into()));
         tun.insert(Value::String("dns-hijack".into()), Value::Sequence(dns_hijack));
