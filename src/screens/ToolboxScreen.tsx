@@ -7,7 +7,7 @@ import {
   ActionButton,
   Card,
   SectionHeader,
-  SegmentedControl,
+  SelectField,
   StatusPill,
   TextField,
 } from "../ui";
@@ -103,6 +103,18 @@ export function ToolboxScreen() {
             placeholder={t("toolbox.dnsPlaceholder")}
             class="flex-1 min-w-[200px]"
           />
+          <SelectField<DnsType>
+            options={[
+              { value: "A", label: "A" },
+              { value: "AAAA", label: "AAAA" },
+              { value: "HTTPS", label: "HTTPS" },
+              { value: "CNAME", label: "CNAME" },
+              { value: "TXT", label: "TXT" },
+            ]}
+            value={dnsType}
+            onChange={(v) => dnsType.set(v)}
+            widthClass="w-28"
+          />
           <ActionButton
             label={t("toolbox.dnsAction")}
             variant="primary"
@@ -111,18 +123,6 @@ export function ToolboxScreen() {
             onPress={() => void runDnsQuery()}
           />
         </View>
-        <SegmentedControl<DnsType>
-          compact
-          options={[
-            { value: "A", label: "A" },
-            { value: "AAAA", label: "AAAA" },
-            { value: "HTTPS", label: "HTTPS" },
-            { value: "CNAME", label: "CNAME" },
-            { value: "TXT", label: "TXT" },
-          ]}
-          value={dnsType}
-          onChange={(v) => dnsType.set(v)}
-        />
         <If when={dnsResult()}>
           {(r) => (
             <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">

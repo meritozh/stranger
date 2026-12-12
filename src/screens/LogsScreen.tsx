@@ -7,7 +7,7 @@ import {
   ActionButton,
   Card,
   EmptyState,
-  SegmentedControl,
+  SelectField,
   TextField,
 } from "../ui";
 
@@ -74,19 +74,18 @@ export function LogsScreen() {
   return (
     <View class="flex-1 min-h-0 border-t border-border">
       <View class="h-12 px-6 flex-row items-center justify-between gap-3 border-b border-border">
-        <View class="w-72">
-          <SegmentedControl<LogFilter>
-            compact
-            options={[
-              { value: "all", label: t("logs.levelAll") },
-              { value: "info", label: t("logs.levelInfo") },
-              { value: "warning", label: t("logs.levelWarn") },
-              { value: "error", label: t("logs.levelError") },
-            ]}
-            value={logLevel}
-            onChange={(v) => logLevel.set(v)}
-          />
-        </View>
+        <SelectField<LogFilter>
+          compact
+          options={[
+            { value: "all", label: t("logs.levelAll") },
+            { value: "info", label: t("logs.levelInfo") },
+            { value: "warning", label: t("logs.levelWarn") },
+            { value: "error", label: t("logs.levelError") },
+          ]}
+          value={logLevel}
+          onChange={(v) => logLevel.set(v)}
+          widthClass="w-32"
+        />
 
         <View class="flex-row items-center gap-2 flex-1 justify-end">
           <TextField

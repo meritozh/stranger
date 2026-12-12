@@ -29,6 +29,7 @@ import {
   Icon,
   SectionHeader,
   SegmentedControl,
+  SelectField,
   StatusPill,
   TextField,
 } from "../ui";
@@ -125,18 +126,17 @@ export function ProxiesScreen() {
           />
         </View>
         <View class="flex-row items-center justify-between gap-3 flex-wrap">
-          <View class="w-56">
-            <SegmentedControl<SortBy>
-              compact
-              options={[
-                { value: "default", label: t("proxies.sortDefault") },
-                { value: "latency", label: t("proxies.sortLatency") },
-                { value: "name", label: t("proxies.sortName") },
-              ]}
-              value={sortBy}
-              onChange={(v) => sortBy.set(v)}
-            />
-          </View>
+          <SelectField<SortBy>
+            compact
+            options={[
+              { value: "default", label: t("proxies.sortDefault") },
+              { value: "latency", label: t("proxies.sortLatency") },
+              { value: "name", label: t("proxies.sortName") },
+            ]}
+            value={sortBy}
+            onChange={(v) => sortBy.set(v)}
+            widthClass="w-36"
+          />
           <View class="w-32">
             <SegmentedControl<ViewStyle>
               compact

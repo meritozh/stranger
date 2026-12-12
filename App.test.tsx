@@ -14,7 +14,12 @@ describe("Stranger App", () => {
       await app.press("设置");
     }
 
-    // Switch live to Simplified Chinese and verify pure Chinese UI
+    // Switch live to Simplified Chinese via Select dropdown and verify pure Chinese UI
+    if (app.shows("Language")) {
+      await app.press("label:Language");
+    } else {
+      await app.press("label:界面语言");
+    }
     await app.waitFor("简体中文");
     await app.press("简体中文");
     await app.waitFor("代理核心与控制器");
@@ -32,15 +37,19 @@ describe("Stranger App", () => {
     expect(app.shows("保存并热重载")).toBe(true);
     await app.press("返回列表");
 
-    // Switch live to English and verify pure English UI
+    // Switch live to English via Select dropdown and verify pure English UI
     await app.press("更多");
     await app.press("设置");
+    await app.press("label:界面语言");
+    await app.waitFor("English");
     await app.press("English");
     await app.waitFor("Core & Controller");
     expect(app.shows("Language")).toBe(true);
     expect(app.shows("Save Network Options")).toBe(true);
 
     // Restore System language so saved settings stay untouched
-    await app.press("System >> nth=0");
+    await app.press("label:Language");
+    await app.waitFor("System");
+    await app.press("System");
   });
 });

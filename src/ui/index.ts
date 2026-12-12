@@ -8,6 +8,7 @@ export { CodeEditor } from "./CodeEditor";
 export { CodeArea, TextField } from "./Input";
 export { animateLayout, createEntranceMotion, createRevealMotion, MOTION } from "./motion";
 export { SegmentedControl } from "./SegmentedControl";
+export { SelectField, SelectRow } from "./Select";
 export { Card, DetailRow, Divider, EmptyState, MetricTile, ProgressBar, SectionHeader, StatusPill } from "./Surface";
 export { ToggleRow, ToggleSwitch } from "./SwitchRow";
 export { ToastBanner } from "./Toast";

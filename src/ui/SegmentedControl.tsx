@@ -16,6 +16,7 @@ export function SegmentedControl<T extends string>(props: {
   onChange: (value: T) => void;
   variant?: "glass" | "surface";
   compact?: boolean;
+  fullWidth?: boolean;
 }) {
   const isGlass = () => (props.variant ?? "surface") === "glass";
   return (
@@ -25,8 +26,10 @@ export function SegmentedControl<T extends string>(props: {
       indicatorStyle={GLASS_INTERACTIVE}
       indicatorClass="inset-y-[3px] rounded-full"
       class={`flex-row items-center rounded-full p-[3px] ${
-        props.compact ? "h-8" : "h-9"
-      } ${isGlass() ? "" : "bg-muted border border-border"}`}
+        props.fullWidth ? "w-full" : "self-start"
+      } ${props.compact ? "h-8" : "h-9"} ${
+        isGlass() ? "" : "bg-muted border border-border"
+      }`}
     >
       <Each of={props.options} key={(o) => o.value}>
         {(opt) => {
@@ -35,7 +38,7 @@ export function SegmentedControl<T extends string>(props: {
             <Tab
               selected={active()}
               onPress={() => props.onChange(opt().value)}
-              class={`flex-1 h-full items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring ${props.compact ? "px-2" : "px-3"}`}
+              class={`${props.fullWidth ? "flex-1" : ""} h-full items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring ${props.compact ? "px-3" : "px-3.5"}`}
             >
               <Text
                 class={`line-clamp-1 text-xs transition-colors duration-150 ${

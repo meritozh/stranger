@@ -17,7 +17,7 @@ import {
   Card,
   EmptyState,
   SectionHeader,
-  SegmentedControl,
+  SelectField,
   StatusPill,
   TextField,
   ToggleSwitch,
@@ -287,6 +287,19 @@ export function RulesScreen() {
             label={rulesSource() === "live" ? t("proxies.sourceLive") : t("proxies.sourceConfig")}
             tone={rulesSource() === "live" ? "success" : "primary"}
           />
+          <SelectField<TypeFilter>
+            compact
+            options={[
+              { value: "ALL", label: t("rules.typeAll") },
+              { value: "DOMAIN", label: t("rules.typeDomain") },
+              { value: "IP", label: t("rules.typeIp") },
+              { value: "RULE-SET", label: t("rules.typeRuleSet") },
+              { value: "MATCH", label: t("rules.typeMatch") },
+            ]}
+            value={typeFilter}
+            onChange={(v) => typeFilter.set(v)}
+            widthClass="w-32"
+          />
           <ActionButton
             label={t("common.refresh")}
             icon="refresh"
@@ -294,18 +307,6 @@ export function RulesScreen() {
             onPress={() => void refreshRules()}
           />
         </View>
-        <SegmentedControl<TypeFilter>
-          compact
-          options={[
-            { value: "ALL", label: t("rules.typeAll") },
-            { value: "DOMAIN", label: t("rules.typeDomain") },
-            { value: "IP", label: t("rules.typeIp") },
-            { value: "RULE-SET", label: t("rules.typeRuleSet") },
-            { value: "MATCH", label: t("rules.typeMatch") },
-          ]}
-          value={typeFilter}
-          onChange={(v) => typeFilter.set(v)}
-        />
       </Card>
 
       <If

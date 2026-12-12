@@ -22,7 +22,8 @@ import {
   Divider,
   ModalDialog,
   SectionHeader,
-  SegmentedControl,
+  SelectField,
+  SelectRow,
   StatusPill,
   TextField,
   ToggleRow,
@@ -133,14 +134,12 @@ export function SettingsScreen() {
   return (
     <View class="flex-1">
       <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-        {/* Appearance & Language */}
-        <Card class="gap-3">
+        {/* Appearance & Language (compact native Apple System Settings rows) */}
+        <Card class="gap-1">
           <SectionHeader title={t("settings.appearanceTitle")} />
-          <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.languageLabel")}
-            </Text>
-            <SegmentedControl<LanguageChoice>
+          <View class="pt-1">
+            <SelectRow<LanguageChoice>
+              title={t("settings.languageLabel")}
               options={[
                 { value: "system", label: t("settings.langSystem") },
                 { value: "zh", label: t("settings.langZh") },
@@ -149,12 +148,9 @@ export function SettingsScreen() {
               value={() => appSettings().language ?? "system"}
               onChange={(v) => void updateAppSettings({ language: v })}
             />
-          </View>
-          <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.themeLabel")}
-            </Text>
-            <SegmentedControl<ThemeChoice>
+            <Divider />
+            <SelectRow<ThemeChoice>
+              title={t("settings.themeLabel")}
               options={[
                 { value: "system", label: t("settings.themeSystem") },
                 { value: "light", label: t("settings.themeLight") },
@@ -166,115 +162,12 @@ export function SettingsScreen() {
           </View>
         </Card>
 
-        {/* Core & Controller */}
-        <Card class="gap-3">
-          <SectionHeader
-            title={t("settings.coreTitle")}
-            subtitle={t("settings.coreSub")}
-            right={
-              <StatusPill
-                label={
-                  coreStatus().coreVersion
-                    ? `v${(coreStatus().coreVersion ?? "").replace(/^v/, "")}`
-                    : formatVpnStatus(coreStatus().vpnStatus)
-                }
-                tone={coreStatus().controllerReachable ? "success" : "neutral"}
-              />
-            }
-          />
-
-          <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.runMode")}
-            </Text>
-            <SegmentedControl<ControllerMode>
-              options={[
-                { value: "local", label: t("settings.modeLocal") },
-                { value: "remote", label: t("settings.modeRemote") },
-              ]}
-              value={() => appSettings().controllerMode}
-              onChange={(m) => void updateAppSettings({ controllerMode: m })}
-            />
-          </View>
-
-          <View class="flex-row flex-wrap gap-3">
-            <TextField
-              label={t("settings.ctrlHost")}
-              value={ctrlHostText()}
-              onChange={(v) => ctrlHostText.set(v)}
-              placeholder="127.0.0.1"
-              class="flex-1 min-w-[200px]"
-            />
-            <TextField
-              label={t("settings.ctrlPort")}
-              value={ctrlPortText()}
-              onChange={(v) => ctrlPortText.set(v)}
-              placeholder="9090"
-              class="flex-1 min-w-[200px]"
-            />
-          </View>
-
-          <TextField
-            label={t("settings.ctrlSecret")}
-            value={ctrlSecretText()}
-            onChange={(v) => ctrlSecretText.set(v)}
-            placeholder={t("settings.ctrlSecretPlaceholder")}
-            masked
-          />
-
-          <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
-            <Text class="text-xs font-medium text-foreground">{t("settings.sharedDir")}</Text>
-            <Text class="text-[11px] text-muted-foreground">
-              {coreStatus().dataDir || "group.io.augite.stranger"}
-            </Text>
-          </View>
-        </Card>
-
-        {/* TUN & Proxy Network Options (Allow LAN, DNS Override, IPv6, Unified Delay) */}
+        {/* TUN & Clash Core Options (grouped tightly like Clash Verge / Apple System Settings) */}
         <Card class="gap-3">
           <SectionHeader
             title={t("settings.networkTitle")}
             subtitle={t("settings.networkSub")}
           />
-
-          <View class="flex-row flex-wrap gap-3">
-            <TextField
-              label={t("settings.mixedPort")}
-              value={mixedPortText()}
-              onChange={(v) => mixedPortText.set(v)}
-              placeholder="7890"
-              class="flex-1 min-w-[200px]"
-            />
-            <TextField
-              label={t("settings.coreRepo")}
-              value={coreRepoText()}
-              onChange={(v) => coreRepoText.set(v)}
-              placeholder="meritozh/stranger-core"
-              class="flex-1 min-w-[200px]"
-            />
-          </View>
-
-          <TextField
-            label={t("settings.testUrl")}
-            value={testUrlText()}
-            onChange={(v) => testUrlText.set(v)}
-            placeholder="https://www.gstatic.com/generate_204"
-          />
-
-          <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.tunStack")}
-            </Text>
-            <SegmentedControl<TunStack>
-              options={[
-                { value: "gvisor", label: t("settings.stackGvisor") },
-                { value: "mixed", label: t("settings.stackMixed") },
-                { value: "system", label: t("settings.stackSystem") },
-              ]}
-              value={() => appSettings().tunStack}
-              onChange={(v) => void updateAppSettings({ tunStack: v })}
-            />
-          </View>
 
           <View>
             <ToggleRow
@@ -335,6 +228,44 @@ export function SettingsScreen() {
               checked={appSettings().unifiedDelay !== false}
               onChange={(v) => void updateAppSettings({ unifiedDelay: v })}
             />
+            <Divider />
+            <SelectRow<TunStack>
+              title={t("settings.tunStack")}
+              options={[
+                { value: "gvisor", label: t("settings.stackGvisor") },
+                { value: "mixed", label: t("settings.stackMixed") },
+                { value: "system", label: t("settings.stackSystem") },
+              ]}
+              value={() => appSettings().tunStack}
+              onChange={(v) => void updateAppSettings({ tunStack: v })}
+              widthClass="w-56"
+            />
+          </View>
+
+          <Divider />
+
+          <View class="flex-row flex-wrap gap-3">
+            <TextField
+              label={t("settings.mixedPort")}
+              value={mixedPortText()}
+              onChange={(v) => mixedPortText.set(v)}
+              placeholder="7890"
+              class="w-36"
+            />
+            <TextField
+              label={t("settings.testUrl")}
+              value={testUrlText()}
+              onChange={(v) => testUrlText.set(v)}
+              placeholder="https://www.gstatic.com/generate_204"
+              class="flex-1 min-w-[220px]"
+            />
+            <TextField
+              label={t("settings.coreRepo")}
+              value={coreRepoText()}
+              onChange={(v) => coreRepoText.set(v)}
+              placeholder="meritozh/stranger-core"
+              class="w-52"
+            />
           </View>
 
           <View class="flex-row justify-end gap-2">
@@ -353,19 +284,16 @@ export function SettingsScreen() {
           </View>
         </Card>
 
-        {/* Logs: Log Level + Retention Limits */}
-        <Card class="gap-3">
+        {/* Logs: Log Level + Retention Limits (all compact SelectRows!) */}
+        <Card class="gap-1">
           <SectionHeader
             title={t("settings.logRetentionTitle")}
             subtitle={t("settings.logRetentionSub")}
           />
-
-          <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.logLevelLabel")}
-            </Text>
-            <SegmentedControl<LogLevelChoice>
-              compact
+          <View class="pt-1">
+            <SelectRow<LogLevelChoice>
+              title={t("settings.logLevelLabel")}
+              description={t("settings.logLevelDesc")}
               options={[
                 { value: "debug", label: "Debug" },
                 { value: "info", label: "Info" },
@@ -375,19 +303,11 @@ export function SettingsScreen() {
               ]}
               value={() => (appSettings().logLevel as LogLevelChoice) || "info"}
               onChange={(v) => void updateAppSettings({ logLevel: v })}
+              widthClass="w-36"
             />
-            <Text class="text-[11px] text-muted-foreground">
-              {t("settings.logLevelDesc")}
-            </Text>
-          </View>
-
-          <Divider />
-
-          <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.logMaxEntriesLabel")}
-            </Text>
-            <SegmentedControl<"500" | "1000" | "2000">
+            <Divider />
+            <SelectRow<"500" | "1000" | "2000">
+              title={t("settings.logMaxEntriesLabel")}
               options={[
                 { value: "500", label: t("settings.logEntriesOpt", { count: 500 }) },
                 { value: "1000", label: t("settings.logEntriesOpt", { count: 1000 }) },
@@ -400,13 +320,11 @@ export function SettingsScreen() {
                 return "1000";
               }}
               onChange={(v) => void updateAppSettings({ logMaxEntries: Number(v) })}
+              widthClass="w-36"
             />
-          </View>
-          <View class="gap-1.5">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.logMaxDiskLabel")}
-            </Text>
-            <SegmentedControl<"2" | "4" | "10">
+            <Divider />
+            <SelectRow<"2" | "4" | "10">
+              title={t("settings.logMaxDiskLabel")}
               options={[
                 { value: "2", label: t("settings.logDiskOpt", { mb: 2 }) },
                 { value: "4", label: t("settings.logDiskOpt", { mb: 4 }) },
@@ -419,7 +337,69 @@ export function SettingsScreen() {
                 return "4";
               }}
               onChange={(v) => void updateAppSettings({ logMaxDiskMb: Number(v) })}
+              widthClass="w-36"
             />
+          </View>
+        </Card>
+
+        {/* Core & Controller */}
+        <Card class="gap-3">
+          <SectionHeader
+            title={t("settings.coreTitle")}
+            subtitle={t("settings.coreSub")}
+            right={
+              <StatusPill
+                label={
+                  coreStatus().coreVersion
+                    ? `v${(coreStatus().coreVersion ?? "").replace(/^v/, "")}`
+                    : formatVpnStatus(coreStatus().vpnStatus)
+                }
+                tone={coreStatus().controllerReachable ? "success" : "neutral"}
+              />
+            }
+          />
+
+          <SelectRow<ControllerMode>
+            title={t("settings.runMode")}
+            options={[
+              { value: "local", label: t("settings.modeLocal") },
+              { value: "remote", label: t("settings.modeRemote") },
+            ]}
+            value={() => appSettings().controllerMode}
+            onChange={(m) => void updateAppSettings({ controllerMode: m })}
+            widthClass="w-56"
+          />
+
+          <View class="flex-row flex-wrap gap-3">
+            <TextField
+              label={t("settings.ctrlHost")}
+              value={ctrlHostText()}
+              onChange={(v) => ctrlHostText.set(v)}
+              placeholder="127.0.0.1"
+              class="flex-1 min-w-[160px]"
+            />
+            <TextField
+              label={t("settings.ctrlPort")}
+              value={ctrlPortText()}
+              onChange={(v) => ctrlPortText.set(v)}
+              placeholder="9090"
+              class="w-32"
+            />
+            <TextField
+              label={t("settings.ctrlSecret")}
+              value={ctrlSecretText()}
+              onChange={(v) => ctrlSecretText.set(v)}
+              placeholder={t("settings.ctrlSecretPlaceholder")}
+              masked
+              class="flex-1 min-w-[180px]"
+            />
+          </View>
+
+          <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-0.5">
+            <Text class="text-xs font-medium text-foreground">{t("settings.sharedDir")}</Text>
+            <Text class="text-[11px] text-muted-foreground">
+              {coreStatus().dataDir || "group.io.augite.stranger"}
+            </Text>
           </View>
         </Card>
 
@@ -448,21 +428,17 @@ export function SettingsScreen() {
 
         <View class="gap-3">
           <View class="flex-row items-end gap-3">
-            <View class="flex-1 gap-1.5">
-              <Text class="text-xs font-medium text-muted-foreground">
-                {t("settings.dnsEnhancedMode")}
-              </Text>
-              <SegmentedControl<DnsEnhancedMode>
-                compact
-                options={[
-                  { value: "fake-ip", label: "Fake-IP" },
-                  { value: "redir-host", label: "Redir-Host" },
-                ]}
-                value={dnsMode}
-                onChange={(v) => dnsMode.set(v)}
-              />
-            </View>
-            <View class="w-44">
+            <SelectField<DnsEnhancedMode>
+              label={t("settings.dnsEnhancedMode")}
+              options={[
+                { value: "fake-ip", label: "Fake-IP" },
+                { value: "redir-host", label: "Redir-Host" },
+              ]}
+              value={dnsMode}
+              onChange={(v) => dnsMode.set(v)}
+              widthClass="w-40"
+            />
+            <View class="flex-1">
               <TextField
                 label={t("settings.dnsFakeIpRange")}
                 value={dnsFakeIpRange()}

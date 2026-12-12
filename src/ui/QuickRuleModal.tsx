@@ -14,7 +14,7 @@ import type { CustomRuleType } from "../types";
 import { ActionButton } from "./Button";
 import { ModalDialog } from "./Dialog";
 import { TextField } from "./Input";
-import { SegmentedControl } from "./SegmentedControl";
+import { SelectField } from "./Select";
 import { SectionHeader } from "./Surface";
 
 const GROUP_TYPES = new Set([
@@ -113,13 +113,10 @@ export function QuickRuleModal() {
       />
 
       <View class="gap-3">
-        {/* Match Type */}
-        <View class="gap-1.5">
-          <Text class="text-xs font-medium text-muted-foreground">
-            {t("customRules.typeLabel")}
-          </Text>
-          <SegmentedControl<CustomRuleType>
-            compact
+        {/* Match Type (compact Select) + Match Value on one clean row */}
+        <View class="flex-row gap-3">
+          <SelectField<CustomRuleType>
+            label={t("customRules.typeLabel")}
             options={[
               { value: "DOMAIN-SUFFIX", label: t("customRules.typeDomainSuffix") },
               { value: "DOMAIN", label: t("customRules.typeDomain") },
@@ -129,11 +126,8 @@ export function QuickRuleModal() {
             ]}
             value={ruleType}
             onChange={(v) => ruleType.set(v)}
+            widthClass="w-36"
           />
-        </View>
-
-        {/* Match Payload & Note side-by-side to keep modal compact and scannable */}
-        <View class="flex-row gap-3">
           <View class="flex-1 min-w-0">
             <TextField
               label={t("customRules.payloadLabel")}
@@ -142,15 +136,14 @@ export function QuickRuleModal() {
               placeholder={payloadPlaceholder()}
             />
           </View>
-          <View class="w-52">
-            <TextField
-              label={t("customRules.noteLabel")}
-              value={noteText()}
-              onChange={(v) => noteText.set(v)}
-              placeholder={t("customRules.notePlaceholder")}
-            />
-          </View>
         </View>
+
+        <TextField
+          label={t("customRules.noteLabel")}
+          value={noteText()}
+          onChange={(v) => noteText.set(v)}
+          placeholder={t("customRules.notePlaceholder")}
+        />
 
         {/* Target Picker: Built-in + Policy Groups + Individual Proxy Nodes */}
         <View class="gap-2">
