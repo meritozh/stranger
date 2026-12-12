@@ -52,12 +52,12 @@ export function SelectField<T extends string>(props: {
         }}
         accessibilityLabel={props.accessibilityLabel ?? props.label ?? currentLabel()}
         offset={4}
-        popupStyle={GLASS_REGULAR}
-        popupClass="rounded-(--radius-card) p-1.5 transition-all duration-150"
+        popupStyle={{ glassEffect: "regular interactive", backdropFilter: "blur(24px)" }}
+        popupClass="rounded-[14px] p-[5px] shadow-xl transition-all duration-150"
         popupStartingClass="opacity-0 scale-95"
         popupEndingClass="opacity-0 scale-95"
         backdropClass="bg-scrim"
-        itemClass="rounded-lg px-2.5 py-1.5 text-[13px] text-foreground focus:bg-primary focus:text-primary-foreground selected:font-semibold disabled:opacity-45"
+        itemClass="rounded-[9px] px-2.5 py-1.5 text-[13px] text-foreground focus:bg-primary focus:text-primary-foreground selected:font-semibold disabled:opacity-45"
         trigger={
           <View
             style={GLASS_INTERACTIVE}
