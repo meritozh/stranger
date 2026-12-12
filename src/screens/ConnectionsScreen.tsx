@@ -247,7 +247,7 @@ export function ConnectionsScreen() {
   return (
     <View class="flex-1 min-h-0 flex-row border-t border-border">
       <If when={platform.desktop}>
-        <View class="w-52 border-r border-border bg-card/45 flex-col">
+        <View class="w-[232px] border-r border-border bg-card/45 flex-col">
           <View class="h-12 px-2.5 justify-center border-b border-border">
             <SegmentedControl<GroupMode>
               compact
@@ -337,7 +337,7 @@ export function ConnectionsScreen() {
             </Each>
           </Scroll>
 
-          <View class="px-3 py-2.5 border-t border-border gap-0.5">
+          <View class="h-[58px] px-4 justify-center border-t border-border gap-1.5">
             <Text class="text-[11px] text-muted-foreground tabular-nums">
               {t("connections.totalDown", { bytes: formatBytes(connectionsTotals().down) })}
             </Text>

@@ -254,7 +254,7 @@ function DesktopShell() {
               </Each>
             </View>
 
-            <View class="px-4 py-3 border-t border-sidebar-border gap-1.5">
+            <View class="h-[58px] px-4 justify-center border-t border-sidebar-border gap-1.5">
               <View class="flex-row items-center justify-between">
                 <View class="flex-row items-center gap-1.5">
                   <View
