@@ -159,7 +159,7 @@ dashboard:
   groupNodesCount: "%{type} · %{count} 个节点"
   overridesGlance: 已启用 Rules
   manageOverrides: 管理 Rules
-  overridesEmpty: 当前未开启规则订阅或 YAML 规则补丁。可在「配置管理 → Rules」中按需添加。
+  overridesEmpty: 当前未开启规则订阅或 YAML 规则补丁。可在「配置管理 → Rule」中按需添加。
   customOverrideDesc: YAML 规则补丁
 
 proxies:
@@ -185,6 +185,11 @@ proxies:
 
 profiles:
   tabProfiles: "配置文件 (%{count})"
+  tabBase: Base
+  tabProxy: Proxy
+  tabProxyGroup: Proxy Group
+  tabRuleProvider: Rule Provider
+  tabRule: Rule
   tabOverrides: "Rules (%{enabled}/%{total})"
   mobileTabProfiles: 配置
   mobileTabNodes: Proxy
@@ -192,9 +197,9 @@ profiles:
   mobileTabCompose: 编排
   importSub: 订阅链接导入
   newLocalYaml: 新建本地 YAML
-  newOverride: 新建 YAML 规则
+  newOverride: 新建 YAML 规则补丁
   previewMerged: 预览最终合成 YAML
-  profilesHint: 配置文件仅作为配置源存储，不直接单独启用；请在「合并编排」中按需选择各部分来源。
+  profilesHint: 每个配置文件都提供一份完整的 mihomo 配置（包含 Base、Proxy、Proxy Group、Rule Provider、Rule）；请在「合并编排」中按需选择启用各部分来源。
   inMergePlanBadge: 已在编排中
   emptyTitle: 还没有配置文件
   emptyDesc: 粘贴订阅链接或新建本地 YAML 配置即可开始使用。
@@ -203,7 +208,7 @@ profiles:
   kindLocal: 本地配置
   metaSummary: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则 · 更新于 %{time}"
   updateSub: 更新订阅
-  overridesHint: 在这里订阅远程 rule-provider（如 Loyalsoldier/clash-rules）或维护 YAML 规则补丁，并在「合并编排」中调整生效顺序。
+  overridesHint: 在此订阅远程 Rule Provider（如 Loyalsoldier/clash-rules），并添加自定义分流规则或 YAML 规则补丁，随后在「合并编排」中分别选择启用与排序。
   yamlRulesSectionTitle: "YAML 规则补丁 (%{count})"
   yamlRulesSectionSub: 支持 prepend-rules / append-rules、DNS 或策略组补丁，更新远程订阅时不会丢失
   mergedTitle: "合成运行配置 (%{nodes} 节点 · %{rules} 规则)"
@@ -417,10 +422,27 @@ traffic:
   ruleCopied: "已复制规则：%{rule}"
   statsCleared: 已清空流量统计
 
+customBases:
+  createBtn: 新建 Base 配置
+  createModalTitle: 新建 Base 配置
+  createModalSub: 定义 DNS、嗅探、GeoData 等基础 YAML 参数，保存后可在「合并编排 → Base」中选择使用
+  namePlaceholder: 例如 Fake-IP DNS 基础配置
+  descPlaceholder: 简短描述此 Base 配置的用途
+  defaultName: 自定义 Base
+  defaultDesc: 自定义 Base YAML 配置
+  hint: 在此添加独立的 Base 基础配置（DNS、sniffer、geodata-mode 等），随后在「合并编排 → Base」中选择使用哪份 Base 或配置文件。
+  emptyTitle: 还没有自定义 Base 配置
+  emptyDesc: 默认使用配置文件自带的基础配置；你也可以在此新建独立的 Base YAML，并在合并编排中随时切换。
+  updatedAt: "更新于 %{time}"
+  createdToast: 已创建 Base 配置，可在「合并编排 → Base」中选择使用
+  deletedToast: 已删除 Base 配置
+
 customNodes:
   tabNodes: "Proxy (%{count})"
+  sectionTitle: "Proxy 节点 (%{count})"
+  sectionSub: 单独导入的节点，支持 URI 分享链接或单节点 YAML
   importUri: 添加 Proxy
-  hint: 单独添加 Proxy 节点。支持粘贴 ss://、trojan://、vless://、vmess://、hysteria2://、hy2://、socks5://、http:// 链接（可一次粘贴多行）或单节点 YAML，启用后自动参与配置合并。
+  hint: 在此管理 Proxy（单节点与自定义 Proxy Provider）以及自定义 Proxy Group 策略组，随后在「合并编排」中分别选择启用。
   emptyTitle: 还没有 Proxy 节点
   emptyDesc: 粘贴任意协议的节点分享链接或单节点 YAML 即可单独添加 Proxy 节点。
   modalTitle: 添加 Proxy
@@ -473,38 +495,46 @@ customRules:
 mergePlan:
   tabCompose: 合并编排
   summaryTitle: 内核配置合并编排
-  summarySub: 按 Section 维度选择各个来源（订阅、本地配置、Proxy、自定义规则、Rules），实时决定提交给 mihomo 内核的最终配置
+  summarySub: 对 mihomo 配置的 5 个部分（Base、Proxy、Proxy Group、Rule Provider、Rule）分别选择启用来源并实时合并
   badgeAuto: 自动默认
   badgeCustom: 自定义编排
   resetDefault: 恢复默认
   resetToast: 已恢复默认合并编排
   savedToast: 合并编排已更新并生效
-  statGeneral: 基础配置来源
+  statGeneral: Base 来源
   statNodes: 聚合节点
   statGroups: 生效策略组
+  statRuleProviders: 规则集
   statRules: 生效规则
   noneSelected: 未选择
-  secGeneralTitle: "1. 基础配置 (general)"
-  secGeneralSub: 决定 DNS、嗅探、GeoData 等基础网络参数来源（单选）
-  secProxiesTitle: "2. 代理与代理集 (proxies & proxy-providers)"
-  secProxiesSub: 选择要合并的节点来源，并可添加独立隔离的 proxy-provider（可选 override.dialer-proxy 链式出口）
-  secGroupsTitle: "3. 策略组 (proxy-groups)"
-  secGroupsSub: 自由组装自己的 mihomo 原生策略组（支持正则筛选与引用），也可随时停用第三方订阅自带的策略组
-  secRulesTitle: "4. 分流规则 (rules)"
-  secRulesSub: 按从上到下的优先级合并多个规则来源，兜底 MATCH 规则自动置于末尾（多选可排序）
+  secGeneralTitle: "1. Base"
+  secGeneralSub: 选择提供 DNS、嗅探、GeoData 等基础参数的配置文件或自定义 Base（单选）
+  secProxiesTitle: "2. Proxy"
+  secProxiesSub: 选择参与合并的节点与 proxy-providers 来源（多选）
+  secGroupsTitle: "3. Proxy Group"
+  secGroupsSub: 选择要启用的策略组来源（自定义策略组或配置文件自带策略组，多选）
+  secRuleProvidersTitle: "4. Rule Provider"
+  secRuleProvidersSub: 选择要启用的 rule-providers 规则集定义来源（自定义订阅或配置文件自带规则集，多选）
+  secRulesTitle: "5. Rule"
+  secRulesSub: 按从上到下的优先级选择并排序分流规则来源，兜底 MATCH 自动置于末尾（多选可排序）
   secOverridesTitle: "5. YAML 规则补丁 (rules patch)"
   secOverridesSub: 在上述配置合并完成后，按顺序叠加已启用的 YAML 规则补丁
-  sourceCustomNodes: Proxy
+  sourceCustomNodes: 自定义 Proxy 节点
   sourceCustomNodesDesc: "%{enabled} / %{total} 个已启用 Proxy 节点"
-  sourceCustomProviders: 自定义代理集 (proxy-providers)
+  sourceCustomProviders: 自定义 Proxy Provider
   sourceCustomProvidersDesc: "%{enabled} / %{total} 个已启用代理集"
-  sourceCustomGroups: 自定义策略组
+  sourceCustomGroups: 自定义 Proxy Group
   sourceCustomGroupsDesc: "%{enabled} / %{total} 个已启用自组策略组"
   sourceCustomRules: 自定义分流规则
   sourceCustomRulesDesc: "%{enabled} / %{total} 条已启用可视化规则"
-  sourceCustomRuleProviders: Rule Provider 订阅
+  sourceCustomRuleProviders: 自定义 Rule Provider
   sourceCustomRuleProvidersDesc: "%{enabled} / %{total} 个已启用规则集订阅"
+  sourceCustomRuleProviderRules: Rule Provider 关联规则 (RULE-SET)
+  sourceCustomRuleProviderRulesDesc: "由 %{enabled} / %{total} 个已启用 Rule Provider 自动生成的 RULE-SET 规则"
+  sourceYamlOverrides: YAML 规则补丁
+  sourceYamlOverridesDesc: "%{enabled} / %{total} 条已启用 YAML 规则补丁（在规则合并后叠加生效）"
   sourceProfileMeta: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则"
+  sourceProfileRuleProviderMeta: "%{ruleProviders} 规则集 · %{rules} 规则"
   kindRemote: 订阅
   kindLocal: 本地
   kindCustom: 自建
@@ -512,11 +542,13 @@ mergePlan:
   overridesEnabledCount: "当前已启用 %{count} 条 YAML 规则补丁"
   overridesManageBtn: 管理 Rules
 ruleProviders:
+  hint: 在此订阅远程 Rule Provider（如 Loyalsoldier/clash-rules）并维护其出站策略与顺序，随后在「合并编排 → Rule Provider」中选择启用。
   sectionTitle: "Rule Provider 订阅 (%{count})"
   sectionSub: 订阅远程规则集并自动生成 rule-providers 与 RULE-SET 分流规则
   subscribeBtn: 订阅 Rule Provider
   importLoyalsoldier: 一键导入 Loyalsoldier 规则
-  emptyDesc: 暂无远程规则集订阅。点击上方按钮订阅任意 rule-provider 链接，或一键导入 Loyalsoldier/clash-rules。
+  emptyTitle: 还没有 Rule Provider 订阅
+  emptyDesc: 点击上方按钮订阅任意 rule-provider 链接，或一键导入 Loyalsoldier/clash-rules。
   badge: 规则集
   modalCreateTitle: 订阅 Rule Provider
   modalEditTitle: 编辑 Rule Provider
@@ -540,6 +572,11 @@ ruleProviders:
   deletedToast: 已删除规则集并清理缓存
   presetImportedToast: "已导入 %{count} 条 Loyalsoldier 规则集"
 customGroups:
+  sectionTitle: "自定义 Proxy Group (%{count})"
+  sectionSub: 自由组装 mihomo 原生 proxy-groups（支持正则筛选、引用 proxy-provider 或手动指定成员）
+  hint: 在此组装并排序自定义策略组（支持正则筛选、引用 proxy-provider 或手动指定成员），随后在「合并编排 → Proxy Group」中选择是否启用。
+  emptyTitle: 还没有自定义策略组
+  emptyDesc: 创建 mihomo 原生 proxy-groups，并在「合并编排」中选择启用它们或停用订阅自带策略组。
   createBtn: 新建策略组
   modalCreateTitle: 新建自定义策略组
   modalEditTitle: 编辑自定义策略组
@@ -578,6 +615,10 @@ customGroups:
   deletedToast: 已删除策略组
   manualCount: "%{count} 个手动成员"
 customProviders:
+  sectionTitle: "自定义 Proxy Provider (%{count})"
+  sectionSub: 独立代理集，支持订阅 URL、配置文件或自建节点，并可配置 override.dialer-proxy 链式出口
+  emptyTitle: 还没有自定义 Proxy Provider
+  emptyDesc: 创建独立隔离的 proxy-provider（支持链式代理与节点前缀），随后在「合并编排 → Proxy」中选择启用。
   createBtn: 新建代理集
   modalCreateTitle: 新建代理集 (proxy-provider)
   modalEditTitle: 编辑代理集 (proxy-provider)

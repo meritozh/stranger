@@ -192,13 +192,26 @@ export function ProfileModals(props: {
         open={props.ctrl.showCreateModal() !== null}
         onClose={() => props.ctrl.showCreateModal.set(null)}
         maxWidthClass="max-w-2xl"
-        accessibilityLabel={t("profiles.createProfileTitle")}
+        accessibilityLabel={
+          props.ctrl.showCreateModal() === "base"
+            ? t("customBases.createModalTitle")
+            : props.ctrl.showCreateModal() === "override"
+              ? t("profiles.createOverrideTitle")
+              : t("profiles.createProfileTitle")
+        }
       >
         <SectionHeader
           title={
-            props.ctrl.showCreateModal() === "override"
-              ? t("profiles.createOverrideTitle")
-              : t("profiles.createProfileTitle")
+            props.ctrl.showCreateModal() === "base"
+              ? t("customBases.createModalTitle")
+              : props.ctrl.showCreateModal() === "override"
+                ? t("profiles.createOverrideTitle")
+                : t("profiles.createProfileTitle")
+          }
+          subtitle={
+            props.ctrl.showCreateModal() === "base"
+              ? t("customBases.createModalSub")
+              : undefined
           }
         />
         <If
@@ -213,14 +226,27 @@ export function ProfileModals(props: {
                 label={t("profiles.nameLabel")}
                 value={props.ctrl.createName()}
                 onChange={(v) => props.ctrl.createName.set(v)}
-                placeholder={t("profiles.namePlaceholder")}
+                placeholder={
+                  props.ctrl.showCreateModal() === "base"
+                    ? t("customBases.namePlaceholder")
+                    : t("profiles.namePlaceholder")
+                }
               />
-              <If when={props.ctrl.showCreateModal() === "override"}>
+              <If
+                when={
+                  props.ctrl.showCreateModal() === "override" ||
+                  props.ctrl.showCreateModal() === "base"
+                }
+              >
                 <TextField
                   label={t("profiles.descLabel")}
                   value={props.ctrl.createDesc()}
                   onChange={(v) => props.ctrl.createDesc.set(v)}
-                  placeholder={t("profiles.descPlaceholder")}
+                  placeholder={
+                    props.ctrl.showCreateModal() === "base"
+                      ? t("customBases.descPlaceholder")
+                      : t("profiles.descPlaceholder")
+                  }
                 />
               </If>
               <CodeEditor
@@ -237,14 +263,27 @@ export function ProfileModals(props: {
               label={t("profiles.nameLabel")}
               value={props.ctrl.createName()}
               onChange={(v) => props.ctrl.createName.set(v)}
-              placeholder={t("profiles.namePlaceholder")}
+              placeholder={
+                props.ctrl.showCreateModal() === "base"
+                  ? t("customBases.namePlaceholder")
+                  : t("profiles.namePlaceholder")
+              }
             />
-            <If when={props.ctrl.showCreateModal() === "override"}>
+            <If
+              when={
+                props.ctrl.showCreateModal() === "override" ||
+                props.ctrl.showCreateModal() === "base"
+              }
+            >
               <TextField
                 label={t("profiles.descLabel")}
                 value={props.ctrl.createDesc()}
                 onChange={(v) => props.ctrl.createDesc.set(v)}
-                placeholder={t("profiles.descPlaceholder")}
+                placeholder={
+                  props.ctrl.showCreateModal() === "base"
+                    ? t("customBases.descPlaceholder")
+                    : t("profiles.descPlaceholder")
+                }
               />
             </If>
             <CodeEditor

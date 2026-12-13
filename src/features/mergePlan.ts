@@ -2,6 +2,7 @@ import { computed, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
+  customBases,
   customGroups,
   customNodes,
   customProviders,
@@ -22,6 +23,7 @@ const EMPTY_RESOLVED: ResolvedMergePlan = {
   generalSource: null,
   proxiesSources: [],
   groupsSources: ["custom_groups"],
+  ruleProvidersSources: ["custom_rule_providers"],
   rulesSources: ["custom_rules", "custom_rule_providers"],
   applyOverrides: true,
   isCustom: false,
@@ -38,6 +40,7 @@ export function createMergePlanController() {
       mergePlanState()?.summary ?? {
         nodeCount: 0,
         groupCount: 0,
+        ruleProviderCount: 0,
         ruleCount: 0,
         appliedOverrides: [],
       },
@@ -46,17 +49,27 @@ export function createMergePlanController() {
   const generalName = computed(() => {
     const id = resolved().generalSource;
     if (!id) return t("mergePlan.noneSelected");
-    return profiles().find((p) => p.id === id)?.name ?? id;
+    return (
+      profiles().find((p) => p.id === id)?.name ??
+      customBases().find((b) => b.id === id)?.name ??
+      id
+    );
   });
 
   const enabledCustomNodes = computed(() => customNodes().filter((n) => n.enabled).length);
-  const enabledCustomProviders = computed(() => customProviders().filter((p) => p.enabled).length);
-  const enabledCustomGroups = computed(() => customGroups().filter((g) => g.enabled).length);
+  const enabledCustomProvidersList = computed(() => customProviders().filter((p) => p.enabled));
+  const enabledCustomProviders = computed(() => enabledCustomProvidersList().length);
+  const enabledCustomGroupsList = computed(() => customGroups().filter((g) => g.enabled));
+  const enabledCustomGroups = computed(() => enabledCustomGroupsList().length);
   const enabledCustomRules = computed(() => customRules().filter((r) => r.enabled).length);
-  const enabledCustomRuleProviders = computed(
-    () => customRuleProviders().filter((p) => p.enabled).length,
+  const enabledCustomRuleProvidersList = computed(() =>
+    customRuleProviders().filter((p) => p.enabled),
   );
+  const enabledCustomRuleProviders = computed(() => enabledCustomRuleProvidersList().length);
   const enabledOverrides = computed(() => overrides().filter((o) => o.enabled));
+  const customRuleProvidersEnabledInSection4 = computed(() =>
+    resolved().ruleProvidersSources.includes("custom_rule_providers"),
+  );
 
   const orderedRuleSources = computed(() => {
     const activeOrder = resolved().rulesSources;
@@ -91,14 +104,15 @@ export function createMergePlanController() {
       generalSource: cur?.generalSource ?? res.generalSource,
       proxiesSources: cur?.proxiesSources ?? [...res.proxiesSources],
       groupsSources: cur?.groupsSources ?? [...res.groupsSources],
+      ruleProvidersSources: cur?.ruleProvidersSources ?? [...res.ruleProvidersSources],
       rulesSources: cur?.rulesSources ?? [...res.rulesSources],
       applyOverrides: res.applyOverrides,
     };
   };
 
-  const selectGeneral = (profileId: string) => {
+  const selectGeneral = (sourceId: string) => {
     const next = currentExplicitPlan();
-    next.generalSource = profileId;
+    next.generalSource = sourceId;
     void commitPlan(next);
   };
 
@@ -126,6 +140,33 @@ export function createMergePlanController() {
     void commitPlan(next);
   };
 
+  const toggleRuleProvidersSource = (sourceId: string, enabled: boolean) => {
+    const next = currentExplicitPlan();
+    const list = [...(next.ruleProvidersSources ?? resolved().ruleProvidersSources)];
+    const idx = list.indexOf(sourceId);
+    if (enabled && idx < 0) {
+      if (sourceId === "custom_rule_providers") list.unshift(sourceId);
+      else list.push(sourceId);
+    }
+    if (!enabled && idx >= 0) list.splice(idx, 1);
+    next.ruleProvidersSources = list;
+
+    if (sourceId === "custom_rule_providers") {
+      const rList = [...(next.rulesSources ?? resolved().rulesSources)];
+      const rIdx = rList.indexOf("custom_rule_providers");
+      if (!enabled && rIdx >= 0) {
+        rList.splice(rIdx, 1);
+      } else if (enabled && rIdx < 0) {
+        const crIdx = rList.indexOf("custom_rules");
+        rList.splice(crIdx >= 0 ? crIdx + 1 : 0, 0, "custom_rule_providers");
+      }
+      next.rulesSources = rList;
+    }
+
+    animateLayout("ease");
+    void commitPlan(next);
+  };
+
   const toggleRulesSource = (sourceId: string, enabled: boolean) => {
     const next = currentExplicitPlan();
     const list = [...(next.rulesSources ?? resolved().rulesSources)];
@@ -139,6 +180,13 @@ export function createMergePlanController() {
     }
     if (!enabled && idx >= 0) list.splice(idx, 1);
     next.rulesSources = list;
+    if (sourceId === "custom_rule_providers" && enabled) {
+      const rpList = [...(next.ruleProvidersSources ?? resolved().ruleProvidersSources)];
+      if (!rpList.includes("custom_rule_providers")) {
+        rpList.unshift("custom_rule_providers");
+        next.ruleProvidersSources = rpList;
+      }
+    }
     animateLayout("ease");
     void commitPlan(next);
   };
@@ -186,14 +234,19 @@ export function createMergePlanController() {
     generalName,
     enabledCustomNodes,
     enabledCustomProviders,
+    enabledCustomProvidersList,
     enabledCustomGroups,
+    enabledCustomGroupsList,
     enabledCustomRules,
     enabledCustomRuleProviders,
+    enabledCustomRuleProvidersList,
+    customRuleProvidersEnabledInSection4,
     enabledOverrides,
     orderedRuleSources,
     selectGeneral,
     toggleProxiesSource,
     toggleGroupsSource,
+    toggleRuleProvidersSource,
     toggleRulesSource,
     moveRuleSource,
     toggleApplyOverrides,

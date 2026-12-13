@@ -1,6 +1,7 @@
 use crate::{
-    config_merge, custom_groups, custom_nodes, custom_providers, custom_rule_providers,
-    custom_rules, log_store, mihomo_client, models::*, storage, toolbox, traffic_stats,
+    config_merge, custom_bases, custom_groups, custom_nodes, custom_providers,
+    custom_rule_providers, custom_rules, log_store, mihomo_client, models::*, storage, toolbox,
+    traffic_stats,
 };
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -128,10 +129,15 @@ fn spawn_restore_proxy_selections(settings: AppSettings) {
 
 fn profile_affects_runtime(settings: &AppSettings, profile_id: &str) -> bool {
     let profiles = storage::load_profiles();
-    let resolved = config_merge::resolve_merge_plan(settings, &profiles);
+    let bases = custom_bases::load_bases();
+    let resolved = config_merge::resolve_merge_plan_with_bases(settings, &profiles, &bases);
     if resolved.general_source.as_deref() == Some(profile_id)
         || resolved.proxies_sources.iter().any(|id| id == profile_id)
         || resolved.groups_sources.iter().any(|id| id == profile_id)
+        || resolved
+            .rule_providers_sources
+            .iter()
+            .any(|id| id == profile_id)
         || resolved.rules_sources.iter().any(|id| id == profile_id)
     {
         return true;
@@ -141,23 +147,17 @@ fn profile_affects_runtime(settings: &AppSettings, profile_id: &str) -> bool {
     })
 }
 
-fn ensure_rule_providers_in_explicit_plan(settings: &mut AppSettings) {
-    if let Some(ref mut sources) = settings.merge_plan.rules_sources {
-        if !sources.iter().any(|s| s == "custom_rule_providers") {
-            let insert_at = sources
-                .iter()
-                .position(|s| s == "custom_rules")
-                .map(|idx| idx + 1)
-                .unwrap_or(0);
-            sources.insert(insert_at, "custom_rule_providers".into());
-            let _ = storage::save_settings(settings);
-        }
-    }
+fn base_affects_runtime(settings: &AppSettings, base_id: &str) -> bool {
+    let profiles = storage::load_profiles();
+    let bases = custom_bases::load_bases();
+    let resolved = config_merge::resolve_merge_plan_with_bases(settings, &profiles, &bases);
+    resolved.general_source.as_deref() == Some(base_id)
 }
 
 fn build_merge_plan_response(settings: &AppSettings) -> Value {
     let profiles = storage::load_profiles();
-    let resolved = config_merge::resolve_merge_plan(settings, &profiles);
+    let bases = custom_bases::load_bases();
+    let resolved = config_merge::resolve_merge_plan_with_bases(settings, &profiles, &bases);
     let preview = config_merge::render_runtime_config(settings).ok();
     json!({
         "plan": settings.merge_plan,
@@ -165,6 +165,7 @@ fn build_merge_plan_response(settings: &AppSettings) -> Value {
         "summary": {
             "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
             "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
+            "ruleProviderCount": preview.as_ref().map(|p| p.rule_provider_count).unwrap_or(0),
             "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
             "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
         }
@@ -510,6 +511,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
 
             let (yaml, sub_info, suggested) = fetch_remote_profile(url)?;
             let (node_count, group_count, rule_count) = config_merge::inspect_yaml_counts(&yaml);
+            let rule_provider_count = config_merge::inspect_rule_provider_count(&yaml);
             let id = storage::generate_id("sub");
             storage::write_profile_yaml(&id, &yaml)?;
 
@@ -533,6 +535,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 subscription_info: sub_info,
                 node_count,
                 group_count,
+                rule_provider_count,
                 rule_count,
             };
             let mut list = storage::load_profiles();
@@ -555,6 +558,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .and_then(|v| v.as_str())
                 .ok_or("配置内容不能为空")?;
             let (node_count, group_count, rule_count) = config_merge::validate_yaml(content)?;
+            let rule_provider_count = config_merge::inspect_rule_provider_count(content);
             let id = storage::generate_id("local");
             storage::write_profile_yaml(&id, content)?;
             let meta = ProfileMeta {
@@ -566,6 +570,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 subscription_info: None,
                 node_count,
                 group_count,
+                rule_provider_count,
                 rule_count,
             };
             let mut list = storage::load_profiles();
@@ -588,11 +593,13 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 }
             }
             let (n, g, r) = config_merge::inspect_yaml_counts(&yaml);
+            let rp = config_merge::inspect_rule_provider_count(&yaml);
             storage::write_profile_yaml(id, &yaml)?;
             item.updated_at = storage::now_secs();
             item.subscription_info = sub_info;
             item.node_count = n;
             item.group_count = g;
+            item.rule_provider_count = rp;
             item.rule_count = r;
             storage::save_profiles(&list)?;
             if profile_affects_runtime(&settings, id) {
@@ -612,12 +619,14 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .and_then(|v| v.as_str())
                 .ok_or("缺少 content")?;
             let (n, g, r) = config_merge::validate_yaml(content)?;
+            let rp = config_merge::inspect_rule_provider_count(content);
             storage::write_profile_yaml(id, content)?;
             let mut list = storage::load_profiles();
             if let Some(p) = list.iter_mut().find(|p| p.id == id) {
                 p.updated_at = storage::now_secs();
                 p.node_count = n;
                 p.group_count = g;
+                p.rule_provider_count = rp;
                 p.rule_count = r;
             }
             storage::save_profiles(&list)?;
@@ -653,6 +662,13 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     plan_changed = true;
                 }
             }
+            if let Some(ref mut src) = settings.merge_plan.rule_providers_sources {
+                let before = src.len();
+                src.retain(|s| s != id);
+                if src.len() != before {
+                    plan_changed = true;
+                }
+            }
             if let Some(ref mut src) = settings.merge_plan.rules_sources {
                 let before = src.len();
                 src.retain(|s| s != id);
@@ -667,6 +683,84 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 let _ = apply_config_if_running(&settings);
             }
             json!({ "profiles": list })
+        }
+
+        // ---- Standalone Custom Base Configs (Base Section) ----
+        "/custom-bases/list" => {
+            json!({ "bases": custom_bases::load_bases() })
+        }
+        "/custom-bases/create" => {
+            let name = payload
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("自定义 Base");
+            let description = payload
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let content = payload
+                .get("content")
+                .and_then(|v| v.as_str())
+                .ok_or("Base 配置内容不能为空")?;
+            let _ = config_merge::validate_yaml(content)?;
+            let id = storage::generate_id("base");
+            custom_bases::write_base_yaml(&id, content)?;
+            let meta = custom_bases::CustomBaseMeta {
+                id: id.clone(),
+                name: name.to_string(),
+                description,
+                updated_at: storage::now_secs(),
+            };
+            let mut list = custom_bases::load_bases();
+            list.push(meta.clone());
+            custom_bases::save_bases(&list)?;
+            json!({ "base": meta, "bases": list })
+        }
+        "/custom-bases/get-content" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let content = custom_bases::read_base_yaml(id)?;
+            json!({ "id": id, "content": content })
+        }
+        "/custom-bases/save-content" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let content = payload
+                .get("content")
+                .and_then(|v| v.as_str())
+                .ok_or("缺少 content")?;
+            let _ = config_merge::validate_yaml(content)?;
+            custom_bases::write_base_yaml(id, content)?;
+            let mut list = custom_bases::load_bases();
+            if let Some(b) = list.iter_mut().find(|b| b.id == id) {
+                b.updated_at = storage::now_secs();
+            }
+            custom_bases::save_bases(&list)?;
+            if base_affects_runtime(&settings, id) {
+                let _ = apply_config_if_running(&settings);
+            }
+            json!({ "ok": true, "bases": list })
+        }
+        "/custom-bases/delete" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let was_affecting = base_affects_runtime(&settings, id);
+            let mut list = custom_bases::load_bases();
+            list.retain(|b| b.id != id);
+            storage::remove_file_if_exists(&custom_bases::base_yaml_path(id));
+            custom_bases::save_bases(&list)?;
+
+            let mut plan_changed = false;
+            if settings.merge_plan.general_source.as_deref() == Some(id) {
+                settings.merge_plan.general_source = None;
+                storage::save_settings(&settings)?;
+                plan_changed = true;
+            }
+            if was_affecting || plan_changed {
+                let _ = apply_config_if_running(&settings);
+            }
+            json!({ "bases": list })
         }
 
         // ---- Custom User Nodes (Multi-Source Proxy Pool) ----
@@ -892,15 +986,6 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             }
             custom_groups::save_groups(&list)?;
 
-            if is_new {
-                if let Some(ref mut gs) = settings.merge_plan.groups_sources {
-                    if !gs.iter().any(|s| s == "custom_groups") {
-                        gs.insert(0, "custom_groups".to_string());
-                        storage::save_settings(&settings)?;
-                    }
-                }
-            }
-
             let _ = apply_config_if_running(&settings);
             json!({ "group": group, "groups": list })
         }
@@ -1033,14 +1118,6 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 list.push(provider.clone());
             }
             custom_providers::save_providers(&list)?;
-            if is_new {
-                if let Some(ref mut sources) = settings.merge_plan.proxies_sources {
-                    if !sources.iter().any(|s| s == "custom_providers") {
-                        sources.push("custom_providers".into());
-                        let _ = storage::save_settings(&settings);
-                    }
-                }
-            }
             let _ = apply_config_if_running(&settings);
             json!({
                 "provider": provider,
@@ -1189,9 +1266,6 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             };
 
             custom_rule_providers::save_providers(&list)?;
-            if is_new {
-                ensure_rule_providers_in_explicit_plan(&mut settings);
-            }
             let _ = apply_config_if_running(&settings);
             json!({
                 "provider": saved,
@@ -1272,7 +1346,6 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 }
             }
             custom_rule_providers::save_providers(&list)?;
-            ensure_rule_providers_in_explicit_plan(&mut settings);
             let _ = apply_config_if_running(&settings);
             json!({ "providers": list, "added": added })
         }

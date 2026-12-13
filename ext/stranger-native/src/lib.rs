@@ -6,6 +6,7 @@ mod api;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple_runtime;
 mod config_merge;
+mod custom_bases;
 mod custom_groups;
 mod custom_nodes;
 mod custom_providers;

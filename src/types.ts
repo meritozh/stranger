@@ -83,7 +83,15 @@ export interface ProfileMeta {
   subscriptionInfo: SubscriptionInfo | null;
   nodeCount: number;
   groupCount: number;
+  ruleProviderCount?: number;
   ruleCount: number;
+}
+
+export interface CustomBaseMeta {
+  id: string;
+  name: string;
+  description: string;
+  updatedAt: number;
 }
 
 export interface CustomNodeMeta {
@@ -167,6 +175,7 @@ export interface MergePlan {
   generalSource: string | null;
   proxiesSources: string[] | null;
   groupsSources: string[] | null;
+  ruleProvidersSources: string[] | null;
   rulesSources: string[] | null;
   applyOverrides: boolean;
 }
@@ -175,6 +184,7 @@ export interface ResolvedMergePlan {
   generalSource: string | null;
   proxiesSources: string[];
   groupsSources: string[];
+  ruleProvidersSources: string[];
   rulesSources: string[];
   applyOverrides: boolean;
   isCustom: boolean;
@@ -203,6 +213,7 @@ export interface MergePlanState {
   summary: {
     nodeCount: number;
     groupCount: number;
+    ruleProviderCount?: number;
     ruleCount: number;
     appliedOverrides: string[];
   };
@@ -245,6 +256,7 @@ export interface MergePreview {
   yaml: string;
   nodeCount: number;
   groupCount: number;
+  ruleProviderCount?: number;
   ruleCount: number;
   appliedOverrides: string[];
 }
