@@ -3,6 +3,12 @@ pre_build = [
   "./scripts/fetch-core.sh",
   "./scripts/build-extensions.sh",
 ]
+pre_build_macos = [
+  "./scripts/prepare-icon.sh macos",
+]
+pre_build_ios = [
+  "./scripts/prepare-icon.sh ios",
+]
 
 [capabilities]
 app_groups = ["group.io.augite.stranger"]
