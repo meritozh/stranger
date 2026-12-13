@@ -370,6 +370,43 @@ fn build_provider_override(dialer_proxy: &str, additional_prefix: &str) -> Optio
     Some(ov)
 }
 
+fn expand_group_use_providers(
+    gmap: &mut Mapping,
+    expanded_provider_keys: &HashMap<String, Vec<String>>,
+    merged_proxy_providers: &Mapping,
+) {
+    let use_key = Value::String("use".into());
+    let Some(Value::Sequence(use_seq)) = gmap.get(&use_key) else {
+        return;
+    };
+    let mut new_use: Vec<Value> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut changed = false;
+    for item in use_seq {
+        let Some(name) = item.as_str() else {
+            new_use.push(item.clone());
+            continue;
+        };
+        if !merged_proxy_providers.contains_key(&Value::String(name.to_string())) {
+            if let Some(targets) = expanded_provider_keys.get(name) {
+                changed = true;
+                for t in targets {
+                    if seen.insert(t.clone()) {
+                        new_use.push(Value::String(t.clone()));
+                    }
+                }
+                continue;
+            }
+        }
+        if seen.insert(name.to_string()) {
+            new_use.push(Value::String(name.to_string()));
+        }
+    }
+    if changed {
+        gmap.insert(use_key, Value::Sequence(new_use));
+    }
+}
+
 pub fn compose_sections(
     general_map: Option<Mapping>,
     proxy_sources: Vec<(String, Option<Mapping>)>,
@@ -448,6 +485,7 @@ pub fn compose_sections(
         merged_proxies.push(Value::Mapping(node_map));
     }
 
+    let mut expanded_provider_keys: HashMap<String, Vec<String>> = HashMap::new();
     for cp in &provider_inputs.providers {
         if !cp.enabled || custom_providers::validate_provider_input(cp).is_err() {
             continue;
@@ -565,14 +603,31 @@ pub fn compose_sections(
                                 Value::Mapping(existing_ov),
                             );
                         }
-                        let sub_rel = format!(
-                            "./providers/cp-{}-{}.yaml",
-                            storage::sanitize_id(&cp.id),
-                            storage::sanitize_id(k_str)
-                        );
-                        prov_map.insert(Value::String("path".into()), Value::String(sub_rel));
+                        let prov_type = prov_map
+                            .get(Value::String("type".into()))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .trim()
+                            .to_ascii_lowercase();
+                        let is_http = prov_type == "http"
+                            || (prov_type.is_empty()
+                                && prov_map.contains_key(&Value::String("url".into())));
+                        if is_http {
+                            let sub_rel = format!(
+                                "./providers/cp-{}-{}.yaml",
+                                storage::sanitize_id(&cp.id),
+                                storage::sanitize_id(k_str)
+                            );
+                            prov_map.insert(Value::String("path".into()), Value::String(sub_rel));
+                        }
                         merged_proxy_providers
-                            .insert(Value::String(out_key), Value::Mapping(prov_map));
+                            .insert(Value::String(out_key.clone()), Value::Mapping(prov_map));
+                        if multi {
+                            let entry = expanded_provider_keys.entry(key.clone()).or_default();
+                            if !entry.contains(&out_key) {
+                                entry.push(out_key);
+                            }
+                        }
                     }
                 }
             }
@@ -649,6 +704,18 @@ pub fn compose_sections(
                         merged_groups.push(item.clone());
                     }
                 }
+            }
+        }
+    }
+
+    if !expanded_provider_keys.is_empty() {
+        for g in merged_groups.iter_mut() {
+            if let Some(gmap) = g.as_mapping_mut() {
+                expand_group_use_providers(
+                    gmap,
+                    &expanded_provider_keys,
+                    &merged_proxy_providers,
+                );
             }
         }
     }
@@ -2042,5 +2109,145 @@ proxy-groups:
             .map(|v| v.as_str().unwrap())
             .collect();
         assert_eq!(exit_all, vec!["东京 · VLESS-REALITY"]);
+    }
+
+    #[test]
+    fn expands_multi_provider_group_refs_and_preserves_file_provider_paths() {
+        let multi_sub = parse_map(
+            r#"
+proxy-providers:
+  hk:
+    type: http
+    url: https://hk.example/sub
+    interval: 3600
+    path: ./providers/old-hk.yaml
+  jp:
+    type: file
+    path: ./providers/jp-local.yaml
+"#,
+        );
+        let single_file_sub = parse_map(
+            r#"
+proxy-providers:
+  local_only:
+    type: file
+    path: ./providers/existing.yaml
+"#,
+        );
+
+        let cp_multi = CustomProxyProvider {
+            id: "cp_multi".into(),
+            name: "airport".into(),
+            enabled: true,
+            source_kind: "profile".into(),
+            url: String::new(),
+            interval: 43200,
+            proxy: "DIRECT".into(),
+            profile_id: Some("multi_sub".into()),
+            custom_node_ids: vec![],
+            dialer_proxy: "HK-Entry".into(),
+            additional_prefix: "Tokyo · ".into(),
+            updated_at: 0,
+        };
+        let cp_single = CustomProxyProvider {
+            id: "cp_single".into(),
+            name: "local-jp".into(),
+            enabled: true,
+            source_kind: "profile".into(),
+            url: String::new(),
+            interval: 43200,
+            proxy: "DIRECT".into(),
+            profile_id: Some("single_file_sub".into()),
+            custom_node_ids: vec![],
+            dialer_proxy: "HK-Entry".into(),
+            additional_prefix: String::new(),
+            updated_at: 0,
+        };
+
+        let cg_exit = crate::custom_groups::CustomProxyGroup {
+            id: "cg_exit".into(),
+            name: "AI-Exit".into(),
+            enabled: true,
+            order: 0,
+            group_type: "select".into(),
+            member_mode: "providers".into(),
+            proxies: vec![],
+            use_providers: vec!["airport".into(), "airport-hk".into()],
+            filter: String::new(),
+            exclude_filter: String::new(),
+            test_url: String::new(),
+            interval: 300,
+            tolerance: None,
+            updated_at: 0,
+        };
+
+        let mut profile_maps = HashMap::new();
+        profile_maps.insert("multi_sub".into(), Some(multi_sub));
+        profile_maps.insert("single_file_sub".into(), Some(single_file_sub));
+
+        let (root, _, gen_files) = compose_sections(
+            None,
+            vec![],
+            vec![],
+            &CustomProviderInputs {
+                providers: vec![cp_multi, cp_single],
+                profile_maps,
+                custom_nodes: vec![],
+            },
+            vec![(
+                "custom_groups",
+                None,
+                vec![cg_exit.to_yaml_mapping("https://www.gstatic.com/generate_204")],
+            )],
+            vec![],
+            vec![],
+        )
+        .unwrap();
+
+        assert!(gen_files.is_empty());
+
+        let providers = root[Value::String("proxy-providers".into())]
+            .as_mapping()
+            .unwrap();
+        assert!(!providers.contains_key(&Value::String("airport".into())));
+        assert_eq!(
+            providers["airport-hk"]["path"],
+            Value::String("./providers/cp-cp_multi-hk.yaml".into())
+        );
+        assert_eq!(
+            providers["airport-hk"]["override"]["dialer-proxy"],
+            Value::String("HK-Entry".into())
+        );
+        assert_eq!(
+            providers["airport-hk"]["override"]["additional-prefix"],
+            Value::String("Tokyo · ".into())
+        );
+        assert_eq!(
+            providers["airport-jp"]["path"],
+            Value::String("./providers/jp-local.yaml".into())
+        );
+        assert_eq!(
+            providers["airport-jp"]["override"]["dialer-proxy"],
+            Value::String("HK-Entry".into())
+        );
+        assert_eq!(
+            providers["airport-jp"]["override"]["additional-prefix"],
+            Value::String("Tokyo · ".into())
+        );
+        assert_eq!(
+            providers["local-jp"]["path"],
+            Value::String("./providers/existing.yaml".into())
+        );
+
+        let groups = root[Value::String("proxy-groups".into())]
+            .as_sequence()
+            .unwrap();
+        let use_list: Vec<&str> = groups[0]["use"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(use_list, vec!["airport-hk", "airport-jp"]);
     }
 }
