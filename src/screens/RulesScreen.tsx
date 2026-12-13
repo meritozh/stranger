@@ -1,4 +1,4 @@
-import { computed, platform, Scroll, signal, Text, View } from "nsh";
+import { computed, platform, safeAreaInsets, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
@@ -18,6 +18,8 @@ import {
   animateLayout,
   Card,
   EmptyState,
+  mobileScrollbarBottomInset,
+  mobileScrollBottomPadding,
   SectionHeader,
   SelectField,
   StatusPill,
@@ -42,6 +44,7 @@ function matchDomainAgainstRules(domain: string, list: RuleItem[]): RuleItem | n
 }
 
 export function RulesScreen() {
+  const insets = safeAreaInsets();
   const search = signal("");
   const typeFilter = signal<TypeFilter>("ALL");
   const testDomain = signal("");
@@ -126,7 +129,14 @@ export function RulesScreen() {
   return (
     <Scroll
       class="flex-1"
-      contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+      keyboardDismissMode="on-drag"
+      contentClass={`${platform.desktop ? "px-6 pb-10" : "px-4"} pt-2 gap-4`}
+      contentStyle={
+        platform.desktop ? undefined : { paddingBottom: mobileScrollBottomPadding(insets().bottom) }
+      }
+      scrollbarInset={
+        platform.desktop ? undefined : { bottom: mobileScrollbarBottomInset(insets().bottom) }
+      }
     >
       {/* Visual Custom Routing Rules (highest priority, zero YAML required!) */}
       <Card class="gap-3">
@@ -239,6 +249,8 @@ export function RulesScreen() {
           value={testDomain()}
           onChange={(v) => testDomain.set(v)}
           placeholder={t("rules.testerPlaceholder")}
+          keyboardType="url"
+          returnKeyType="search"
         />
         <If when={testDomain().trim().length > 0}>
           <If
@@ -297,38 +309,73 @@ export function RulesScreen() {
       </If>
 
       <Card class="p-3.5 gap-3">
-        <View class="flex-row items-center gap-2 flex-wrap">
-          <TextField
-            search
-            value={search()}
-            onChange={(v) => search.set(v)}
-            placeholder={t("rules.searchPlaceholder", { count: rules().length })}
-            class="flex-1 min-w-[160px]"
-          />
-          <StatusPill
-            label={rulesSource() === "live" ? t("proxies.sourceLive") : t("proxies.sourceConfig")}
-            tone={rulesSource() === "live" ? "success" : "primary"}
-          />
-          <SelectField<TypeFilter>
-            compact
-            options={[
-              { value: "ALL", label: t("rules.typeAll") },
-              { value: "DOMAIN", label: t("rules.typeDomain") },
-              { value: "IP", label: t("rules.typeIp") },
-              { value: "RULE-SET", label: t("rules.typeRuleSet") },
-              { value: "MATCH", label: t("rules.typeMatch") },
-            ]}
-            value={typeFilter}
-            onChange={(v) => typeFilter.set(v)}
-            widthClass="w-32"
-          />
-          <ActionButton
-            label={t("common.refresh")}
-            icon="refresh"
-            size="sm"
-            onPress={() => void refreshRules()}
-          />
-        </View>
+        <If
+          when={platform.desktop}
+          else={
+            <View class="gap-2.5">
+              <TextField
+                search
+                returnKeyType="search"
+                value={search()}
+                onChange={(v) => search.set(v)}
+                placeholder={t("rules.searchPlaceholder", { count: rules().length })}
+              />
+              <View class="flex-row items-center justify-between gap-2">
+                <SelectField<TypeFilter>
+                  compact
+                  options={[
+                    { value: "ALL", label: t("rules.typeAll") },
+                    { value: "DOMAIN", label: t("rules.typeDomain") },
+                    { value: "IP", label: t("rules.typeIp") },
+                    { value: "RULE-SET", label: t("rules.typeRuleSet") },
+                    { value: "MATCH", label: t("rules.typeMatch") },
+                  ]}
+                  value={typeFilter}
+                  onChange={(v) => typeFilter.set(v)}
+                  class="flex-1 min-w-0"
+                  widthClass="w-full"
+                />
+                <StatusPill
+                  label={rulesSource() === "live" ? t("proxies.sourceLive") : t("proxies.sourceConfig")}
+                  tone={rulesSource() === "live" ? "success" : "primary"}
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row items-center gap-2 flex-wrap">
+            <TextField
+              search
+              value={search()}
+              onChange={(v) => search.set(v)}
+              placeholder={t("rules.searchPlaceholder", { count: rules().length })}
+              class="flex-1 min-w-[160px]"
+            />
+            <StatusPill
+              label={rulesSource() === "live" ? t("proxies.sourceLive") : t("proxies.sourceConfig")}
+              tone={rulesSource() === "live" ? "success" : "primary"}
+            />
+            <SelectField<TypeFilter>
+              compact
+              options={[
+                { value: "ALL", label: t("rules.typeAll") },
+                { value: "DOMAIN", label: t("rules.typeDomain") },
+                { value: "IP", label: t("rules.typeIp") },
+                { value: "RULE-SET", label: t("rules.typeRuleSet") },
+                { value: "MATCH", label: t("rules.typeMatch") },
+              ]}
+              value={typeFilter}
+              onChange={(v) => typeFilter.set(v)}
+              widthClass="w-32"
+            />
+            <ActionButton
+              label={t("common.refresh")}
+              icon="refresh"
+              size="sm"
+              onPress={() => void refreshRules()}
+            />
+          </View>
+        </If>
       </Card>
 
       <If
@@ -346,8 +393,8 @@ export function RulesScreen() {
             <Each of={filteredRules()} key={(r, i) => `${i}-${r.type}-${r.payload}`}>
               {(r) => (
                 <View class="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-border">
-                  <View class="flex-1 gap-0.5">
-                    <Text class="text-xs font-semibold text-foreground">
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="line-clamp-1 text-xs font-semibold text-foreground">
                       {r().payload || t("rules.globalFallback")}
                     </Text>
                     <Text class="text-[11px] text-muted-foreground">

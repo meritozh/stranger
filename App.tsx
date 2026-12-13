@@ -1,8 +1,21 @@
-import { cleanup, computed, effect, locale, mount, platform, signal, Text, View } from "nsh";
+import {
+  cleanup,
+  computed,
+  effect,
+  locale,
+  mount,
+  platform,
+  safeAreaInsets,
+  Scroll,
+  signal,
+  Text,
+  View,
+} from "nsh";
 import { Button, Tab, Tabs, TitleBar } from "nsh/base";
 import { isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import type { TranslationKey } from "nsh/i18n";
+import { Icon as TabBarIcon, isAvailable as mobileAvailable, TabBar } from "nsh/mobile";
 import { formatSpeed } from "./src/api/native";
 import { ConnectionsScreen } from "./src/screens/ConnectionsScreen";
 import { DashboardScreen } from "./src/screens/DashboardScreen";
@@ -32,15 +45,20 @@ import {
 import type { OutboundMode, TabId } from "./src/types";
 import {
   animateLayout,
+  Card,
   createEntranceMotion,
+  Divider,
   GLASS_REGULAR,
   Icon,
   IconButton,
+  mobileScrollbarBottomInset,
+  mobileScrollBottomPadding,
   QuickRuleModal,
   SegmentedControl,
   TableContextMenu,
   ToastBanner,
   ToolbarStatusButton,
+  triggerSelectionHaptic,
 } from "./src/ui";
 import type { IconName } from "./src/ui";
 
@@ -93,12 +111,94 @@ const NAV_ITEMS: NavItem[] = [
   { id: "settings", labelKey: "nav.settings", icon: "settings", section: "tools" },
 ];
 
-const MOBILE_PRIMARY_TABS: Array<{ id: TabId | "more"; labelKey: TranslationKey; icon: IconName }> = [
-  { id: "dashboard", labelKey: "nav.mobileHome", icon: "gauge" },
-  { id: "proxies", labelKey: "nav.mobileProxies", icon: "network" },
-  { id: "connections", labelKey: "nav.mobileConnections", icon: "activity" },
-  { id: "profiles", labelKey: "nav.mobileProfiles", icon: "layers" },
-  { id: "more", labelKey: "nav.mobileMore", icon: "ellipsis" },
+const MOBILE_PRIMARY_TABS: Array<{
+  id: TabId | "more";
+  labelKey: TranslationKey;
+  icon: IconName;
+  symbol: string;
+  selectedSymbol: string;
+}> = [
+  {
+    id: "dashboard",
+    labelKey: "nav.mobileHome",
+    icon: "gauge",
+    symbol: "house",
+    selectedSymbol: "house.fill",
+  },
+  {
+    id: "proxies",
+    labelKey: "nav.mobileProxies",
+    icon: "network",
+    symbol: "globe",
+    selectedSymbol: "globe",
+  },
+  {
+    id: "connections",
+    labelKey: "nav.mobileConnections",
+    icon: "activity",
+    symbol: "waveform.path.ecg",
+    selectedSymbol: "waveform.path.ecg",
+  },
+  {
+    id: "profiles",
+    labelKey: "nav.mobileProfiles",
+    icon: "layers",
+    symbol: "square.stack.3d.up",
+    selectedSymbol: "square.stack.3d.up.fill",
+  },
+  {
+    id: "more",
+    labelKey: "nav.mobileMore",
+    icon: "ellipsis",
+    symbol: "ellipsis.circle",
+    selectedSymbol: "ellipsis.circle.fill",
+  },
+];
+
+interface MoreMenuItem {
+  id: TabId;
+  labelKey: TranslationKey;
+  subtitleKey: TranslationKey;
+  icon: IconName;
+  count?: () => number | null;
+}
+
+const MORE_MONITOR_ITEMS: MoreMenuItem[] = [
+  {
+    id: "traffic",
+    labelKey: "nav.traffic",
+    subtitleKey: "nav.moreSubtitleTraffic",
+    icon: "barChart",
+  },
+  {
+    id: "rules",
+    labelKey: "nav.rules",
+    subtitleKey: "nav.moreSubtitleRules",
+    icon: "filter",
+    count: () => rules().length || null,
+  },
+  {
+    id: "logs",
+    labelKey: "nav.logs",
+    subtitleKey: "nav.moreSubtitleLogs",
+    icon: "terminal",
+    count: () => telemetry().logs.length || null,
+  },
+];
+
+const MORE_SYSTEM_ITEMS: MoreMenuItem[] = [
+  {
+    id: "toolbox",
+    labelKey: "nav.toolbox",
+    subtitleKey: "nav.moreSubtitleTools",
+    icon: "wrench",
+  },
+  {
+    id: "settings",
+    labelKey: "nav.settings",
+    subtitleKey: "nav.moreSubtitleSettings",
+    icon: "settings",
+  },
 ];
 
 const PAGE_TITLE_KEYS: Record<TabId, TranslationKey> = {
@@ -359,8 +459,84 @@ function DesktopShell() {
   );
 }
 
+function MoreMenuGroup(props: {
+  title: string;
+  items: MoreMenuItem[];
+  onSelect: (id: TabId) => void;
+}) {
+  return (
+    <View class="gap-1.5">
+      <Text class="px-1 text-xs font-semibold text-muted-foreground">{props.title}</Text>
+      <Card class="p-0 overflow-hidden">
+        <Each of={props.items} key={(item) => item.id}>
+          {(item, idx) => {
+            const countVal = () => item().count?.() ?? null;
+            return (
+              <View>
+                <If when={idx() > 0}>
+                  <Divider />
+                </If>
+                <Button
+                  onPress={() => {
+                    triggerSelectionHaptic();
+                    props.onSelect(item().id);
+                  }}
+                  class="min-h-[56px] px-4 py-3 flex-row items-center gap-3 active:bg-accent"
+                >
+                  <View class="size-8 rounded-(--radius) bg-primary/12 items-center justify-center">
+                    <Icon name={item().icon} size={16} tone="primary" />
+                  </View>
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="text-[15px] font-medium text-foreground">
+                      {t(item().labelKey as any)}
+                    </Text>
+                    <Text class="line-clamp-1 text-xs text-muted-foreground">
+                      {t(item().subtitleKey as any)}
+                    </Text>
+                  </View>
+                  <If when={countVal() !== null}>
+                    <Text class="text-xs font-medium text-muted-foreground tabular-nums">
+                      {String(countVal())}
+                    </Text>
+                  </If>
+                  <Icon name="chevronRight" size={15} tone="muted" />
+                </Button>
+              </View>
+            );
+          }}
+        </Each>
+      </Card>
+    </View>
+  );
+}
+
+function MoreHubScreen(props: { onSelect: (id: TabId) => void }) {
+  const insets = safeAreaInsets();
+  return (
+    <Scroll
+      class="flex-1"
+      keyboardDismissMode="on-drag"
+      contentClass="px-4 pt-2 gap-5"
+      contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
+      scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
+    >
+      <MoreMenuGroup
+        title={t("nav.moreSectionMonitor")}
+        items={MORE_MONITOR_ITEMS}
+        onSelect={props.onSelect}
+      />
+      <MoreMenuGroup
+        title={t("nav.moreSectionSystem")}
+        items={MORE_SYSTEM_ITEMS}
+        onSelect={props.onSelect}
+      />
+    </Scroll>
+  );
+}
+
 function MobileShell() {
-  const moreBarExpanded = signal(true);
+  const insets = safeAreaInsets();
+  const moreHubOpen = signal(false);
 
   const isMoreTab = computed(
     () =>
@@ -371,18 +547,56 @@ function MobileShell() {
       activeTab() === "settings",
   );
 
+  const activePrimaryIndex = computed(() => {
+    if (moreHubOpen() || isMoreTab()) return 4;
+    const idx = MOBILE_PRIMARY_TABS.findIndex((item) => item.id === activeTab());
+    return idx >= 0 ? idx : 0;
+  });
+
+  const handlePrimaryTabSelect = (index: number) => {
+    const target = MOBILE_PRIMARY_TABS[index];
+    if (!target) return;
+    triggerSelectionHaptic();
+    if (target.id === "more") {
+      moreHubOpen.set(true);
+    } else {
+      moreHubOpen.set(false);
+      activeTab.set(target.id);
+    }
+  };
+
   return (
     <View
       class="flex-1 bg-background"
-      style={{
-        paddingTop: "env(safe-area-inset-top)",
-        paddingBottom: "env(safe-area-inset-bottom)",
-      }}
+      style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
-      <View class="h-12 px-4 flex-row items-center justify-between">
-        <Text role="header" class="text-xl font-bold text-foreground">
-          {t(PAGE_TITLE_KEYS[activeTab()] as any)}
-        </Text>
+      <View class="min-h-[52px] px-4 flex-row items-center justify-between gap-2">
+        <If
+          when={isMoreTab() && !moreHubOpen()}
+          else={
+            <Text role="header" class="flex-1 min-w-0 line-clamp-1 text-2xl font-bold text-foreground">
+              {moreHubOpen() ? t("nav.mobileMore") : t(PAGE_TITLE_KEYS[activeTab()] as any)}
+            </Text>
+          }
+        >
+          <View class="flex-1 min-w-0 flex-row items-center gap-2">
+            <Button
+              accessibilityLabel={t("nav.backToMore")}
+              onPress={() => {
+                triggerSelectionHaptic();
+                moreHubOpen.set(true);
+              }}
+              class="min-h-[40px] -ml-1.5 pr-2 flex-row items-center gap-0.5 active:opacity-60"
+            >
+              <Icon name="chevronLeft" size={18} tone="primary" />
+              <Text class="text-[15px] font-medium text-primary">{t("nav.backToMore")}</Text>
+            </Button>
+            <Text role="header" class="flex-1 min-w-0 line-clamp-1 text-lg font-bold text-foreground">
+              {t(PAGE_TITLE_KEYS[activeTab()] as any)}
+            </Text>
+          </View>
+        </If>
+
         <View class="flex-row items-center gap-2">
           <IconButton
             icon="refresh"
@@ -397,76 +611,72 @@ function MobileShell() {
         </View>
       </View>
 
-      <If when={isMoreTab() && moreBarExpanded()}>
-        <View class="px-4 pb-2">
-          <SegmentedControl<TabId>
-            variant="glass"
-            compact
-            fullWidth
-            options={[
-              { value: "traffic", label: t("nav.mobileTraffic") },
-              { value: "logs", label: t("nav.mobileLogs") },
-              { value: "rules", label: t("nav.mobileRules") },
-              { value: "toolbox", label: t("nav.mobileToolbox") },
-              { value: "settings", label: t("nav.mobileSettings") },
-            ]}
-            value={() => (isMoreTab() ? activeTab() : "rules")}
-            onChange={(id) => {
-              activeTab.set(id);
-            }}
-          />
-        </View>
-      </If>
-
-      <ScreenContent />
-
-      <View class="px-4 pt-1 pb-2">
-        <Tabs
-          orientation="horizontal"
-          style={GLASS_REGULAR}
-          indicatorClass="inset-y-[4px] rounded-full bg-foreground/10"
-          class="flex-row rounded-full p-[4px]"
-        >
-          <Each of={MOBILE_PRIMARY_TABS} key={(tItem) => tItem.id}>
-            {(tab) => {
-              const active = () =>
-                tab().id === "more" ? isMoreTab() : activeTab() === tab().id;
-              return (
-                <Tab
-                  selected={active()}
-                  onPress={() => {
-                    const id = tab().id;
-                    if (id === "more") {
-                      if (!isMoreTab()) {
-                        moreBarExpanded.set(true);
-                        activeTab.set("rules");
-                      } else {
-                        moreBarExpanded.update((v) => !v);
-                      }
-                    } else {
-                      activeTab.set(id);
-                    }
-                  }}
-                  class="flex-1 min-h-[44px] items-center justify-center gap-0.5 rounded-full"
-                >
-                  <Icon
-                    name={tab().icon}
-                    size={16}
-                    tone={active() ? "primary" : "muted"}
-                  />
-                  <Text
-                    class={`text-[10px] font-semibold ${
-                      active() ? "text-primary" : "text-muted-foreground"
-                    }`}
-                  >
-                    {t(tab().labelKey as any)}
-                  </Text>
-                </Tab>
-              );
-            }}
-          </Each>
-        </Tabs>
+      <View class="flex-1 min-h-0">
+        <If when={moreHubOpen()} else={<ScreenContent />}>
+          <ScreenHost>
+            <MoreHubScreen
+              onSelect={(id) => {
+                moreHubOpen.set(false);
+                activeTab.set(id);
+              }}
+            />
+          </ScreenHost>
+        </If>
       </View>
+
+      <If
+        when={mobileAvailable}
+        else={
+          <View
+            class="absolute bottom-0 left-0 right-0 px-4 pt-1"
+            style={{ paddingBottom: Math.max(8, insets().bottom) }}
+          >
+            <Tabs
+              orientation="horizontal"
+              style={GLASS_REGULAR}
+              indicatorClass="inset-y-[4px] rounded-full bg-foreground/10"
+              class="flex-row rounded-full p-[4px]"
+            >
+              <Each of={MOBILE_PRIMARY_TABS} key={(tItem) => tItem.id}>
+                {(tab, idx) => {
+                  const active = () => activePrimaryIndex() === idx();
+                  return (
+                    <Tab
+                      selected={active()}
+                      onPress={() => handlePrimaryTabSelect(idx())}
+                      class="flex-1 min-h-[44px] items-center justify-center gap-0.5 rounded-full"
+                    >
+                      <Icon
+                        name={tab().icon}
+                        size={16}
+                        tone={active() ? "primary" : "muted"}
+                      />
+                      <Text
+                        class={`text-[10px] font-semibold ${
+                          active() ? "text-primary" : "text-muted-foreground"
+                        }`}
+                      >
+                        {t(tab().labelKey as any)}
+                      </Text>
+                    </Tab>
+                  );
+                }}
+              </Each>
+            </Tabs>
+          </View>
+        }
+      >
+        <TabBar
+          class="absolute bottom-0 left-0 right-0"
+          selectedIndex={activePrimaryIndex()}
+          onChange={({ index }) => handlePrimaryTabSelect(index)}
+          items={MOBILE_PRIMARY_TABS.map((tab) => ({
+            title: t(tab.labelKey as any),
+            icon: <TabBarIcon symbol={tab.symbol} />,
+            selectedIcon: <TabBarIcon symbol={tab.selectedSymbol} />,
+          }))}
+        />
+      </If>
     </View>
   );
 }

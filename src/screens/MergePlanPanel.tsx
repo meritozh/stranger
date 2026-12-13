@@ -1,4 +1,4 @@
-import { computed, signal, Text, View } from "nsh";
+import { computed, platform, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
@@ -185,6 +185,7 @@ export function MergePlanPanel(props: {
         <SectionHeader
           title={t("mergePlan.summaryTitle")}
           subtitle={t("mergePlan.summarySub")}
+          stackRightOnMobile
           right={
             <View class="flex-row items-center gap-2 flex-wrap">
               <StatusPill
@@ -212,12 +213,38 @@ export function MergePlanPanel(props: {
           }
         />
 
-        <View class="flex-row flex-wrap gap-2.5">
-          <SummaryBox label={t("mergePlan.statGeneral")} value={generalName()} wide />
-          <SummaryBox label={t("mergePlan.statNodes")} value={String(summary().nodeCount)} />
-          <SummaryBox label={t("mergePlan.statGroups")} value={String(summary().groupCount)} />
-          <SummaryBox label={t("mergePlan.statRules")} value={String(summary().ruleCount)} />
-        </View>
+        <If
+          when={platform.desktop}
+          else={
+            <View class="gap-2">
+              <SummaryBox label={t("mergePlan.statGeneral")} value={generalName()} />
+              <View class="flex-row gap-2">
+                <SummaryBox
+                  label={t("mergePlan.statNodes")}
+                  value={String(summary().nodeCount)}
+                  compact
+                />
+                <SummaryBox
+                  label={t("mergePlan.statGroups")}
+                  value={String(summary().groupCount)}
+                  compact
+                />
+                <SummaryBox
+                  label={t("mergePlan.statRules")}
+                  value={String(summary().ruleCount)}
+                  compact
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row flex-wrap gap-2.5">
+            <SummaryBox label={t("mergePlan.statGeneral")} value={generalName()} wide />
+            <SummaryBox label={t("mergePlan.statNodes")} value={String(summary().nodeCount)} />
+            <SummaryBox label={t("mergePlan.statGroups")} value={String(summary().groupCount)} />
+            <SummaryBox label={t("mergePlan.statRules")} value={String(summary().ruleCount)} />
+          </View>
+        </If>
       </Card>
 
       {/* Section 1: General Config (single-select) */}
@@ -471,14 +498,14 @@ export function MergePlanPanel(props: {
   );
 }
 
-function SummaryBox(props: { label: string; value: string; wide?: boolean }) {
+function SummaryBox(props: { label: string; value: string; wide?: boolean; compact?: boolean }) {
   return (
     <View
       class={`rounded-(--radius) border border-border bg-surface-elevated px-3 py-2 gap-0.5 ${
-        props.wide ? "flex-1 min-w-[180px]" : "min-w-[100px]"
+        props.compact ? "flex-1 min-w-0" : props.wide ? "flex-1 min-w-[180px]" : "min-w-[100px]"
       }`}
     >
-      <Text class="text-[11px] text-muted-foreground">{props.label}</Text>
+      <Text class="line-clamp-1 text-[11px] text-muted-foreground">{props.label}</Text>
       <Text class="text-[14px] font-semibold text-foreground line-clamp-1">{props.value}</Text>
     </View>
   );

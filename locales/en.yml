@@ -20,6 +20,14 @@ nav:
   mobileRules: Rules
   mobileToolbox: Tools
   mobileSettings: Settings
+  moreSectionMonitor: Monitor & Routing
+  moreSectionSystem: Tools & Preferences
+  backToMore: More
+  moreSubtitleTraffic: Per-host usage rankings and historical breakdown
+  moreSubtitleRules: Custom priority rules and domain matcher
+  moreSubtitleLogs: Live mihomo kernel logs and diagnostics
+  moreSubtitleTools: Egress IP check, DNS lookup, and latency probes
+  moreSubtitleSettings: Appearance, tunnel options, DNS override, and controller
   collapseSidebar: Collapse Sidebar
   expandSidebar: Expand Sidebar
   refreshStatus: Refresh Status
@@ -123,6 +131,7 @@ dashboard:
   heroIdle: Proxy Stopped
   tunnelRunning: Tunnel Active
   currentConfig: "Profile: %{profile} · Controller: %{url}"
+  currentProfileOnly: "Profile: %{profile}"
   noProfileSelected: None
   startProxy: Start Proxy
   stopProxy: Stop Proxy
@@ -176,6 +185,10 @@ proxies:
 profiles:
   tabProfiles: "Profiles (%{count})"
   tabOverrides: "Overrides (%{enabled}/%{total})"
+  mobileTabProfiles: Profiles
+  mobileTabNodes: Nodes
+  mobileTabOverrides: Overrides
+  mobileTabCompose: Merge
   importSub: Import URL
   newLocalYaml: New Local YAML
   newOverride: New Override
@@ -321,6 +334,8 @@ settings:
   ctrlSecret: Controller Secret (Optional)
   ctrlSecretPlaceholder: Leave blank if none
   sharedDir: Shared Container Directory
+  appGroupId: App Group
+  saveController: Save Controller
   networkTitle: Proxy Port & Tunnel Options
   networkSub: Changes sync immediately to the Network Extension and runtime config
   mixedPort: Mixed Proxy Port
@@ -422,7 +437,7 @@ customRules:
   sectionSubHostOnly: Highest priority — route any domain or IP to a policy group, specific node, Direct, or Reject
   addRule: Add Rule
   emptyHint: No custom rules yet. Click Add Rule or create one directly from Traffic or Connections.
-  emptyHintHostOnly: No custom rules yet. Click Add Rule or create one directly from Traffic or Connections.
+  emptyHintHostOnly: No custom rules yet. Tap Add Rule or create one directly from Traffic or Connections.
   unsupportedOnDevice: Unsupported on iOS
   modalTitle: New Routing Rule
   modalSub: Inserted at top priority and hot-reloaded automatically without editing YAML

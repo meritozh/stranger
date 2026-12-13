@@ -1,4 +1,4 @@
-import { Clipboard, computed, platform, Scroll, signal, Text, View } from "nsh";
+import { Clipboard, computed, List, platform, safeAreaInsets, Scroll, signal, Text, View } from "nsh";
 import { Button, DataTable } from "nsh/base";
 import type { DataTableColumn, DataTableSort } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -16,15 +16,19 @@ import type { ConnectionItem } from "../types";
 import type { ContextMenuEntry } from "../ui";
 import {
   ActionButton,
+  BottomSheet,
   DetailRow,
   EmptyState,
   Icon,
+  mobileScrollbarBottomInset,
+  mobileScrollBottomPadding,
   openTableContextMenu,
   RowContextMenu,
   SegmentedControl,
   SelectField,
   StatusPill,
   TextField,
+  triggerSelectionHaptic,
 } from "../ui";
 
 type GroupMode = "process" | "host";
@@ -80,12 +84,23 @@ function formatRuleSummary(c: ConnectionItem): string {
 }
 
 export function ConnectionsScreen() {
+  const insets = safeAreaInsets();
   const groupMode = signal<GroupMode>(supportsProcessRouting ? "process" : "host");
   const selectedGroupKey = signal<string | null>(null);
   const statusFilter = signal<StatusFilter>("all");
   const query = signal("");
   const sort = signal<DataTableSort | null>({ key: "seq", direction: "descending" });
   const selectedConnId = signal<string | null>(null);
+  const refreshing = signal(false);
+
+  const handleMobileRefresh = async () => {
+    refreshing.set(true);
+    try {
+      await refreshConnections(true);
+    } finally {
+      refreshing.set(false);
+    }
+  };
 
   const tableColumns = computed<DataTableColumn[]>(() => [
     { key: "seq", title: t("connections.colId"), width: 54, align: "end", sortable: true },
@@ -253,7 +268,306 @@ export function ConnectionsScreen() {
   };
 
   return (
-    <View class="flex-1 min-h-0 flex-row border-t border-border">
+    <If
+      when={platform.desktop}
+      else={
+        <View class="flex-1 min-h-0 border-t border-border">
+          <View class="px-4 py-2.5 gap-2.5 border-b border-border">
+            <SegmentedControl<StatusFilter>
+              compact
+              fullWidth
+              options={[
+                { value: "all", label: t("common.all") },
+                { value: "active", label: t("connections.filterActive", { count: activeCount() }) },
+                { value: "closed", label: t("connections.filterClosed", { count: closedCount() }) },
+              ]}
+              value={statusFilter}
+              onChange={(v) => statusFilter.set(v)}
+            />
+
+            <View class="flex-row items-center gap-2">
+              <TextField
+                search
+                returnKeyType="search"
+                value={query()}
+                onChange={(v) => query.set(v)}
+                placeholder={
+                  supportsProcessRouting
+                    ? t("connections.searchPlaceholder")
+                    : t("connections.searchPlaceholderHostOnly")
+                }
+                class="flex-1 min-w-0"
+              />
+              <SelectField<string>
+                compact
+                options={[
+                  { value: "__ALL__", label: t("connections.allHosts") },
+                  ...groupFacets()
+                    .slice(0, 30)
+                    .map((f) => ({ value: f.name, label: `${f.name} (${f.total})` })),
+                ]}
+                value={() => selectedGroupKey() ?? "__ALL__"}
+                onChange={(v) => selectedGroupKey.set(v === "__ALL__" ? null : v)}
+                accessibilityLabel={t("connections.facetHosts")}
+                widthClass="w-32"
+              />
+            </View>
+
+            <View class="flex-row items-center justify-between gap-2 flex-wrap">
+              <Text class="text-xs text-muted-foreground tabular-nums">
+                ↓ {formatBytes(connectionsTotals().down)} · ↑ {formatBytes(connectionsTotals().up)}
+              </Text>
+              <View class="flex-row items-center gap-1.5 flex-wrap">
+                <ActionButton
+                  label={connectionsPaused() ? t("connections.resume") : t("connections.pause")}
+                  icon={connectionsPaused() ? "play" : "stop"}
+                  size="sm"
+                  onPress={() => connectionsPaused.update((v) => !v)}
+                />
+                <If when={closedCount() > 0}>
+                  <ActionButton
+                    label={t("connections.clearHistory")}
+                    size="sm"
+                    onPress={() => void handleClearClosed()}
+                  />
+                </If>
+                <ActionButton
+                  label={t("connections.closeAll")}
+                  variant="danger"
+                  size="sm"
+                  onPress={() => void handleCloseAll()}
+                />
+              </View>
+            </View>
+          </View>
+
+          <List<ConnectionItem>
+            each={filteredConnections()}
+            keyExtractor={(c) => c.id}
+            estimatedItemSize={84}
+            keyboardDismissMode="on-drag"
+            refreshing={refreshing()}
+            onRefresh={() => void handleMobileRefresh()}
+            class="flex-1 min-h-0"
+            contentClass="px-4 pt-3 gap-2.5"
+            contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
+            scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
+            empty={
+              <View class="pt-4">
+                <EmptyState
+                  icon="activity"
+                  title={t("connections.emptyTitle")}
+                  description={
+                    supportsProcessRouting
+                      ? t("connections.emptyDesc")
+                      : t("connections.emptyDescHostOnly")
+                  }
+                />
+              </View>
+            }
+          >
+            {(c) => (
+              <Button
+                selected={selectedConnId() === c().id}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  selectedConnId.set(c().id);
+                }}
+                class={`rounded-(--radius-card) border p-3.5 gap-1.5 active:bg-accent transition-colors duration-150 ${
+                  selectedConnId() === c().id
+                    ? "border-primary bg-primary/8"
+                    : "border-border bg-card"
+                }`}
+              >
+                <View class="flex-row items-center justify-between gap-2">
+                  <Text class="flex-1 min-w-0 line-clamp-1 text-[14px] font-semibold text-foreground">
+                    {hostDisplayName(c())}
+                  </Text>
+                  <View class="flex-row items-center gap-1.5">
+                    <StatusPill
+                      label={c().status === "active" ? t("status.active") : t("status.closed")}
+                      tone={c().status === "active" ? "success" : "neutral"}
+                    />
+                    <Text class="text-[11px] text-muted-foreground tabular-nums">
+                      #{c().seq}
+                    </Text>
+                  </View>
+                </View>
+
+                <View class="flex-row items-center justify-between gap-2">
+                  <Text class="flex-1 min-w-0 line-clamp-1 text-xs text-muted-foreground">
+                    {formatRuleSummary(c())}
+                  </Text>
+                  <Text class="text-[11px] text-muted-foreground tabular-nums">
+                    {(c().metadata.type || "TUN").toUpperCase()} ·{" "}
+                    {(c().metadata.network || "TCP").toUpperCase()}
+                  </Text>
+                </View>
+
+                <View class="flex-row items-center justify-between gap-2 pt-0.5">
+                  <Text class="text-xs font-medium text-primary tabular-nums">
+                    ↓ {formatSpeed(c().downloadSpeed)} · ↑ {formatSpeed(c().uploadSpeed)}
+                  </Text>
+                  <Text class="text-[11px] text-muted-foreground tabular-nums">
+                    {formatBytes(c().download + c().upload)} · {formatClock(c().start)}
+                  </Text>
+                </View>
+              </Button>
+            )}
+          </List>
+
+          <BottomSheet
+            open={selectedConn() !== null}
+            onClose={() => selectedConnId.set(null)}
+            accessibilityLabel={t("connections.boxInfo")}
+          >
+            <If when={selectedConn()}>
+              {(conn) => (
+                <View class="gap-3">
+                  <View class="flex-row items-center gap-2.5">
+                    <View class="size-9 rounded-(--radius) bg-card border border-border items-center justify-center">
+                      <Icon name="activity" size={16} tone="primary" />
+                    </View>
+                    <View class="flex-1 min-w-0 gap-0.5">
+                      <View class="flex-row items-center gap-2">
+                        <Text class="flex-1 min-w-0 line-clamp-1 text-[15px] font-semibold text-foreground">
+                          {hostDisplayName(conn())}
+                        </Text>
+                        <StatusPill
+                          label={conn().status === "active" ? t("status.active") : t("status.closed")}
+                          tone={conn().status === "active" ? "success" : "neutral"}
+                        />
+                        <Text class="text-[11px] text-muted-foreground tabular-nums">
+                          #{conn().seq}
+                        </Text>
+                      </View>
+                      <Text
+                        class="line-clamp-1 text-xs text-muted-foreground"
+                        style={{ fontFamily: "Menlo" }}
+                      >
+                        {conn().metadata.destinationIP || "-"}:{conn().metadata.destinationPort || "-"} ·{" "}
+                        {(conn().metadata.network || "TCP").toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Scroll
+                    style={{ maxHeight: 340 }}
+                    keyboardDismissMode="on-drag"
+                    contentClass="gap-2.5"
+                  >
+                    <InspectorBox title={t("connections.boxInfo")}>
+                      <DetailRow
+                        label={t("connections.inboundType")}
+                        value={(conn().metadata.type || "TUN").toUpperCase()}
+                      />
+                      <DetailRow
+                        label={t("connections.networkProto")}
+                        value={(conn().metadata.network || "TCP").toUpperCase()}
+                      />
+                      <DetailRow label={t("connections.startTime")} value={formatClock(conn().start)} />
+                    </InspectorBox>
+
+                    <InspectorBox title={t("connections.boxTraffic")}>
+                      <DetailRow
+                        label={t("connections.liveSpeed")}
+                        value={`↑ ${formatSpeed(conn().uploadSpeed)} · ↓ ${formatSpeed(conn().downloadSpeed)}`}
+                      />
+                      <DetailRow
+                        label={t("connections.peakSpeed")}
+                        value={`↑ ${formatSpeed(conn().maxUploadSpeed)} · ↓ ${formatSpeed(conn().maxDownloadSpeed)}`}
+                      />
+                      <DetailRow
+                        label={t("connections.totalTraffic")}
+                        value={`↑ ${formatBytes(conn().upload)} · ↓ ${formatBytes(conn().download)}`}
+                      />
+                    </InspectorBox>
+
+                    <InspectorBox title={t("connections.boxRouting")}>
+                      <DetailRow
+                        label={t("connections.matchedRule")}
+                        value={
+                          conn().rulePayload
+                            ? `${conn().rule} (${conn().rulePayload})`
+                            : conn().rule || "MATCH"
+                        }
+                      />
+                      <DetailRow
+                        label={t("connections.proxyChain")}
+                        value={[...conn().chains].reverse().join(" → ") || "DIRECT"}
+                      />
+                      <DetailRow
+                        label={t("connections.dnsMode")}
+                        value={conn().metadata.dnsMode || "-"}
+                      />
+                    </InspectorBox>
+
+                    <InspectorBox title={t("connections.boxAddress")}>
+                      <DetailRow
+                        label={t("connections.sourceAddr")}
+                        value={`${conn().metadata.sourceIP || "-"}:${conn().metadata.sourcePort || "-"}`}
+                      />
+                      <DetailRow
+                        label={t("connections.destIp")}
+                        value={`${conn().metadata.destinationIP || "-"}:${conn().metadata.destinationPort || "-"}`}
+                      />
+                    </InspectorBox>
+                  </Scroll>
+
+                  <View class="gap-2">
+                    <View class="flex-row items-center gap-2">
+                      <View class="flex-1">
+                        <ActionButton
+                          fullWidth
+                          label={t("customRules.ruleForHost")}
+                          icon="plus"
+                          variant="primary"
+                          size="sm"
+                          onPress={() => {
+                            const h = hostDisplayName(conn());
+                            selectedConnId.set(null);
+                            openQuickRuleModal({
+                              ruleType: "DOMAIN-SUFFIX",
+                              payload: h,
+                            });
+                          }}
+                        />
+                      </View>
+                      <View class="flex-1">
+                        <ActionButton
+                          fullWidth
+                          label={t("contextMenu.copyHost")}
+                          size="sm"
+                          onPress={() => {
+                            const h = hostDisplayName(conn());
+                            void Clipboard.writeText(h);
+                            showToast(t("contextMenu.copied", { value: h }), "info");
+                          }}
+                        />
+                      </View>
+                    </View>
+                    <If when={conn().status === "active"}>
+                      <ActionButton
+                        fullWidth
+                        label={t("connections.closeOne")}
+                        variant="danger"
+                        size="sm"
+                        onPress={() => {
+                          const id = conn().id;
+                          selectedConnId.set(null);
+                          void handleCloseOne(id);
+                        }}
+                      />
+                    </If>
+                  </View>
+                </View>
+              )}
+            </If>
+          </BottomSheet>
+        </View>
+      }
+    >
+      <View class="flex-1 min-h-0 flex-row border-t border-border">
       <If when={platform.desktop}>
         <View class="w-[232px] border-r border-border bg-card/45 flex-col">
           <View class="h-12 px-2.5 justify-center border-b border-border">
@@ -829,12 +1143,17 @@ export function ConnectionsScreen() {
         </If>
       </View>
     </View>
+    </If>
   );
 }
 
 function InspectorBox(props: { title: string; children: any }) {
   return (
-    <View class="flex-1 min-w-[200px] rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
+    <View
+      class={`${
+        platform.desktop ? "flex-1 min-w-[200px]" : ""
+      } rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1`}
+    >
       <Text class="text-[11px] font-semibold uppercase text-muted-foreground pb-0.5">
         {props.title}
       </Text>

@@ -1,4 +1,4 @@
-import { View } from "nsh";
+import { platform, View } from "nsh";
 import { Editor } from "nsh/base";
 import type { EditorRef } from "nsh/base";
 
@@ -9,6 +9,8 @@ export function CodeEditor(props: {
   readOnly?: boolean;
   softWrap?: boolean;
   searchQuery?: string;
+  fontSize?: number;
+  lineHeight?: number;
   editorRef?: (ref: EditorRef) => void;
   class?: string;
 }) {
@@ -29,8 +31,8 @@ export function CodeEditor(props: {
         activeLine={!props.readOnly}
         softWrap={props.softWrap ?? false}
         tabSize={2}
-        fontSize={13}
-        lineHeight={20}
+        fontSize={props.fontSize ?? (platform.desktop ? 13 : 12)}
+        lineHeight={props.lineHeight ?? (platform.desktop ? 20 : 18)}
         scrollBeyondLastLine={false}
         search={props.searchQuery?.trim() ? { query: props.searchQuery.trim() } : null}
         onChange={({ value }) => props.onChange?.(value)}

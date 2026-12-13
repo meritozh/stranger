@@ -1,4 +1,4 @@
-import { computed, platform, Scroll, Text, View } from "nsh";
+import { computed, platform, safeAreaInsets, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Area, Grid, Line, Plot, PlotAxis } from "nsh/base/plot";
 import { t } from "nsh/i18n";
@@ -18,6 +18,8 @@ import {
   overrides,
   profiles,
   proxiesMap,
+  refreshStatusAndSettings,
+  refreshTelemetry,
   switchOutboundMode,
   telemetry,
   toggleCoreRunning,
@@ -29,14 +31,30 @@ import {
   Card,
   Icon,
   MetricTile,
+  mobileScrollbarBottomInset,
+  mobileScrollBottomPadding,
   ProgressBar,
   SectionHeader,
   SegmentedControl,
   StatusPill,
   ToggleRow,
+  triggerSelectionHaptic,
 } from "../ui";
 
 export function DashboardScreen() {
+  const insets = safeAreaInsets();
+  const refreshing = signal(false);
+
+  const handleRefresh = async () => {
+    refreshing.set(true);
+    try {
+      await refreshStatusAndSettings();
+      await refreshTelemetry();
+    } finally {
+      refreshing.set(false);
+    }
+  };
+
   const activeProfile = computed(() => {
     const id = activeProfileId();
     return profiles().find((p) => p.id === id) ?? profiles()[0] ?? null;
@@ -85,42 +103,98 @@ export function DashboardScreen() {
   return (
     <Scroll
       class="flex-1"
-      contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+      keyboardDismissMode="on-drag"
+      refreshing={!platform.desktop ? refreshing() : undefined}
+      onRefresh={!platform.desktop ? () => void handleRefresh() : undefined}
+      contentClass={`${platform.desktop ? "px-6 pb-10" : "px-4"} pt-2 gap-4`}
+      contentStyle={
+        platform.desktop ? undefined : { paddingBottom: mobileScrollBottomPadding(insets().bottom) }
+      }
+      scrollbarInset={
+        platform.desktop ? undefined : { bottom: mobileScrollbarBottomInset(insets().bottom) }
+      }
     >
-      <Card class="p-5 gap-4">
-        <View class="flex-row items-center justify-between gap-4 flex-wrap">
-          <View class="flex-1 gap-1.5">
-            <View class="flex-row items-center gap-2.5 flex-wrap">
-              <Text class="text-lg font-bold text-foreground">
-                {coreStatus().running ? t("dashboard.heroActive") : t("dashboard.heroIdle")}
-              </Text>
-              <StatusPill
-                label={
-                  coreStatus().running
-                    ? coreStatus().coreVersion
-                      ? `mihomo ${coreStatus().coreVersion}`
-                      : t("dashboard.tunnelRunning")
-                    : formatVpnStatus(coreStatus().vpnStatus)
-                }
-                tone={coreStatus().running ? "success" : "neutral"}
+      <Card class={platform.desktop ? "p-5 gap-4" : "p-4 gap-3.5"}>
+        <If
+          when={platform.desktop}
+          else={
+            <View class="gap-3">
+              <View class="gap-1">
+                <View class="flex-row items-center justify-between gap-2 flex-wrap">
+                  <Text class="text-lg font-bold text-foreground">
+                    {coreStatus().running ? t("dashboard.heroActive") : t("dashboard.heroIdle")}
+                  </Text>
+                  <StatusPill
+                    label={
+                      coreStatus().running
+                        ? coreStatus().coreVersion
+                          ? `mihomo ${coreStatus().coreVersion}`
+                          : t("dashboard.tunnelRunning")
+                        : formatVpnStatus(coreStatus().vpnStatus)
+                    }
+                    tone={coreStatus().running ? "success" : "neutral"}
+                  />
+                </View>
+                <Text class="text-xs text-muted-foreground">
+                  {appSettings().controllerMode === "remote"
+                    ? t("dashboard.currentConfig", {
+                        profile: activeProfile()?.name ?? t("dashboard.noProfileSelected"),
+                        url: coreStatus().controllerUrl,
+                      })
+                    : t("dashboard.currentProfileOnly", {
+                        profile: activeProfile()?.name ?? t("dashboard.noProfileSelected"),
+                      })}
+                </Text>
+              </View>
+
+              <ActionButton
+                fullWidth
+                label={coreStatus().running ? t("dashboard.stopProxy") : t("dashboard.startProxy")}
+                icon={coreStatus().running ? "stop" : "play"}
+                variant={coreStatus().running ? "danger" : "primary"}
+                busy={busyAction() === "start" || busyAction() === "stop"}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  void toggleCoreRunning();
+                }}
               />
             </View>
-            <Text class="text-xs text-muted-foreground">
-              {t("dashboard.currentConfig", {
-                profile: activeProfile()?.name ?? t("dashboard.noProfileSelected"),
-                url: coreStatus().controllerUrl,
-              })}
-            </Text>
-          </View>
+          }
+        >
+          <View class="flex-row items-center justify-between gap-4 flex-wrap">
+            <View class="flex-1 gap-1.5">
+              <View class="flex-row items-center gap-2.5 flex-wrap">
+                <Text class="text-lg font-bold text-foreground">
+                  {coreStatus().running ? t("dashboard.heroActive") : t("dashboard.heroIdle")}
+                </Text>
+                <StatusPill
+                  label={
+                    coreStatus().running
+                      ? coreStatus().coreVersion
+                        ? `mihomo ${coreStatus().coreVersion}`
+                        : t("dashboard.tunnelRunning")
+                      : formatVpnStatus(coreStatus().vpnStatus)
+                  }
+                  tone={coreStatus().running ? "success" : "neutral"}
+                />
+              </View>
+              <Text class="text-xs text-muted-foreground">
+                {t("dashboard.currentConfig", {
+                  profile: activeProfile()?.name ?? t("dashboard.noProfileSelected"),
+                  url: coreStatus().controllerUrl,
+                })}
+              </Text>
+            </View>
 
-          <ActionButton
-            label={coreStatus().running ? t("dashboard.stopProxy") : t("dashboard.startProxy")}
-            icon={coreStatus().running ? "stop" : "play"}
-            variant={coreStatus().running ? "danger" : "primary"}
-            busy={busyAction() === "start" || busyAction() === "stop"}
-            onPress={() => void toggleCoreRunning()}
-          />
-        </View>
+            <ActionButton
+              label={coreStatus().running ? t("dashboard.stopProxy") : t("dashboard.startProxy")}
+              icon={coreStatus().running ? "stop" : "play"}
+              variant={coreStatus().running ? "danger" : "primary"}
+              busy={busyAction() === "start" || busyAction() === "stop"}
+              onPress={() => void toggleCoreRunning()}
+            />
+          </View>
+        </If>
 
         <If when={!platform.desktop}>
           <View class="gap-1.5">
@@ -128,7 +202,7 @@ export function DashboardScreen() {
               {t("dashboard.outboundMode")}
             </Text>
             <SegmentedControl<OutboundMode>
-              class="self-start"
+              fullWidth
               options={[
                 { value: "rule", label: t("mode.ruleFull") },
                 { value: "global", label: t("mode.globalFull") },
@@ -165,35 +239,74 @@ export function DashboardScreen() {
         </If>
       </Card>
 
-      <View class="flex-row flex-wrap gap-3">
-        <MetricTile
-          label={t("dashboard.metricDownload")}
-          value={formatSpeed(telemetry().down)}
-          sub={t("dashboard.metricUploadSub", { speed: formatSpeed(telemetry().up) })}
-          icon="arrowDown"
-        />
-        <MetricTile
-          label={t("dashboard.metricTotal")}
-          value={formatBytes(telemetry().downTotal + telemetry().upTotal)}
-          sub={t("dashboard.metricTotalSub", {
-            down: formatBytes(telemetry().downTotal),
-            up: formatBytes(telemetry().upTotal),
-          })}
-          icon="activity"
-        />
-        <MetricTile
-          label={t("dashboard.metricConnections")}
-          value={String(telemetry().activeConnections)}
-          sub={t("dashboard.metricPortSub", { port: appSettings().mixedPort })}
-          icon="network"
-        />
-        <MetricTile
-          label={t("dashboard.metricMemory")}
-          value={formatBytes(telemetry().memory)}
-          sub={formatVpnStatus(coreStatus().vpnStatus)}
-          icon="shield"
-        />
-      </View>
+      <If
+        when={platform.desktop}
+        else={
+          <View class="gap-3">
+            <View class="flex-row gap-3">
+              <MetricTile
+                label={t("dashboard.metricDownload")}
+                value={formatSpeed(telemetry().down)}
+                sub={t("dashboard.metricUploadSub", { speed: formatSpeed(telemetry().up) })}
+                icon="arrowDown"
+              />
+              <MetricTile
+                label={t("dashboard.metricTotal")}
+                value={formatBytes(telemetry().downTotal + telemetry().upTotal)}
+                sub={t("dashboard.metricTotalSub", {
+                  down: formatBytes(telemetry().downTotal),
+                  up: formatBytes(telemetry().upTotal),
+                })}
+                icon="activity"
+              />
+            </View>
+            <View class="flex-row gap-3">
+              <MetricTile
+                label={t("dashboard.metricConnections")}
+                value={String(telemetry().activeConnections)}
+                sub={t("dashboard.metricPortSub", { port: appSettings().mixedPort })}
+                icon="network"
+              />
+              <MetricTile
+                label={t("dashboard.metricMemory")}
+                value={formatBytes(telemetry().memory)}
+                sub={formatVpnStatus(coreStatus().vpnStatus)}
+                icon="shield"
+              />
+            </View>
+          </View>
+        }
+      >
+        <View class="flex-row flex-wrap gap-3">
+          <MetricTile
+            label={t("dashboard.metricDownload")}
+            value={formatSpeed(telemetry().down)}
+            sub={t("dashboard.metricUploadSub", { speed: formatSpeed(telemetry().up) })}
+            icon="arrowDown"
+          />
+          <MetricTile
+            label={t("dashboard.metricTotal")}
+            value={formatBytes(telemetry().downTotal + telemetry().upTotal)}
+            sub={t("dashboard.metricTotalSub", {
+              down: formatBytes(telemetry().downTotal),
+              up: formatBytes(telemetry().upTotal),
+            })}
+            icon="activity"
+          />
+          <MetricTile
+            label={t("dashboard.metricConnections")}
+            value={String(telemetry().activeConnections)}
+            sub={t("dashboard.metricPortSub", { port: appSettings().mixedPort })}
+            icon="network"
+          />
+          <MetricTile
+            label={t("dashboard.metricMemory")}
+            value={formatBytes(telemetry().memory)}
+            sub={formatVpnStatus(coreStatus().vpnStatus)}
+            icon="shield"
+          />
+        </View>
+      </If>
 
       <Card>
         <SectionHeader
@@ -261,8 +374,8 @@ export function DashboardScreen() {
         />
       </Card>
 
-      <View class="flex-row flex-wrap gap-4">
-        <Card class="flex-1 min-w-[260px]">
+      <View class={platform.desktop ? "flex-row flex-wrap gap-4" : "gap-4"}>
+        <Card class={platform.desktop ? "flex-1 min-w-[260px]" : ""}>
           <SectionHeader
             title={t("dashboard.groupsGlance")}
             right={
@@ -287,10 +400,12 @@ export function DashboardScreen() {
                 {(g) => (
                   <Button
                     onPress={() => activeTab.set("proxies")}
-                    class="flex-row items-center justify-between rounded-(--radius) border border-border bg-surface-elevated px-3 py-2.5 hover:bg-accent transition-colors duration-150"
+                    class="min-h-[48px] flex-row items-center justify-between gap-2 rounded-(--radius) border border-border bg-surface-elevated px-3 py-2.5 hover:bg-accent active:bg-accent transition-colors duration-150"
                   >
-                    <View class="gap-0.5">
-                      <Text class="text-xs font-semibold text-foreground">{g().name}</Text>
+                    <View class="flex-1 min-w-0 gap-0.5">
+                      <Text class="line-clamp-1 text-xs font-semibold text-foreground">
+                        {g().name}
+                      </Text>
                       <Text class="text-[11px] text-muted-foreground">
                         {t("dashboard.groupNodesCount", {
                           type: g().type,
@@ -306,7 +421,7 @@ export function DashboardScreen() {
           </If>
         </Card>
 
-        <Card class="flex-1 min-w-[260px]">
+        <Card class={platform.desktop ? "flex-1 min-w-[260px]" : ""}>
           <SectionHeader
             title={t("dashboard.overridesGlance")}
             right={

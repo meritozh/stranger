@@ -119,6 +119,123 @@ export function QuickRuleModal() {
     }
   };
 
+  const formContent = (
+    <View class="gap-3">
+      {/* Match Type (compact Select) + Match Value on one clean row */}
+      <View class={platform.desktop ? "flex-row gap-3" : "gap-3"}>
+        <SelectField<CustomRuleType>
+          label={t("customRules.typeLabel")}
+          options={ruleTypeOptions()}
+          value={ruleType}
+          onChange={(v) => ruleType.set(v)}
+          widthClass={platform.desktop ? "w-36" : "w-full"}
+        />
+        <View class={platform.desktop ? "flex-1 min-w-0" : "w-full"}>
+          <TextField
+            label={t("customRules.payloadLabel")}
+            value={payloadText()}
+            onChange={(v) => payloadText.set(v)}
+            placeholder={payloadPlaceholder()}
+          />
+        </View>
+      </View>
+
+      <TextField
+        label={t("customRules.noteLabel")}
+        value={noteText()}
+        onChange={(v) => noteText.set(v)}
+        placeholder={t("customRules.notePlaceholder")}
+      />
+
+      {/* Target Picker: Built-in + Policy Groups + Individual Proxy Nodes */}
+      <View class="gap-2">
+        <View class="flex-row items-center justify-between gap-2">
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("customRules.targetLabel")}
+          </Text>
+          <Text class="flex-1 text-right line-clamp-1 text-xs font-semibold text-primary">
+            {targetText()}
+          </Text>
+        </View>
+
+        <TextField
+          search
+          returnKeyType="search"
+          value={targetSearch()}
+          onChange={(v) => targetSearch.set(v)}
+          placeholder={t("customRules.targetSearchPlaceholder")}
+        />
+
+        {/* Strictly bounded scroll viewport so 80+ nodes never overflow the modal */}
+        <View
+          class="rounded-(--radius) border border-border bg-card/70 overflow-hidden"
+          style={{ height: platform.desktop ? 220 : 190 }}
+        >
+          <Scroll class="flex-1" keyboardDismissMode="on-drag" contentClass="p-2.5 gap-2.5">
+            {/* Built-in DIRECT / REJECT */}
+            <View class="gap-1.5">
+              <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
+                {t("customRules.targetBuiltin")}
+              </Text>
+              <View class="flex-row flex-wrap gap-1.5">
+                <TargetChip
+                  label={t("customRules.targetDirect")}
+                  selected={targetText() === "DIRECT"}
+                  onPress={() => targetText.set("DIRECT")}
+                />
+                <TargetChip
+                  label={t("customRules.targetReject")}
+                  selected={targetText() === "REJECT"}
+                  onPress={() => targetText.set("REJECT")}
+                />
+              </View>
+            </View>
+
+            {/* Policy Groups */}
+            <If when={policyGroups().length > 0}>
+              <View class="gap-1.5">
+                <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
+                  {t("customRules.targetGroups")}
+                </Text>
+                <View class="flex-row flex-wrap gap-1.5">
+                  <Each of={policyGroups()} key={(g) => g}>
+                    {(g) => (
+                      <TargetChip
+                        label={g()}
+                        selected={targetText() === g()}
+                        onPress={() => targetText.set(g())}
+                      />
+                    )}
+                  </Each>
+                </View>
+              </View>
+            </If>
+
+            {/* Individual Proxy Nodes */}
+            <If when={individualNodes().length > 0}>
+              <View class="gap-1.5">
+                <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
+                  {t("customRules.targetNodes")}
+                </Text>
+                <View class="flex-row flex-wrap gap-1.5">
+                  <Each of={individualNodes()} key={(n) => n}>
+                    {(n) => (
+                      <TargetChip
+                        label={n()}
+                        selected={targetText() === n()}
+                        onPress={() => targetText.set(n())}
+                      />
+                    )}
+                  </Each>
+                </View>
+              </View>
+            </If>
+          </Scroll>
+        </View>
+      </View>
+    </View>
+  );
+
   return (
     <ModalDialog
       open={quickRuleDraft() !== null}
@@ -131,130 +248,55 @@ export function QuickRuleModal() {
         subtitle={t("customRules.modalSub")}
       />
 
-      <View class="gap-3">
-        {/* Match Type (compact Select) + Match Value on one clean row */}
-        <View class={platform.desktop ? "flex-row gap-3" : "gap-3"}>
-          <SelectField<CustomRuleType>
-            label={t("customRules.typeLabel")}
-            options={ruleTypeOptions()}
-            value={ruleType}
-            onChange={(v) => ruleType.set(v)}
-            widthClass={platform.desktop ? "w-36" : "w-full"}
-          />
-          <View class={platform.desktop ? "flex-1 min-w-0" : "w-full"}>
-            <TextField
-              label={t("customRules.payloadLabel")}
-              value={payloadText()}
-              onChange={(v) => payloadText.set(v)}
-              placeholder={payloadPlaceholder()}
-            />
-          </View>
-        </View>
-
-        <TextField
-          label={t("customRules.noteLabel")}
-          value={noteText()}
-          onChange={(v) => noteText.set(v)}
-          placeholder={t("customRules.notePlaceholder")}
-        />
-
-        {/* Target Picker: Built-in + Policy Groups + Individual Proxy Nodes */}
-        <View class="gap-2">
-          <View class="flex-row items-center justify-between gap-2">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("customRules.targetLabel")}
-            </Text>
-            <Text class="flex-1 text-right line-clamp-1 text-xs font-semibold text-primary">
-              {targetText()}
-            </Text>
-          </View>
-
-          <TextField
-            search
-            value={targetSearch()}
-            onChange={(v) => targetSearch.set(v)}
-            placeholder={t("customRules.targetSearchPlaceholder")}
-          />
-
-          {/* Strictly bounded scroll viewport so 80+ nodes never overflow the modal */}
-          <View
-            class="rounded-(--radius) border border-border bg-card/70 overflow-hidden"
-            style={{ height: platform.desktop ? 220 : 180 }}
+      <If
+        when={platform.desktop}
+        else={
+          <Scroll
+            class="flex-1 min-h-0"
+            keyboardDismissMode="on-drag"
+            contentClass="gap-3 pb-[env(keyboard-inset-height)]"
           >
-            <Scroll class="flex-1" contentClass="p-2.5 gap-2.5">
-              {/* Built-in DIRECT / REJECT */}
-              <View class="gap-1.5">
-                <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
-                  {t("customRules.targetBuiltin")}
-                </Text>
-                <View class="flex-row flex-wrap gap-1.5">
-                  <TargetChip
-                    label={t("customRules.targetDirect")}
-                    selected={targetText() === "DIRECT"}
-                    onPress={() => targetText.set("DIRECT")}
-                  />
-                  <TargetChip
-                    label={t("customRules.targetReject")}
-                    selected={targetText() === "REJECT"}
-                    onPress={() => targetText.set("REJECT")}
-                  />
-                </View>
-              </View>
-
-              {/* Policy Groups */}
-              <If when={policyGroups().length > 0}>
-                <View class="gap-1.5">
-                  <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
-                    {t("customRules.targetGroups")}
-                  </Text>
-                  <View class="flex-row flex-wrap gap-1.5">
-                    <Each of={policyGroups()} key={(g) => g}>
-                      {(g) => (
-                        <TargetChip
-                          label={g()}
-                          selected={targetText() === g()}
-                          onPress={() => targetText.set(g())}
-                        />
-                      )}
-                    </Each>
-                  </View>
-                </View>
-              </If>
-
-              {/* Individual Proxy Nodes */}
-              <If when={individualNodes().length > 0}>
-                <View class="gap-1.5">
-                  <Text class="text-[10px] font-semibold uppercase text-muted-foreground">
-                    {t("customRules.targetNodes")}
-                  </Text>
-                  <View class="flex-row flex-wrap gap-1.5">
-                    <Each of={individualNodes()} key={(n) => n}>
-                      {(n) => (
-                        <TargetChip
-                          label={n()}
-                          selected={targetText() === n()}
-                          onPress={() => targetText.set(n())}
-                        />
-                      )}
-                    </Each>
-                  </View>
-                </View>
-              </If>
-            </Scroll>
-          </View>
-        </View>
-      </View>
+            {formContent}
+          </Scroll>
+        }
+      >
+        {formContent}
+      </If>
 
       {/* Pinned Footer Actions */}
-      <View class="flex-row justify-end gap-2 pt-1">
-        <ActionButton label={t("common.cancel")} onPress={() => quickRuleDraft.set(null)} />
-        <ActionButton
-          label={t("customRules.saveRule")}
-          variant="primary"
-          busy={busy()}
-          onPress={() => void handleSave()}
-        />
-      </View>
+      <If
+        when={platform.desktop}
+        else={
+          <View class="flex-row items-center gap-2 pt-1">
+            <View class="flex-1">
+              <ActionButton
+                fullWidth
+                label={t("common.cancel")}
+                onPress={() => quickRuleDraft.set(null)}
+              />
+            </View>
+            <View class="flex-1">
+              <ActionButton
+                fullWidth
+                label={t("customRules.saveRule")}
+                variant="primary"
+                busy={busy()}
+                onPress={() => void handleSave()}
+              />
+            </View>
+          </View>
+        }
+      >
+        <View class="flex-row justify-end gap-2 pt-1">
+          <ActionButton label={t("common.cancel")} onPress={() => quickRuleDraft.set(null)} />
+          <ActionButton
+            label={t("customRules.saveRule")}
+            variant="primary"
+            busy={busy()}
+            onPress={() => void handleSave()}
+          />
+        </View>
+      </If>
     </ModalDialog>
   );
 }
@@ -264,7 +306,11 @@ function TargetChip(props: { label: string; selected: boolean; onPress: () => vo
     <Button
       selected={props.selected}
       onPress={props.onPress}
-      class={`max-w-[240px] rounded-lg px-2.5 py-1 border transition-colors duration-150 ${
+      class={`max-w-[240px] ${
+        platform.desktop
+          ? "rounded-lg px-2.5 py-1"
+          : "min-h-[36px] justify-center rounded-(--radius) px-3 py-1.5"
+      } border transition-colors duration-150 ${
         props.selected
           ? "bg-primary border-primary"
           : "bg-surface-elevated border-border hover:bg-accent"

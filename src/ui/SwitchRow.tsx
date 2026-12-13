@@ -3,18 +3,20 @@ import {
   createAnimatedValue,
   effect,
   PanResponder,
+  platform,
   reduceMotion,
   signal,
   Text,
   View,
 } from "nsh";
 import type { JSX } from "nsh";
+import { triggerSelectionHaptic } from "./layout";
 
-const TRACK_W = 50;
-const TRACK_H = 26;
+const TRACK_W = platform.desktop ? 50 : 52;
+const TRACK_H = platform.desktop ? 26 : 30;
 const INSET = 2;
-const KNOB_W = 28;
-const KNOB_H = 22;
+const KNOB_W = platform.desktop ? 28 : 30;
+const KNOB_H = platform.desktop ? 22 : 26;
 const TRAVEL = TRACK_W - INSET * 2 - KNOB_W; // 18pt
 
 /**
@@ -90,8 +92,10 @@ export function ToggleSwitch(props: {
   };
 
   const pan = PanResponder.create({
-    onStartShouldSetPanResponder: () => !props.disabled,
-    onMoveShouldSetPanResponder: () => !props.disabled,
+    // Let vertical scroll gestures pass through to parent <Scroll>; only capture clearly horizontal drags.
+    onStartShouldSetPanResponder: () => false,
+    onMoveShouldSetPanResponder: (_e, g) =>
+      !props.disabled && Math.abs(g.dx) > 4 && Math.abs(g.dx) > Math.abs(g.dy),
     onPanResponderGrant: () => {
       if (props.disabled) return;
       moved = false;
@@ -114,6 +118,7 @@ export function ToggleSwitch(props: {
         : !props.checked;
       snapTo(nextChecked);
       if (nextChecked !== props.checked) {
+        triggerSelectionHaptic();
         props.onChange(nextChecked);
       }
     },
@@ -127,43 +132,46 @@ export function ToggleSwitch(props: {
   const handlePress = () => {
     if (props.disabled) return;
     const next = !props.checked;
+    triggerSelectionHaptic();
     snapTo(next);
     props.onChange(next);
   };
 
   return (
-    <View
-      role="switch"
-      focusable={!props.disabled}
-      accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={{ checked: props.checked, disabled: props.disabled }}
-      onPress={handlePress}
-      {...pan.panHandlers}
-      style={{ width: TRACK_W, height: TRACK_H, padding: INSET }}
-      class={`rounded-full justify-center transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring ${
-        props.disabled ? "opacity-45" : ""
-      } ${props.checked ? "bg-success" : "bg-muted-foreground/30"}`}
-    >
-      {/* Liquid Glass Morphing Capsule Knob */}
+    <View class={platform.desktop ? "" : "min-h-[44px] justify-center"}>
       <View
-        style={{
-          width: KNOB_W,
-          height: KNOB_H,
-          borderRadius: KNOB_H / 2,
-          glassEffect: "clear interactive",
-          backdropFilter: "blur(10px)",
-          transform: [
-            { translateX },
-            { scale: lensScale },
-          ],
-        }}
-        class="shadow-sm overflow-hidden"
+        role="switch"
+        focusable={!props.disabled}
+        accessibilityLabel={props.accessibilityLabel}
+        accessibilityState={{ checked: props.checked, disabled: props.disabled }}
+        onPress={handlePress}
+        {...pan.panHandlers}
+        style={{ width: TRACK_W, height: TRACK_H, padding: INSET }}
+        class={`rounded-full justify-center transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring ${
+          props.disabled ? "opacity-45" : ""
+        } ${props.checked ? "bg-success" : "bg-muted-foreground/30"}`}
       >
-        {/* Crisp white resting shell that dissolves to reveal pure clear Liquid Glass on press/drag */}
+        {/* Liquid Glass Morphing Capsule Knob */}
         <View
-          style={{ opacity: solidOpacity }}
-          class="flex-1 rounded-full bg-primary-foreground"
-        />
+          style={{
+            width: KNOB_W,
+            height: KNOB_H,
+            borderRadius: KNOB_H / 2,
+            glassEffect: "clear interactive",
+            backdropFilter: "blur(10px)",
+            transform: [
+              { translateX },
+              { scale: lensScale },
+            ],
+          }}
+          class="shadow-sm overflow-hidden"
+        >
+          {/* Crisp white resting shell that dissolves to reveal pure clear Liquid Glass on press/drag */}
+          <View
+            style={{ opacity: solidOpacity }}
+            class="flex-1 rounded-full bg-primary-foreground"
+          />
+        </View>
       </View>
     </View>
   );
@@ -178,14 +186,20 @@ export function ToggleRow(props: {
   extra?: JSX.Element;
 }) {
   return (
-    <View class="flex-row items-center justify-between gap-4 py-2.5">
+    <View class={`flex-row items-center justify-between gap-4 ${platform.desktop ? "py-2.5" : "py-3"}`}>
       <View class="flex-1 gap-0.5">
         <View class="flex-row items-center gap-2">
-          <Text class="text-[13px] font-medium text-foreground">{props.title}</Text>
+          <Text
+            class={`${platform.desktop ? "text-[13px]" : "text-[15px]"} font-medium text-foreground`}
+          >
+            {props.title}
+          </Text>
           <If when={props.extra}>{props.extra}</If>
         </View>
         <If when={props.description}>
-          <Text class="text-xs text-muted-foreground">{props.description}</Text>
+          <Text class={`${platform.desktop ? "text-xs" : "text-[13px]"} text-muted-foreground`}>
+            {props.description}
+          </Text>
         </If>
       </View>
       <ToggleSwitch

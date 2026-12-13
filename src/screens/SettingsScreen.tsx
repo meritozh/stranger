@@ -1,4 +1,4 @@
-import { effect, platform, Scroll, signal, Text, View } from "nsh";
+import { effect, keyboardFrame, platform, safeAreaInsets, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { formatVpnStatus } from "../api/native";
 import {
@@ -20,6 +20,8 @@ import {
   ActionButton,
   Card,
   Divider,
+  mobileScrollbarBottomInset,
+  mobileScrollBottomPadding,
   ModalDialog,
   SectionHeader,
   SelectField,
@@ -49,6 +51,7 @@ function parseCsvList(raw: string): string[] {
 }
 
 export function SettingsScreen() {
+  const insets = safeAreaInsets();
   const mixedPortText = signal(String(appSettings().mixedPort));
   const ctrlHostText = signal(appSettings().controllerHost);
   const ctrlPortText = signal(String(appSettings().controllerPort));
@@ -135,7 +138,21 @@ export function SettingsScreen() {
     <View class="flex-1">
       <Scroll
         class="flex-1"
-        contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+        keyboardDismissMode="on-drag"
+        contentClass={`${platform.desktop ? "px-6 pb-10" : "px-4"} pt-2 gap-4`}
+        contentStyle={
+          platform.desktop
+            ? undefined
+            : {
+                paddingBottom: Math.max(
+                  mobileScrollBottomPadding(insets().bottom),
+                  keyboardFrame().height + 16,
+                ),
+              }
+        }
+        scrollbarInset={
+          platform.desktop ? undefined : { bottom: mobileScrollbarBottomInset(insets().bottom) }
+        }
       >
         {/* Appearance & Language (compact native Apple System Settings rows) */}
         <Card class="gap-1">
@@ -187,36 +204,74 @@ export function SettingsScreen() {
               onChange={(v) => void updateAppSettings({ allowLan: v })}
             />
             <Divider />
-            <View class="flex-row items-center justify-between gap-3 py-2.5">
-              <View class="flex-1 gap-0.5">
-                <Text class="text-[13px] font-medium text-foreground">
-                  {t("settings.dnsOverrideTitle")}
-                </Text>
-                <Text class="text-xs text-muted-foreground">
-                  {t("settings.dnsOverrideDesc", {
-                    mode:
-                      (appSettings().dnsOverride?.enhancedMode ?? "fake-ip") === "redir-host"
-                        ? "Redir-Host"
-                        : "Fake-IP",
-                    ns: (appSettings().dnsOverride?.nameserver ?? RECOMMENDED_DNS.nameserver).length,
-                    fb: (appSettings().dnsOverride?.fallback ?? RECOMMENDED_DNS.fallback).length,
-                  })}
-                </Text>
+            <If
+              when={platform.desktop}
+              else={
+                <View class="gap-2.5 py-3">
+                  <View class="flex-row items-center justify-between gap-4">
+                    <View class="flex-1 gap-0.5">
+                      <Text class="text-[15px] font-medium text-foreground">
+                        {t("settings.dnsOverrideTitle")}
+                      </Text>
+                      <Text class="text-[13px] text-muted-foreground">
+                        {t("settings.dnsOverrideDesc", {
+                          mode:
+                            (appSettings().dnsOverride?.enhancedMode ?? "fake-ip") === "redir-host"
+                              ? "Redir-Host"
+                              : "Fake-IP",
+                          ns: (appSettings().dnsOverride?.nameserver ?? RECOMMENDED_DNS.nameserver).length,
+                          fb: (appSettings().dnsOverride?.fallback ?? RECOMMENDED_DNS.fallback).length,
+                        })}
+                      </Text>
+                    </View>
+                    <ToggleSwitch
+                      checked={Boolean(appSettings().dnsOverrideEnabled)}
+                      accessibilityLabel={t("settings.dnsOverrideTitle")}
+                      onChange={(v) => void updateAppSettings({ dnsOverrideEnabled: v })}
+                    />
+                  </View>
+                  <View class="flex-row">
+                    <ActionButton
+                      label={t("settings.dnsConfigure")}
+                      icon="settings"
+                      size="sm"
+                      onPress={openDnsModal}
+                    />
+                  </View>
+                </View>
+              }
+            >
+              <View class="flex-row items-center justify-between gap-3 py-2.5">
+                <View class="flex-1 gap-0.5">
+                  <Text class="text-[13px] font-medium text-foreground">
+                    {t("settings.dnsOverrideTitle")}
+                  </Text>
+                  <Text class="text-xs text-muted-foreground">
+                    {t("settings.dnsOverrideDesc", {
+                      mode:
+                        (appSettings().dnsOverride?.enhancedMode ?? "fake-ip") === "redir-host"
+                          ? "Redir-Host"
+                          : "Fake-IP",
+                      ns: (appSettings().dnsOverride?.nameserver ?? RECOMMENDED_DNS.nameserver).length,
+                      fb: (appSettings().dnsOverride?.fallback ?? RECOMMENDED_DNS.fallback).length,
+                    })}
+                  </Text>
+                </View>
+                <View class="flex-row items-center gap-2.5">
+                  <ActionButton
+                    label={t("settings.dnsConfigure")}
+                    icon="settings"
+                    size="sm"
+                    onPress={openDnsModal}
+                  />
+                  <ToggleSwitch
+                    checked={Boolean(appSettings().dnsOverrideEnabled)}
+                    accessibilityLabel={t("settings.dnsOverrideTitle")}
+                    onChange={(v) => void updateAppSettings({ dnsOverrideEnabled: v })}
+                  />
+                </View>
               </View>
-              <View class="flex-row items-center gap-2.5">
-                <ActionButton
-                  label={t("settings.dnsConfigure")}
-                  icon="settings"
-                  size="sm"
-                  onPress={openDnsModal}
-                />
-                <ToggleSwitch
-                  checked={Boolean(appSettings().dnsOverrideEnabled)}
-                  accessibilityLabel={t("settings.dnsOverrideTitle")}
-                  onChange={(v) => void updateAppSettings({ dnsOverrideEnabled: v })}
-                />
-              </View>
-            </View>
+            </If>
             <Divider />
             <ToggleRow
               title={t("settings.ipv6Title")}
@@ -235,20 +290,22 @@ export function SettingsScreen() {
 
           <Divider />
 
-          <View class="flex-row flex-wrap gap-3">
+          <View class={platform.desktop ? "flex-row flex-wrap gap-3" : "gap-3"}>
             <TextField
               label={t("settings.mixedPort")}
               value={mixedPortText()}
               onChange={(v) => mixedPortText.set(v)}
               placeholder="7890"
-              class="w-36"
+              keyboardType="number-pad"
+              class={platform.desktop ? "w-36" : "w-full"}
             />
             <TextField
               label={t("settings.testUrl")}
               value={testUrlText()}
               onChange={(v) => testUrlText.set(v)}
               placeholder="https://www.gstatic.com/generate_204"
-              class="flex-1 min-w-[220px]"
+              keyboardType="url"
+              class={platform.desktop ? "flex-1 min-w-[220px]" : "w-full"}
             />
             <If when={!isIOS}>
               <TextField
@@ -353,6 +410,7 @@ export function SettingsScreen() {
           />
 
           <SelectRow<ControllerMode>
+            stackOnMobile
             title={t("settings.runMode")}
             options={[
               { value: "local", label: t("settings.modeLocal") },
@@ -360,38 +418,84 @@ export function SettingsScreen() {
             ]}
             value={() => appSettings().controllerMode}
             onChange={(m) => void updateAppSettings({ controllerMode: m })}
-            widthClass={platform.desktop ? "w-56" : "w-40"}
+            widthClass={platform.desktop ? "w-56" : "w-full"}
           />
 
-          <View class="flex-row flex-wrap gap-3">
-            <TextField
-              label={t("settings.ctrlHost")}
-              value={ctrlHostText()}
-              onChange={(v) => ctrlHostText.set(v)}
-              placeholder="127.0.0.1"
-              class="flex-1 min-w-[160px]"
-            />
-            <TextField
-              label={t("settings.ctrlPort")}
-              value={ctrlPortText()}
-              onChange={(v) => ctrlPortText.set(v)}
-              placeholder="9090"
-              class="w-32"
-            />
-            <TextField
-              label={t("settings.ctrlSecret")}
-              value={ctrlSecretText()}
-              onChange={(v) => ctrlSecretText.set(v)}
-              placeholder={t("settings.ctrlSecretPlaceholder")}
-              masked
-              class="flex-1 min-w-[180px]"
-            />
-          </View>
+          <If
+            when={platform.desktop}
+            else={
+              <View class="gap-3">
+                <View class="flex-row gap-2.5">
+                  <TextField
+                    label={t("settings.ctrlHost")}
+                    value={ctrlHostText()}
+                    onChange={(v) => ctrlHostText.set(v)}
+                    placeholder="127.0.0.1"
+                    keyboardType="url"
+                    class="flex-1 min-w-0"
+                  />
+                  <TextField
+                    label={t("settings.ctrlPort")}
+                    value={ctrlPortText()}
+                    onChange={(v) => ctrlPortText.set(v)}
+                    placeholder="9090"
+                    keyboardType="number-pad"
+                    class="w-28"
+                  />
+                </View>
+                <TextField
+                  label={t("settings.ctrlSecret")}
+                  value={ctrlSecretText()}
+                  onChange={(v) => ctrlSecretText.set(v)}
+                  placeholder={t("settings.ctrlSecretPlaceholder")}
+                  masked
+                  class="w-full"
+                />
+                <View class="flex-row justify-end">
+                  <ActionButton
+                    label={t("settings.saveController")}
+                    variant="primary"
+                    size="sm"
+                    onPress={saveNetworkFields}
+                  />
+                </View>
+              </View>
+            }
+          >
+            <View class="flex-row flex-wrap gap-3">
+              <TextField
+                label={t("settings.ctrlHost")}
+                value={ctrlHostText()}
+                onChange={(v) => ctrlHostText.set(v)}
+                placeholder="127.0.0.1"
+                class="flex-1 min-w-[160px]"
+              />
+              <TextField
+                label={t("settings.ctrlPort")}
+                value={ctrlPortText()}
+                onChange={(v) => ctrlPortText.set(v)}
+                placeholder="9090"
+                class="w-32"
+              />
+              <TextField
+                label={t("settings.ctrlSecret")}
+                value={ctrlSecretText()}
+                onChange={(v) => ctrlSecretText.set(v)}
+                placeholder={t("settings.ctrlSecretPlaceholder")}
+                masked
+                class="flex-1 min-w-[180px]"
+              />
+            </View>
+          </If>
 
           <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-0.5">
-            <Text class="text-xs font-medium text-foreground">{t("settings.sharedDir")}</Text>
+            <Text class="text-xs font-medium text-foreground">
+              {isIOS ? t("settings.appGroupId") : t("settings.sharedDir")}
+            </Text>
             <Text class="text-[11px] text-muted-foreground">
-              {coreStatus().dataDir || "group.io.augite.stranger"}
+              {isIOS
+                ? "group.io.augite.stranger"
+                : coreStatus().dataDir || "group.io.augite.stranger"}
             </Text>
           </View>
         </Card>
@@ -420,8 +524,10 @@ export function SettingsScreen() {
         />
 
         <Scroll
-          style={{ maxHeight: platform.desktop ? 400 : 300 }}
-          contentClass="gap-3"
+          class={platform.desktop ? "" : "flex-1 min-h-0"}
+          keyboardDismissMode="on-drag"
+          style={platform.desktop ? { maxHeight: 400 } : undefined}
+          contentClass="gap-3 pb-[env(keyboard-inset-height)]"
         >
           <View class="flex-row items-end gap-3 flex-wrap">
             <SelectField<DnsEnhancedMode>
@@ -495,24 +601,56 @@ export function SettingsScreen() {
           />
         </Scroll>
 
-        <View class="flex-row items-center justify-between gap-2 pt-1">
-          <ActionButton
-            label={t("settings.dnsResetDefault")}
-            size="sm"
-            onPress={resetDnsDraft}
-          />
-          <View class="flex-row items-center gap-2">
+        <If
+          when={platform.desktop}
+          else={
+            <View class="gap-2 pt-1">
+              <View class="flex-row items-center gap-2">
+                <View class="flex-1">
+                  <ActionButton
+                    fullWidth
+                    label={t("common.cancel")}
+                    onPress={() => showDnsModal.set(false)}
+                  />
+                </View>
+                <View class="flex-1">
+                  <ActionButton
+                    fullWidth
+                    label={t("settings.dnsSaveApply")}
+                    variant="primary"
+                    onPress={() => void saveDnsModal()}
+                  />
+                </View>
+              </View>
+              <ActionButton
+                fullWidth
+                label={t("settings.dnsResetDefault")}
+                variant="ghost"
+                size="sm"
+                onPress={resetDnsDraft}
+              />
+            </View>
+          }
+        >
+          <View class="flex-row items-center justify-between gap-2 pt-1">
             <ActionButton
-              label={t("common.cancel")}
-              onPress={() => showDnsModal.set(false)}
+              label={t("settings.dnsResetDefault")}
+              size="sm"
+              onPress={resetDnsDraft}
             />
-            <ActionButton
-              label={t("settings.dnsSaveApply")}
-              variant="primary"
-              onPress={() => void saveDnsModal()}
-            />
+            <View class="flex-row items-center gap-2">
+              <ActionButton
+                label={t("common.cancel")}
+                onPress={() => showDnsModal.set(false)}
+              />
+              <ActionButton
+                label={t("settings.dnsSaveApply")}
+                variant="primary"
+                onPress={() => void saveDnsModal()}
+              />
+            </View>
           </View>
-        </View>
+        </If>
       </ModalDialog>
     </View>
   );

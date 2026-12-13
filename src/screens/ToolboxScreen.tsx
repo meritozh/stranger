@@ -1,4 +1,4 @@
-import { platform, Scroll, signal, Text, View } from "nsh";
+import { platform, safeAreaInsets, Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import { showToast } from "../store/appStore";
@@ -6,6 +6,9 @@ import type { DnsQueryResult, IpCheckResult, SiteProbeItem } from "../types";
 import {
   ActionButton,
   Card,
+  chunkPairs,
+  mobileScrollbarBottomInset,
+  mobileScrollBottomPadding,
   SectionHeader,
   SelectField,
   StatusPill,
@@ -15,6 +18,7 @@ import {
 type DnsType = "A" | "AAAA" | "HTTPS" | "TXT" | "CNAME";
 
 export function ToolboxScreen() {
+  const insets = safeAreaInsets();
   const ipBusy = signal(false);
   const ipResult = signal<IpCheckResult | null>(null);
 
@@ -64,10 +68,45 @@ export function ToolboxScreen() {
     }
   };
 
+  const renderProbeCard = (item: () => SiteProbeItem) => (
+    <View
+      class={`${
+        platform.desktop ? "w-[48%] md:w-[31.8%]" : "flex-1 min-w-0"
+      } rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1.5`}
+    >
+      <View class="flex-row items-center justify-between gap-2">
+        <Text class="flex-1 min-w-0 line-clamp-1 text-[13px] font-semibold text-foreground">
+          {item().name}
+        </Text>
+        <StatusPill
+          label={item().ok ? `${item().latencyMs} ms` : t("status.failed")}
+          tone={
+            !item().ok
+              ? "destructive"
+              : item().latencyMs < 350
+                ? "success"
+                : "warning"
+          }
+        />
+      </View>
+      <Text class="line-clamp-1 text-[11px] text-muted-foreground">
+        {item().category} ·{" "}
+        {item().ok ? `HTTP ${item().status}` : item().error ?? t("status.unreachable")}
+      </Text>
+    </View>
+  );
+
   return (
     <Scroll
       class="flex-1"
-      contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+      keyboardDismissMode="on-drag"
+      contentClass={`${platform.desktop ? "px-6 pb-10" : "px-4"} pt-2 gap-4`}
+      contentStyle={
+        platform.desktop ? undefined : { paddingBottom: mobileScrollBottomPadding(insets().bottom) }
+      }
+      scrollbarInset={
+        platform.desktop ? undefined : { bottom: mobileScrollbarBottomInset(insets().bottom) }
+      }
     >
       <Card class="gap-3">
         <SectionHeader
@@ -86,7 +125,7 @@ export function ToolboxScreen() {
         />
         <If when={ipResult()}>
           {(res) => (
-            <View class="flex-row flex-wrap gap-3">
+            <View class={platform.desktop ? "flex-row flex-wrap gap-3" : "gap-3"}>
               <IpBox title={t("toolbox.ipDirect")} info={res().direct} />
               <IpBox title={t("toolbox.ipProxied")} info={res().proxied} highlight />
             </View>
@@ -99,33 +138,71 @@ export function ToolboxScreen() {
           title={t("toolbox.dnsTitle")}
           subtitle={t("toolbox.dnsSub")}
         />
-        <View class="flex-row items-center gap-2 flex-wrap">
-          <TextField
-            value={dnsDomain()}
-            onChange={(v) => dnsDomain.set(v)}
-            placeholder={t("toolbox.dnsPlaceholder")}
-            class="flex-1 min-w-[200px]"
-          />
-          <SelectField<DnsType>
-            options={[
-              { value: "A", label: "A" },
-              { value: "AAAA", label: "AAAA" },
-              { value: "HTTPS", label: "HTTPS" },
-              { value: "CNAME", label: "CNAME" },
-              { value: "TXT", label: "TXT" },
-            ]}
-            value={dnsType}
-            onChange={(v) => dnsType.set(v)}
-            widthClass="w-28"
-          />
-          <ActionButton
-            label={t("toolbox.dnsAction")}
-            variant="primary"
-            size="sm"
-            busy={dnsBusy()}
-            onPress={() => void runDnsQuery()}
-          />
-        </View>
+        <If
+          when={platform.desktop}
+          else={
+            <View class="gap-2.5">
+              <TextField
+                value={dnsDomain()}
+                onChange={(v) => dnsDomain.set(v)}
+                placeholder={t("toolbox.dnsPlaceholder")}
+                keyboardType="url"
+                returnKeyType="search"
+                onSubmit={() => void runDnsQuery()}
+              />
+              <View class="flex-row items-center justify-between gap-2.5">
+                <SelectField<DnsType>
+                  compact
+                  options={[
+                    { value: "A", label: "A" },
+                    { value: "AAAA", label: "AAAA" },
+                    { value: "HTTPS", label: "HTTPS" },
+                    { value: "CNAME", label: "CNAME" },
+                    { value: "TXT", label: "TXT" },
+                  ]}
+                  value={dnsType}
+                  onChange={(v) => dnsType.set(v)}
+                  widthClass="w-28"
+                />
+                <ActionButton
+                  label={t("toolbox.dnsAction")}
+                  variant="primary"
+                  size="md"
+                  busy={dnsBusy()}
+                  onPress={() => void runDnsQuery()}
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row items-center gap-2 flex-wrap">
+            <TextField
+              value={dnsDomain()}
+              onChange={(v) => dnsDomain.set(v)}
+              placeholder={t("toolbox.dnsPlaceholder")}
+              class="flex-1 min-w-[200px]"
+            />
+            <SelectField<DnsType>
+              options={[
+                { value: "A", label: "A" },
+                { value: "AAAA", label: "AAAA" },
+                { value: "HTTPS", label: "HTTPS" },
+                { value: "CNAME", label: "CNAME" },
+                { value: "TXT", label: "TXT" },
+              ]}
+              value={dnsType}
+              onChange={(v) => dnsType.set(v)}
+              widthClass="w-28"
+            />
+            <ActionButton
+              label={t("toolbox.dnsAction")}
+              variant="primary"
+              size="sm"
+              busy={dnsBusy()}
+              onPress={() => void runDnsQuery()}
+            />
+          </View>
+        </If>
         <If when={dnsResult()}>
           {(r) => (
             <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
@@ -182,33 +259,29 @@ export function ToolboxScreen() {
           }
         />
         <If when={probeItems().length > 0}>
-          <View class="flex-row flex-wrap gap-2.5">
-            <Each of={probeItems()} key={(item) => item.name}>
-              {(item) => (
-                <View class="w-[48%] md:w-[31.8%] rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1.5">
-                  <View class="flex-row items-center justify-between gap-2">
-                    <Text class="text-[13px] font-semibold text-foreground">
-                      {item().name}
-                    </Text>
-                    <StatusPill
-                      label={item().ok ? `${item().latencyMs} ms` : t("status.failed")}
-                      tone={
-                        !item().ok
-                          ? "destructive"
-                          : item().latencyMs < 350
-                            ? "success"
-                            : "warning"
-                      }
-                    />
-                  </View>
-                  <Text class="text-[11px] text-muted-foreground">
-                    {item().category} ·{" "}
-                    {item().ok ? `HTTP ${item().status}` : item().error ?? t("status.unreachable")}
-                  </Text>
-                </View>
-              )}
-            </Each>
-          </View>
+          <If
+            when={platform.desktop}
+            else={
+              <View class="gap-2.5">
+                <Each of={chunkPairs(probeItems())} key={(pair) => pair[0].name}>
+                  {(pair) => (
+                    <View class="flex-row gap-2.5">
+                      {renderProbeCard(() => pair()[0])}
+                      <If when={pair()[1] !== null} else={<View class="flex-1" />}>
+                        {renderProbeCard(() => pair()[1]!)}
+                      </If>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            }
+          >
+            <View class="flex-row flex-wrap gap-2.5">
+              <Each of={probeItems()} key={(item) => item.name}>
+                {(item) => renderProbeCard(item)}
+              </Each>
+            </View>
+          </If>
         </If>
       </Card>
     </Scroll>
@@ -222,7 +295,9 @@ function IpBox(props: {
 }) {
   return (
     <View
-      class={`flex-1 min-w-[220px] rounded-(--radius) border p-3.5 gap-1.5 ${
+      class={`${
+        platform.desktop ? "flex-1 min-w-[220px]" : ""
+      } rounded-(--radius) border p-3.5 gap-1.5 ${
         props.highlight
           ? "border-primary/40 bg-primary/8"
           : "border-border bg-surface-elevated"

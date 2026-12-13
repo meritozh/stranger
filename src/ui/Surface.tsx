@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { platform, Text, View } from "nsh";
 import type { JSX } from "nsh";
 import { Progress as BaseProgress } from "nsh/base";
 import { ActionButton } from "./Button";
@@ -23,19 +23,41 @@ export function SectionHeader(props: {
   title: string;
   subtitle?: string;
   right?: JSX.Element;
+  stackRightOnMobile?: boolean;
 }) {
   return (
-    <View class="flex-row items-center justify-between gap-3 mb-3">
-      <View class="flex-1 gap-0.5">
-        <Text role="header" class="text-[14px] font-semibold text-foreground">
-          {props.title}
-        </Text>
-        <If when={props.subtitle}>
-          <Text class="text-xs text-muted-foreground">{props.subtitle}</Text>
-        </If>
+    <If
+      when={!platform.desktop && props.stackRightOnMobile && props.right}
+      else={
+        <View
+          class={`flex-row ${
+            props.subtitle ? "items-start" : "items-center"
+          } justify-between gap-3 mb-3`}
+        >
+          <View class="flex-1 min-w-0 gap-0.5">
+            <Text role="header" class="text-[14px] font-semibold text-foreground">
+              {props.title}
+            </Text>
+            <If when={props.subtitle}>
+              <Text class="text-xs text-muted-foreground">{props.subtitle}</Text>
+            </If>
+          </View>
+          <If when={props.right}>{props.right}</If>
+        </View>
+      }
+    >
+      <View class="gap-2.5 mb-3">
+        <View class="gap-0.5">
+          <Text role="header" class="text-[14px] font-semibold text-foreground">
+            {props.title}
+          </Text>
+          <If when={props.subtitle}>
+            <Text class="text-xs text-muted-foreground">{props.subtitle}</Text>
+          </If>
+        </View>
+        <View class="flex-row items-center gap-2 flex-wrap">{props.right}</View>
       </View>
-      <If when={props.right}>{props.right}</If>
-    </View>
+    </If>
   );
 }
 
@@ -73,14 +95,22 @@ export function MetricTile(props: {
   icon: IconName;
 }) {
   return (
-    <View class="flex-1 min-w-[140px] rounded-(--radius-card) border border-border bg-card p-3.5 gap-1.5">
+    <View
+      class={`${
+        platform.desktop ? "flex-1 min-w-[140px]" : "flex-1 min-w-0"
+      } rounded-(--radius-card) border border-border bg-card p-3.5 gap-1.5`}
+    >
       <View class="flex-row items-center justify-between gap-2">
-        <Text class="text-xs font-medium text-muted-foreground">{props.label}</Text>
+        <Text class="flex-1 line-clamp-1 text-xs font-medium text-muted-foreground">
+          {props.label}
+        </Text>
         <Icon name={props.icon} size={14} tone="muted" />
       </View>
-      <Text class="text-xl font-bold text-foreground tabular-nums">{props.value}</Text>
+      <Text class="line-clamp-1 text-xl font-bold text-foreground tabular-nums">
+        {props.value}
+      </Text>
       <If when={props.sub}>
-        <Text class="text-xs text-muted-foreground tabular-nums">{props.sub}</Text>
+        <Text class="line-clamp-1 text-xs text-muted-foreground tabular-nums">{props.sub}</Text>
       </If>
     </View>
   );
@@ -99,9 +129,17 @@ export function ProgressBar(props: { value: number; accessibilityLabel?: string 
 
 export function DetailRow(props: { label: string; value: string }) {
   return (
-    <View class="flex-row items-center justify-between gap-3 py-1">
-      <Text class="text-xs text-muted-foreground">{props.label}</Text>
-      <Text class="flex-1 text-right text-xs font-medium text-foreground">{props.value}</Text>
+    <View class={`flex-row items-center justify-between gap-3 ${platform.desktop ? "py-1" : "py-1.5"}`}>
+      <Text class={`${platform.desktop ? "text-xs" : "text-[13px]"} text-muted-foreground`}>
+        {props.label}
+      </Text>
+      <Text
+        class={`flex-1 text-right ${
+          platform.desktop ? "text-xs" : "text-[13px]"
+        } font-medium text-foreground`}
+      >
+        {props.value}
+      </Text>
     </View>
   );
 }

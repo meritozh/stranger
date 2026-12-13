@@ -20,6 +20,14 @@ nav:
   mobileRules: 规则
   mobileToolbox: 工具
   mobileSettings: 设置
+  moreSectionMonitor: 监测与分流
+  moreSectionSystem: 工具与偏好
+  backToMore: 更多
+  moreSubtitleTraffic: 按主机统计流量排行与历史消耗
+  moreSubtitleRules: 自定义高优先级分流规则与域名测试
+  moreSubtitleLogs: 查看 mihomo 内核实时日志与诊断信息
+  moreSubtitleTools: 出口 IP 检测、DNS 查询与连通性测速
+  moreSubtitleSettings: 外观语言、隧道参数、DNS 覆写与控制器
   collapseSidebar: 收起侧边栏
   expandSidebar: 展开侧边栏
   refreshStatus: 刷新状态
@@ -123,6 +131,7 @@ dashboard:
   heroIdle: 代理未启动
   tunnelRunning: 隧道运行中
   currentConfig: "当前配置：%{profile} · 控制器：%{url}"
+  currentProfileOnly: "当前配置：%{profile}"
   noProfileSelected: 未选择配置
   startProxy: 启动代理
   stopProxy: 停止代理
@@ -176,6 +185,10 @@ proxies:
 profiles:
   tabProfiles: "配置文件 (%{count})"
   tabOverrides: "覆写规则 (%{enabled}/%{total})"
+  mobileTabProfiles: 配置
+  mobileTabNodes: 节点
+  mobileTabOverrides: 覆写
+  mobileTabCompose: 编排
   importSub: 订阅链接导入
   newLocalYaml: 新建本地 YAML
   newOverride: 新建覆写
@@ -321,6 +334,8 @@ settings:
   ctrlSecret: 控制器密钥（可选）
   ctrlSecretPlaceholder: 留空表示无密钥
   sharedDir: 共享配置目录
+  appGroupId: 应用组标识
+  saveController: 保存控制器设置
   networkTitle: 代理端口与隧道参数
   networkSub: 修改后立即同步至网络扩展与运行配置
   mixedPort: 混合代理端口

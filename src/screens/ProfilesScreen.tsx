@@ -1,4 +1,4 @@
-import { computed, Scroll, platform, signal, Text, View } from "nsh";
+import { computed, keyboardFrame, platform, safeAreaInsets, Scroll, signal, Text, View } from "nsh";
 import type { EditorRef } from "nsh/base";
 import { t } from "nsh/i18n";
 import { api, formatBytes, formatExpireDate, formatTimeAgo } from "../api/native";
@@ -20,11 +20,12 @@ import {
   CodeEditor,
   Divider,
   EmptyState,
+  mobileScrollbarBottomInset,
+  mobileScrollBottomPadding,
   ModalDialog,
   ProgressBar,
   SectionHeader,
   SegmentedControl,
-  SelectField,
   StatusPill,
   TextField,
   ToggleSwitch,
@@ -33,6 +34,7 @@ import {
 type SubTab = "profiles" | "nodes" | "overrides" | "compose";
 
 export function ProfilesScreen() {
+  const insets = safeAreaInsets();
   const subTab = signal<SubTab>("profiles");
   const busy = signal<string | null>(null);
 
@@ -316,15 +318,97 @@ export function ProfilesScreen() {
         else={
           <Scroll
             class="flex-1"
-            contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
+            keyboardDismissMode="on-drag"
+            contentClass={`${platform.desktop ? "px-6 pb-10" : "px-4"} pt-2 gap-4`}
+            contentStyle={
+              platform.desktop
+                ? undefined
+                : { paddingBottom: mobileScrollBottomPadding(insets().bottom) }
+            }
+            scrollbarInset={
+              platform.desktop ? undefined : { bottom: mobileScrollbarBottomInset(insets().bottom) }
+            }
           >
             <Card class="p-3.5">
-              <View class="flex-row items-center justify-between flex-wrap gap-3">
               <If
                 when={platform.desktop}
                 else={
-                  <SelectField<SubTab>
-                    compact
+                  <View class="gap-3">
+                    <SegmentedControl<SubTab>
+                      compact
+                      fullWidth
+                      options={[
+                        { value: "profiles", label: t("profiles.mobileTabProfiles") },
+                        { value: "nodes", label: t("profiles.mobileTabNodes") },
+                        { value: "overrides", label: t("profiles.mobileTabOverrides") },
+                        { value: "compose", label: t("profiles.mobileTabCompose") },
+                      ]}
+                      value={subTab}
+                      onChange={(v) => {
+                        subTab.set(v);
+                        if (v === "compose") void refreshMergePlan();
+                      }}
+                    />
+                    <If when={subTab() !== "compose"}>
+                      <View class="flex-row items-center gap-2 flex-wrap">
+                        <If when={subTab() === "profiles"}>
+                          <ActionButton
+                            label={t("profiles.importSub")}
+                            icon="plus"
+                            variant="primary"
+                            size="sm"
+                            onPress={() => showUrlModal.set(true)}
+                          />
+                          <ActionButton
+                            label={t("profiles.newLocalYaml")}
+                            size="sm"
+                            onPress={() => {
+                              createName.set("");
+                              createDesc.set("");
+                              createYaml.set(
+                                "proxies: []\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies:\n      - DIRECT\nrules:\n  - MATCH,PROXY\n",
+                              );
+                              showCreateModal.set("profile");
+                            }}
+                          />
+                        </If>
+                        <If when={subTab() === "nodes"}>
+                          <ActionButton
+                            label={t("customNodes.importUri")}
+                            icon="plus"
+                            variant="primary"
+                            size="sm"
+                            onPress={() => showNodeModal.set(true)}
+                          />
+                        </If>
+                        <If when={subTab() === "overrides"}>
+                          <ActionButton
+                            label={t("profiles.newOverride")}
+                            icon="plus"
+                            variant="primary"
+                            size="sm"
+                            onPress={() => {
+                              createName.set("");
+                              createDesc.set("");
+                              createYaml.set(
+                                "prepend-rules:\n  - DOMAIN-SUFFIX,example.com,PROXY\n",
+                              );
+                              showCreateModal.set("override");
+                            }}
+                          />
+                        </If>
+                        <ActionButton
+                          label={t("profiles.previewMerged")}
+                          size="sm"
+                          onPress={() => void openMergedPreview()}
+                        />
+                      </View>
+                    </If>
+                  </View>
+                }
+              >
+                <View class="flex-row items-center justify-between flex-wrap gap-3">
+                  <SegmentedControl<SubTab>
                     options={[
                       {
                         value: "profiles",
@@ -351,95 +435,64 @@ export function ProfilesScreen() {
                       subTab.set(v);
                       if (v === "compose") void refreshMergePlan();
                     }}
-                    widthClass="w-44"
                   />
-                }
-              >
-                <SegmentedControl<SubTab>
-                  options={[
-                    {
-                      value: "profiles",
-                      label: t("profiles.tabProfiles", { count: profiles().length }),
-                    },
-                    {
-                      value: "nodes",
-                      label: t("customNodes.tabNodes", { count: customNodes().length }),
-                    },
-                    {
-                      value: "overrides",
-                      label: t("profiles.tabOverrides", {
-                        enabled: overrides().filter((o) => o.enabled).length,
-                        total: overrides().length,
-                      }),
-                    },
-                    {
-                      value: "compose",
-                      label: t("mergePlan.tabCompose"),
-                    },
-                  ]}
-                  value={subTab}
-                  onChange={(v) => {
-                    subTab.set(v);
-                    if (v === "compose") void refreshMergePlan();
-                  }}
-                />
+                  <View class="flex-row items-center gap-2 flex-wrap">
+                    <If when={subTab() === "profiles"}>
+                      <ActionButton
+                        label={t("profiles.importSub")}
+                        icon="plus"
+                        variant="primary"
+                        size="sm"
+                        onPress={() => showUrlModal.set(true)}
+                      />
+                      <ActionButton
+                        label={t("profiles.newLocalYaml")}
+                        size="sm"
+                        onPress={() => {
+                          createName.set("");
+                          createDesc.set("");
+                          createYaml.set(
+                            "proxies: []\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies:\n      - DIRECT\nrules:\n  - MATCH,PROXY\n",
+                          );
+                          showCreateModal.set("profile");
+                        }}
+                      />
+                    </If>
+                    <If when={subTab() === "nodes"}>
+                      <ActionButton
+                        label={t("customNodes.importUri")}
+                        icon="plus"
+                        variant="primary"
+                        size="sm"
+                        onPress={() => showNodeModal.set(true)}
+                      />
+                    </If>
+                    <If when={subTab() === "overrides"}>
+                      <ActionButton
+                        label={t("profiles.newOverride")}
+                        icon="plus"
+                        variant="primary"
+                        size="sm"
+                        onPress={() => {
+                          createName.set("");
+                          createDesc.set("");
+                          createYaml.set(
+                            "prepend-rules:\n  - DOMAIN-SUFFIX,example.com,PROXY\n",
+                          );
+                          showCreateModal.set("override");
+                        }}
+                      />
+                    </If>
+                    <If when={subTab() !== "compose"}>
+                      <ActionButton
+                        label={t("profiles.previewMerged")}
+                        size="sm"
+                        onPress={() => void openMergedPreview()}
+                      />
+                    </If>
+                  </View>
+                </View>
               </If>
-              <View class="flex-row items-center gap-2 flex-wrap">
-                <If when={subTab() === "profiles"}>
-                  <ActionButton
-                    label={t("profiles.importSub")}
-                    icon="plus"
-                    variant="primary"
-                    size="sm"
-                    onPress={() => showUrlModal.set(true)}
-                  />
-                  <ActionButton
-                    label={t("profiles.newLocalYaml")}
-                    size="sm"
-                    onPress={() => {
-                      createName.set("");
-                      createDesc.set("");
-                      createYaml.set(
-                        "proxies: []\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies:\n      - DIRECT\nrules:\n  - MATCH,PROXY\n",
-                      );
-                      showCreateModal.set("profile");
-                    }}
-                  />
-                </If>
-                <If when={subTab() === "nodes"}>
-                  <ActionButton
-                    label={t("customNodes.importUri")}
-                    icon="plus"
-                    variant="primary"
-                    size="sm"
-                    onPress={() => showNodeModal.set(true)}
-                  />
-                </If>
-                <If when={subTab() === "overrides"}>
-                  <ActionButton
-                    label={t("profiles.newOverride")}
-                    icon="plus"
-                    variant="primary"
-                    size="sm"
-                    onPress={() => {
-                      createName.set("");
-                      createDesc.set("");
-                      createYaml.set(
-                        "prepend-rules:\n  - DOMAIN-SUFFIX,example.com,PROXY\n",
-                      );
-                      showCreateModal.set("override");
-                    }}
-                  />
-                </If>
-                <If when={subTab() !== "compose"}>
-                  <ActionButton
-                    label={t("profiles.previewMerged")}
-                    size="sm"
-                    onPress={() => void openMergedPreview()}
-                  />
-                </If>
-              </View>
-              </View>
             </Card>
 
             <If when={subTab() === "profiles"}>
@@ -724,21 +777,60 @@ export function ProfilesScreen() {
       >
         {(target) => (
           <View
-            class={`flex-1 min-h-0 ${platform.desktop ? "px-6" : "px-4"} pt-1 pb-5 gap-3`}
+            class={`flex-1 min-h-0 ${platform.desktop ? "px-6 pt-1 pb-5" : "px-4 pt-1"} gap-3`}
+            style={
+              platform.desktop
+                ? undefined
+                : {
+                    paddingBottom: Math.max(
+                      mobileScrollBottomPadding(insets().bottom),
+                      keyboardFrame().height + 12,
+                    ),
+                  }
+            }
           >
             <Card class="p-3 gap-2.5">
-              <View class="flex-row items-center justify-between gap-3 flex-wrap">
-                <View class="flex-row items-center gap-2.5 flex-1 min-w-[200px]">
-                  <ActionButton
-                    label={t("common.backToList")}
-                    size="sm"
-                    onPress={() => editorTarget.set(null)}
-                  />
-                  <View class="flex-1 gap-0.5">
-                    <View class="flex-row items-center gap-2">
-                      <Text class="line-clamp-1 text-[14px] font-semibold text-foreground">
+              <If
+                when={platform.desktop}
+                else={
+                  <View class="gap-2.5">
+                    <View class="flex-row items-center justify-between gap-2">
+                      <ActionButton
+                        label={t("common.backToList")}
+                        size="sm"
+                        onPress={() => editorTarget.set(null)}
+                      />
+                      <Text class="flex-1 min-w-0 line-clamp-1 text-[14px] font-semibold text-foreground">
                         {target().title}
                       </Text>
+                      <If when={!target().readonly}>
+                        <ActionButton
+                          label={t("common.save")}
+                          variant="primary"
+                          size="sm"
+                          busy={busy() === "save-yaml"}
+                          onPress={() => void saveEditor()}
+                        />
+                      </If>
+                    </View>
+
+                    <View class="flex-row items-center gap-2">
+                      <TextField
+                        search
+                        returnKeyType="search"
+                        value={editorSearch()}
+                        onChange={(v) => editorSearch.set(v)}
+                        placeholder={t("profiles.findPlaceholder")}
+                        class="flex-1 min-w-0"
+                      />
+                      <ActionButton
+                        label={editorSoftWrap() ? t("profiles.wrapOn") : t("profiles.wrapOff")}
+                        size="sm"
+                        onPress={() => editorSoftWrap.update((v) => !v)}
+                      />
+                    </View>
+
+                    <View class="flex-row items-center justify-between gap-2 flex-wrap">
                       <StatusPill
                         label={
                           target().readonly
@@ -747,49 +839,90 @@ export function ProfilesScreen() {
                         }
                         tone={target().readonly ? "neutral" : "primary"}
                       />
+                      <If when={editorSearch().trim().length > 0}>
+                        <View class="flex-row items-center gap-2">
+                          <ActionButton
+                            label={t("profiles.findPrev")}
+                            size="sm"
+                            onPress={() => editorHandle?.run("findPrevious")}
+                          />
+                          <ActionButton
+                            label={t("profiles.findNext")}
+                            size="sm"
+                            onPress={() => editorHandle?.run("findNext")}
+                          />
+                        </View>
+                      </If>
                     </View>
                   </View>
-                </View>
+                }
+              >
+                <View class="gap-2.5">
+                  <View class="flex-row items-center justify-between gap-3 flex-wrap">
+                    <View class="flex-row items-center gap-2.5 flex-1 min-w-[200px]">
+                      <ActionButton
+                        label={t("common.backToList")}
+                        size="sm"
+                        onPress={() => editorTarget.set(null)}
+                      />
+                      <View class="flex-1 gap-0.5">
+                        <View class="flex-row items-center gap-2">
+                          <Text class="line-clamp-1 text-[14px] font-semibold text-foreground">
+                            {target().title}
+                          </Text>
+                          <StatusPill
+                            label={
+                              target().readonly
+                                ? t("profiles.readonlyPreview")
+                                : t("profiles.yamlLines", { lines: editorLineCount() })
+                            }
+                            tone={target().readonly ? "neutral" : "primary"}
+                          />
+                        </View>
+                      </View>
+                    </View>
 
-                <View class="flex-row items-center gap-2">
-                  <ActionButton
-                    label={editorSoftWrap() ? t("profiles.wrapOn") : t("profiles.wrapOff")}
-                    size="sm"
-                    onPress={() => editorSoftWrap.update((v) => !v)}
-                  />
-                  <If when={!target().readonly}>
-                    <ActionButton
-                      label={t("profiles.saveAndReload")}
-                      variant="primary"
-                      size="sm"
-                      busy={busy() === "save-yaml"}
-                      onPress={() => void saveEditor()}
+                    <View class="flex-row items-center gap-2">
+                      <ActionButton
+                        label={editorSoftWrap() ? t("profiles.wrapOn") : t("profiles.wrapOff")}
+                        size="sm"
+                        onPress={() => editorSoftWrap.update((v) => !v)}
+                      />
+                      <If when={!target().readonly}>
+                        <ActionButton
+                          label={t("profiles.saveAndReload")}
+                          variant="primary"
+                          size="sm"
+                          busy={busy() === "save-yaml"}
+                          onPress={() => void saveEditor()}
+                        />
+                      </If>
+                    </View>
+                  </View>
+
+                  <View class="flex-row items-center gap-2">
+                    <TextField
+                      search
+                      value={editorSearch()}
+                      onChange={(v) => editorSearch.set(v)}
+                      placeholder={t("profiles.findPlaceholder")}
+                      class="flex-1"
                     />
-                  </If>
+                    <If when={editorSearch().trim().length > 0}>
+                      <ActionButton
+                        label={t("profiles.findPrev")}
+                        size="sm"
+                        onPress={() => editorHandle?.run("findPrevious")}
+                      />
+                      <ActionButton
+                        label={t("profiles.findNext")}
+                        size="sm"
+                        onPress={() => editorHandle?.run("findNext")}
+                      />
+                    </If>
+                  </View>
                 </View>
-              </View>
-
-              <View class="flex-row items-center gap-2">
-                <TextField
-                  search
-                  value={editorSearch()}
-                  onChange={(v) => editorSearch.set(v)}
-                  placeholder={t("profiles.findPlaceholder")}
-                  class="flex-1"
-                />
-                <If when={editorSearch().trim().length > 0}>
-                  <ActionButton
-                    label={t("profiles.findPrev")}
-                    size="sm"
-                    onPress={() => editorHandle?.run("findPrevious")}
-                  />
-                  <ActionButton
-                    label={t("profiles.findNext")}
-                    size="sm"
-                    onPress={() => editorHandle?.run("findNext")}
-                  />
-                </If>
-              </View>
+              </If>
             </Card>
 
             <CodeEditor
@@ -815,29 +948,81 @@ export function ProfilesScreen() {
           title={t("profiles.importModalTitle")}
           subtitle={t("profiles.importModalSub")}
         />
-        <View class="gap-3">
-          <TextField
-            label={t("profiles.subUrlLabel")}
-            value={urlInput()}
-            onChange={(v) => urlInput.set(v)}
-            placeholder={t("profiles.subUrlPlaceholder")}
-          />
-          <TextField
-            label={t("profiles.remarkLabel")}
-            value={nameInput()}
-            onChange={(v) => nameInput.set(v)}
-            placeholder={t("profiles.remarkPlaceholder")}
-          />
-        </View>
-        <View class="flex-row justify-end gap-2">
-          <ActionButton label={t("common.cancel")} onPress={() => showUrlModal.set(false)} />
-          <ActionButton
-            label={t("profiles.importAndActivate")}
-            variant="primary"
-            busy={busy() === "import-url"}
-            onPress={() => void handleImportUrl()}
-          />
-        </View>
+        <If
+          when={platform.desktop}
+          else={
+            <Scroll
+              class="flex-1 min-h-0"
+              keyboardDismissMode="on-drag"
+              contentClass="gap-3 pb-[env(keyboard-inset-height)]"
+            >
+              <TextField
+                label={t("profiles.subUrlLabel")}
+                value={urlInput()}
+                onChange={(v) => urlInput.set(v)}
+                placeholder={t("profiles.subUrlPlaceholder")}
+                keyboardType="url"
+                returnKeyType="next"
+              />
+              <TextField
+                label={t("profiles.remarkLabel")}
+                value={nameInput()}
+                onChange={(v) => nameInput.set(v)}
+                placeholder={t("profiles.remarkPlaceholder")}
+                returnKeyType="done"
+                onSubmit={() => void handleImportUrl()}
+              />
+            </Scroll>
+          }
+        >
+          <View class="gap-3">
+            <TextField
+              label={t("profiles.subUrlLabel")}
+              value={urlInput()}
+              onChange={(v) => urlInput.set(v)}
+              placeholder={t("profiles.subUrlPlaceholder")}
+            />
+            <TextField
+              label={t("profiles.remarkLabel")}
+              value={nameInput()}
+              onChange={(v) => nameInput.set(v)}
+              placeholder={t("profiles.remarkPlaceholder")}
+            />
+          </View>
+        </If>
+        <If
+          when={platform.desktop}
+          else={
+            <View class="flex-row items-center gap-2 pt-1">
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("common.cancel")}
+                  onPress={() => showUrlModal.set(false)}
+                />
+              </View>
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("profiles.importAndActivate")}
+                  variant="primary"
+                  busy={busy() === "import-url"}
+                  onPress={() => void handleImportUrl()}
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row justify-end gap-2">
+            <ActionButton label={t("common.cancel")} onPress={() => showUrlModal.set(false)} />
+            <ActionButton
+              label={t("profiles.importAndActivate")}
+              variant="primary"
+              busy={busy() === "import-url"}
+              onPress={() => void handleImportUrl()}
+            />
+          </View>
+        </If>
       </ModalDialog>
 
       <ModalDialog
@@ -850,24 +1035,71 @@ export function ProfilesScreen() {
           title={t("customNodes.modalTitle")}
           subtitle={t("customNodes.modalSub")}
         />
-        <CodeEditor
-          value={nodeUriInput()}
-          onChange={(v) => nodeUriInput.set(v)}
-          language="yaml"
-          class={platform.desktop ? "h-44" : "h-32"}
-        />
-        <Text class="text-[11px] text-muted-foreground">
-          {t("customNodes.modalPlaceholder")}
-        </Text>
-        <View class="flex-row justify-end gap-2">
-          <ActionButton label={t("common.cancel")} onPress={() => showNodeModal.set(false)} />
-          <ActionButton
-            label={t("customNodes.importBtn")}
-            variant="primary"
-            busy={busy() === "import-node"}
-            onPress={() => void handleImportNodeUri()}
-          />
-        </View>
+        <If
+          when={platform.desktop}
+          else={
+            <Scroll
+              class="flex-1 min-h-0"
+              keyboardDismissMode="on-drag"
+              contentClass="gap-3 pb-[env(keyboard-inset-height)]"
+            >
+              <CodeEditor
+                value={nodeUriInput()}
+                onChange={(v) => nodeUriInput.set(v)}
+                language="yaml"
+                class="h-44"
+              />
+              <Text class="text-[11px] text-muted-foreground">
+                {t("customNodes.modalPlaceholder")}
+              </Text>
+            </Scroll>
+          }
+        >
+          <View class="gap-3">
+            <CodeEditor
+              value={nodeUriInput()}
+              onChange={(v) => nodeUriInput.set(v)}
+              language="yaml"
+              class="h-44"
+            />
+            <Text class="text-[11px] text-muted-foreground">
+              {t("customNodes.modalPlaceholder")}
+            </Text>
+          </View>
+        </If>
+        <If
+          when={platform.desktop}
+          else={
+            <View class="flex-row items-center gap-2 pt-1">
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("common.cancel")}
+                  onPress={() => showNodeModal.set(false)}
+                />
+              </View>
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("customNodes.importBtn")}
+                  variant="primary"
+                  busy={busy() === "import-node"}
+                  onPress={() => void handleImportNodeUri()}
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row justify-end gap-2">
+            <ActionButton label={t("common.cancel")} onPress={() => showNodeModal.set(false)} />
+            <ActionButton
+              label={t("customNodes.importBtn")}
+              variant="primary"
+              busy={busy() === "import-node"}
+              onPress={() => void handleImportNodeUri()}
+            />
+          </View>
+        </If>
       </ModalDialog>
 
       <ModalDialog
@@ -883,37 +1115,93 @@ export function ProfilesScreen() {
               : t("profiles.createProfileTitle")
           }
         />
-        <View class="gap-3">
-          <TextField
-            label={t("profiles.nameLabel")}
-            value={createName()}
-            onChange={(v) => createName.set(v)}
-            placeholder={t("profiles.namePlaceholder")}
-          />
-          <If when={showCreateModal() === "override"}>
+        <If
+          when={platform.desktop}
+          else={
+            <Scroll
+              class="flex-1 min-h-0"
+              keyboardDismissMode="on-drag"
+              contentClass="gap-3 pb-[env(keyboard-inset-height)]"
+            >
+              <TextField
+                label={t("profiles.nameLabel")}
+                value={createName()}
+                onChange={(v) => createName.set(v)}
+                placeholder={t("profiles.namePlaceholder")}
+              />
+              <If when={showCreateModal() === "override"}>
+                <TextField
+                  label={t("profiles.descLabel")}
+                  value={createDesc()}
+                  onChange={(v) => createDesc.set(v)}
+                  placeholder={t("profiles.descPlaceholder")}
+                />
+              </If>
+              <CodeEditor
+                value={createYaml()}
+                onChange={(v) => createYaml.set(v)}
+                language="yaml"
+                class="h-56"
+              />
+            </Scroll>
+          }
+        >
+          <View class="gap-3">
             <TextField
-              label={t("profiles.descLabel")}
-              value={createDesc()}
-              onChange={(v) => createDesc.set(v)}
-              placeholder={t("profiles.descPlaceholder")}
+              label={t("profiles.nameLabel")}
+              value={createName()}
+              onChange={(v) => createName.set(v)}
+              placeholder={t("profiles.namePlaceholder")}
             />
-          </If>
-          <CodeEditor
-            value={createYaml()}
-            onChange={(v) => createYaml.set(v)}
-            language="yaml"
-            class={platform.desktop ? "h-64" : "h-40"}
-          />
-        </View>
-        <View class="flex-row justify-end gap-2">
-          <ActionButton label={t("common.cancel")} onPress={() => showCreateModal.set(null)} />
-          <ActionButton
-            label={t("common.save")}
-            variant="primary"
-            busy={busy() === "create"}
-            onPress={() => void handleCreateSubmit()}
-          />
-        </View>
+            <If when={showCreateModal() === "override"}>
+              <TextField
+                label={t("profiles.descLabel")}
+                value={createDesc()}
+                onChange={(v) => createDesc.set(v)}
+                placeholder={t("profiles.descPlaceholder")}
+              />
+            </If>
+            <CodeEditor
+              value={createYaml()}
+              onChange={(v) => createYaml.set(v)}
+              language="yaml"
+              class="h-64"
+            />
+          </View>
+        </If>
+        <If
+          when={platform.desktop}
+          else={
+            <View class="flex-row items-center gap-2 pt-1">
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("common.cancel")}
+                  onPress={() => showCreateModal.set(null)}
+                />
+              </View>
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("common.save")}
+                  variant="primary"
+                  busy={busy() === "create"}
+                  onPress={() => void handleCreateSubmit()}
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row justify-end gap-2">
+            <ActionButton label={t("common.cancel")} onPress={() => showCreateModal.set(null)} />
+            <ActionButton
+              label={t("common.save")}
+              variant="primary"
+              busy={busy() === "create"}
+              onPress={() => void handleCreateSubmit()}
+            />
+          </View>
+        </If>
       </ModalDialog>
     </View>
   );
