@@ -5,6 +5,8 @@ import type {
   ConnectionsResponse,
   CoreStatus,
   CustomNodeMeta,
+  CustomProxyGroup,
+  CustomProxyProvider,
   CustomRule,
   CustomRuleType,
   DnsQueryResult,
@@ -124,6 +126,37 @@ export const api = {
       "/profiles/toggle-merge",
       { id, enabled },
     ),
+
+  listCustomProviders: () =>
+    nativeCall<{ providers: CustomProxyProvider[] }>("/custom-providers/list"),
+  saveCustomProvider: (provider: CustomProxyProvider) =>
+    nativeCall<{
+      provider: CustomProxyProvider;
+      providers: CustomProxyProvider[];
+    }>("/custom-providers/save", provider as unknown as Record<string, unknown>),
+  toggleCustomProvider: (id: string, enabled: boolean) =>
+    nativeCall<{ providers: CustomProxyProvider[] }>(
+      "/custom-providers/toggle",
+      { id, enabled },
+    ),
+  deleteCustomProvider: (id: string) =>
+    nativeCall<{ providers: CustomProxyProvider[] }>(
+      "/custom-providers/delete",
+      { id },
+    ),
+
+  listCustomGroups: () => nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/list"),
+  saveCustomGroup: (group: CustomProxyGroup) =>
+    nativeCall<{ group: CustomProxyGroup; groups: CustomProxyGroup[] }>(
+      "/custom-groups/save",
+      group as unknown as Record<string, unknown>,
+    ),
+  toggleCustomGroup: (id: string, enabled: boolean) =>
+    nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/toggle", { id, enabled }),
+  moveCustomGroup: (id: string, direction: "up" | "down") =>
+    nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/move", { id, direction }),
+  deleteCustomGroup: (id: string) =>
+    nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/delete", { id }),
 
   listCustomNodes: () => nativeCall<{ nodes: CustomNodeMeta[] }>("/custom-nodes/list"),
   importCustomNodeUri: (uri: string) =>

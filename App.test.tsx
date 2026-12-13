@@ -51,13 +51,38 @@ describe("Stranger App", () => {
     await app.waitFor("订阅链接导入");
     expect(app.shows("首页")).toBe(true);
 
-    // Verify Custom Nodes & Merge Plan sub-tabs render cleanly
+    // Verify Custom Nodes & Merge Plan sub-tabs render cleanly (including Custom Providers & Policy Groups)
     await app.press("节点");
     await app.waitFor("还没有自建节点");
     await app.press("编排");
     await app.waitFor("内核配置合并编排");
+    await app.waitFor("自定义代理集 (proxy-providers)");
+    await app.press("新建代理集");
+    await app.waitFor("新建代理集 (proxy-provider)");
+    await app.waitFor("订阅 URL *");
+    await app.press("配置文件");
+    await app.waitFor("选择配置文件 *");
+    await app.press("自建节点");
+    await app.waitFor("暂无已启用的自建节点");
+    await app.press("订阅链接");
+    await app.waitFor("订阅 URL *");
+    await app.press("取消");
+    await app.waitFor("自定义策略组");
 
-    // Verify Traffic & Rules via More hub, back pops stack, plus QuickRuleModal
+    await app.press("新建策略组");
+    await app.waitFor("新建自定义策略组");
+    await app.press("label:策略组类型");
+    await app.waitFor("自动测速 (url-test)");
+    await app.press("自动测速 (url-test)");
+    await app.waitFor("测速间隔（秒）");
+    await app.press("label:成员来源模式");
+    await app.waitFor("引用代理集合 (use)");
+    await app.press("引用代理集合 (use)");
+    await app.waitFor("选择或输入 proxy-provider 名称");
+    await app.press("取消");
+    await app.waitFor("4. 分流规则 (rules)");
+
+    // Verify Traffic & Rules via More hub, back pops stack, plus QuickRuleModal (including MATCH)
     await app.press("更多");
     await app.waitFor("流量统计");
     await app.press("流量统计");
@@ -69,6 +94,10 @@ describe("Stranger App", () => {
     await app.waitFor("自定义分流规则 (0)");
     await app.press("添加规则");
     await app.waitFor("新建分流规则");
+    await app.press("label:匹配类型");
+    await app.waitFor("全局兜底 (MATCH)");
+    await app.press("全局兜底 (MATCH)");
+    expect(app.shows("匹配内容 *")).toBe(false);
     await app.press("取消");
     await app.back();
     await app.waitFor("设置");
@@ -116,6 +145,26 @@ describe("Stranger App", () => {
 
     await app.press("配置管理");
     await app.waitFor("编辑 YAML");
+    await app.press("合并编排");
+    await app.waitFor("自定义代理集 (proxy-providers)");
+    await app.press("新建策略组");
+    await app.waitFor("新建自定义策略组");
+    await app.press("label:策略组类型");
+    await app.waitFor("自动测速 (url-test)");
+    await app.press("自动测速 (url-test)");
+    await app.press("取消");
+    await app.waitFor("4. 分流规则 (rules)");
+
+    await app.press("新建代理集");
+    await app.waitFor("新建代理集 (proxy-provider)");
+    await app.waitFor("订阅 URL *");
+    await app.press("配置文件");
+    await app.waitFor("选择配置文件 *");
+    await app.press("自建节点");
+    await app.waitFor("暂无已启用的自建节点");
+    await app.press("订阅链接");
+    await app.press("取消");
+    await app.waitFor("4. 分流规则 (rules)");
 
     await app.press("设置");
     await app.waitFor("label:界面语言");

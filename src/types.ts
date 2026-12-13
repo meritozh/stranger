@@ -103,7 +103,32 @@ export type CustomRuleType =
   | "DOMAIN"
   | "DOMAIN-KEYWORD"
   | "PROCESS-NAME"
-  | "IP-CIDR";
+  | "IP-CIDR"
+  | "MATCH";
+
+export type CustomGroupType = "select" | "url-test" | "fallback" | "load-balance";
+export type CustomGroupMemberMode =
+  | "include_all_proxies"
+  | "include_all"
+  | "providers"
+  | "manual";
+
+export interface CustomProxyGroup {
+  id: string;
+  name: string;
+  enabled: boolean;
+  order: number;
+  groupType: CustomGroupType;
+  memberMode: CustomGroupMemberMode;
+  proxies: string[];
+  useProviders: string[];
+  filter: string;
+  excludeFilter: string;
+  testUrl: string;
+  interval: number;
+  tolerance?: number | null;
+  updatedAt: number;
+}
 
 export interface CustomRule {
   id: string;
@@ -138,6 +163,23 @@ export interface ResolvedMergePlan {
   rulesSources: string[];
   applyOverrides: boolean;
   isCustom: boolean;
+}
+
+export type CustomProviderSourceKind = "http" | "profile" | "custom_nodes";
+
+export interface CustomProxyProvider {
+  id: string;
+  name: string;
+  enabled: boolean;
+  sourceKind: CustomProviderSourceKind;
+  url: string;
+  interval: number;
+  proxy: string;
+  profileId: string | null;
+  customNodeIds: string[];
+  dialerProxy: string;
+  additionalPrefix: string;
+  updatedAt: number;
 }
 
 export interface MergePlanState {
@@ -205,6 +247,7 @@ export interface RawProxyNode {
   server?: string;
   port?: number;
   udp?: boolean;
+  dialerProxy?: string;
   history?: ProxyHistoryItem[];
 }
 

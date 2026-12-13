@@ -44,3 +44,7 @@ Stranger follows Apple's Human Interface Guidelines for macOS 27 and iOS 27:
 | Proxy Node Card | Hover & Select | `transition-colors duration-150` border/fill tint | Instant |
 | Dialogs / Connection Inspector | Open / Close | `Dialog animation="fade"` + `createMotion` gentle scale `0.97 -> 1` & fade (`base`) | Fade only, no scale |
 | Toast HUD Pill | Show / Dismiss | `createMotion` rise 8pt + fade (`fast`) | Fade only |
+| Custom Proxy Providers List & Toggles | Add, Delete, Enable / Disable | `LayoutAnimation.easeInEaseOut()` (`base`) + `ToggleSwitch` native spring knob | Instant update |
+| Custom Proxy Provider Modal | Open / Close, Source Kind Switch & Secret Mask Toggle | `ModalDialog` (`fade` / `pageSheet`) + `SegmentedControl` native spring pill + `LayoutAnimation.easeInEaseOut()` (`base`) | Instant swap, no scale |
+| Custom Proxy Groups List & Toggles | Add, Delete, Reorder, Enable / Disable | `LayoutAnimation.easeInEaseOut()` (`base`) + `ToggleSwitch` native spring knob | Instant update |
+| Custom Proxy Group Modal | Open / Close & Member Mode / Type Switch | `ModalDialog` (`fade` / `pageSheet`) + `SelectField` native popup/sheet + `LayoutAnimation.easeInEaseOut()` (`base`) | Instant swap, no scale |

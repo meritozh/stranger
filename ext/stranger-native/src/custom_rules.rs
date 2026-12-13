@@ -9,7 +9,7 @@ pub struct CustomRule {
     pub id: String,
     pub enabled: bool,
     pub order: i32,
-    pub rule_type: String, // "DOMAIN-SUFFIX" | "DOMAIN" | "DOMAIN-KEYWORD" | "PROCESS-NAME" | "IP-CIDR"
+    pub rule_type: String, // "DOMAIN-SUFFIX" | "DOMAIN" | "DOMAIN-KEYWORD" | "PROCESS-NAME" | "IP-CIDR" | "MATCH"
     pub payload: String,
     pub target: String, // "DIRECT" | "REJECT" | policy group | specific proxy node
     #[serde(default)]
@@ -22,7 +22,9 @@ impl CustomRule {
         let rtype = self.rule_type.trim().to_ascii_uppercase();
         let payload = self.payload.trim();
         let target = self.target.trim();
-        if rtype == "IP-CIDR" || rtype == "IP-CIDR6" {
+        if rtype == "MATCH" {
+            format!("MATCH,{target}")
+        } else if rtype == "IP-CIDR" || rtype == "IP-CIDR6" {
             format!("{rtype},{payload},{target},no-resolve")
         } else {
             format!("{rtype},{payload},{target}")
@@ -77,5 +79,17 @@ mod tests {
             updated_at: 0,
         };
         assert_eq!(r2.to_clash_rule_line(), "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve");
+
+        let r3 = CustomRule {
+            id: "r3".into(),
+            enabled: true,
+            order: 2,
+            rule_type: "MATCH".into(),
+            payload: "".into(),
+            target: "PROXY".into(),
+            note: "".into(),
+            updated_at: 0,
+        };
+        assert_eq!(r3.to_clash_rule_line(), "MATCH,PROXY");
     }
 }

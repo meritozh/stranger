@@ -78,6 +78,7 @@ common:
   save: Save
   delete: Delete
   enable: Activate
+  edit: Edit
   update: Update
   editYaml: Edit YAML
   moveUp: Move Up
@@ -181,6 +182,7 @@ proxies:
   testSpeed: Test
   sourceConfig: From Config · Offline Selection
   sourceLive: Live Core
+  viaRelay: "Via Relay: %{proxy}"
 
 profiles:
   tabProfiles: "Profiles (%{count})"
@@ -447,6 +449,7 @@ customRules:
   typeKeyword: Keyword
   typeProcess: Process
   typeIp: IP CIDR
+  typeMatch: Catch-all (MATCH)
   payloadLabel: Match Value *
   payloadPlaceholderDomain: e.g. openai.com or apple.com
   payloadPlaceholderProcess: e.g. Cursor, Safari, or Telegram
@@ -482,16 +485,20 @@ mergePlan:
   noneSelected: None
   secGeneralTitle: "1. General Config (general)"
   secGeneralSub: Choose which profile provides DNS, sniffer, GeoData, and base network settings (single-select)
-  secProxiesTitle: "2. Proxy Nodes (proxies)"
-  secProxiesSub: Select sources to aggregate into the unified proxy pool; duplicate names auto-prefix by source (multi-select)
+  secProxiesTitle: "2. Proxies & Providers (proxies / proxy-providers)"
+  secProxiesSub: Select proxy pool sources and add isolated proxy-providers with optional override.dialer-proxy chaining
   secGroupsTitle: "3. Policy Groups (proxy-groups)"
-  secGroupsSub: Select profiles providing policy group definitions; aggregated proxies above auto-inject into groups (multi-select)
+  secGroupsSub: Assemble your own mihomo-native policy groups with regex filters or references, and disable unwanted subscription groups
   secRulesTitle: "4. Routing Rules (rules)"
   secRulesSub: Stack rule sources in priority order from top to bottom; MATCH catch-all rules stay at the bottom (multi-select & reorder)
   secOverridesTitle: "5. YAML Overrides (overrides)"
-  secOverridesSub: Apply enabled YAML override patches on top after composing the four sections above
+  secOverridesSub: Apply enabled YAML override patches on top after composing the sections above
   sourceCustomNodes: Custom Nodes Pool
   sourceCustomNodesDesc: "%{enabled} / %{total} custom nodes enabled"
+  sourceCustomProviders: Custom Proxy Providers (proxy-providers)
+  sourceCustomProvidersDesc: "%{enabled} / %{total} provider(s) enabled"
+  sourceCustomGroups: Custom Policy Groups
+  sourceCustomGroupsDesc: "%{enabled} / %{total} custom groups enabled"
   sourceCustomRules: Custom Routing Rules
   sourceCustomRulesDesc: "%{enabled} / %{total} visual rules enabled"
   sourceProfileMeta: "%{nodes} nodes · %{groups} groups · %{rules} rules"
@@ -501,6 +508,77 @@ mergePlan:
   activePriority: "Priority #%{rank}"
   overridesEnabledCount: "%{count} override(s) enabled"
   overridesManageBtn: Manage Overrides
+customGroups:
+  createBtn: New Policy Group
+  modalCreateTitle: New Policy Group
+  modalEditTitle: Edit Policy Group
+  modalSub: Compiles to mihomo-native proxy-groups YAML (include-all-proxies / filter / use / proxies)
+  nameLabel: Group Name *
+  namePlaceholder: e.g. PROXY or HK-Auto
+  typeLabel: Group Type
+  typeSelect: Manual Select (select)
+  typeUrlTest: URL Test (url-test)
+  typeFallback: Fallback (fallback)
+  typeLoadBalance: Load Balance (load-balance)
+  memberModeLabel: Member Source Mode
+  modeIncludeAllProxies: All Proxies (include-all-proxies)
+  modeIncludeAll: All Proxies & Providers (include-all)
+  modeProviders: Proxy Providers (use)
+  modeManual: Explicit Members (proxies)
+  filterLabel: Include Regex (filter)
+  excludeFilterLabel: Exclude Regex (exclude-filter)
+  filterHint: Evaluated natively by mihomo core (e.g. (?i)HK|HongKong)
+  providersLabel: Select or enter proxy-provider names
+  providersPlaceholder: Provider names (comma-separated)
+  addBtn: Add
+  proxiesRequiredTitle: Group Members (proxies) *
+  proxiesExtraTitle: Extra Explicit Members (optional, e.g. DIRECT / subgroups)
+  proxiesHint: Tap chips below to toggle, or tap an added chip above to remove
+  manualProxyPlaceholder: Enter node or group name
+  searchNodesPlaceholder: Search available nodes…
+  probeSectionTitle: Health Check Options
+  testUrlLabel: Test URL (url)
+  intervalLabel: Interval (sec)
+  toleranceLabel: Tolerance (ms)
+  saveGroup: Save & Apply
+  savedToast: Custom policy group saved and config recompiled
+  enabledToast: Policy group enabled
+  disabledToast: Policy group disabled
+  deletedToast: Policy group deleted
+  manualCount: "%{count} explicit member(s)"
+customProviders:
+  createBtn: New Provider
+  modalCreateTitle: New Proxy Provider
+  modalEditTitle: Edit Proxy Provider
+  modalSub: Compiles to mihomo-native proxy-providers YAML without polluting subscription groups
+  nameLabel: Provider Key (name) *
+  namePlaceholder: e.g. airport-tokyo
+  sourceKindLabel: Source Kind
+  sourceHttp: Provider URL
+  sourceProfile: Profile
+  sourceCustomNodes: Custom Nodes
+  urlLabel: Subscription URL *
+  hideUrl: Hide
+  showUrl: Show
+  urlHint: Stored locally for mihomo polling; masked in the list by default
+  intervalLabel: Refresh Interval (sec)
+  proxyLabel: Fetch Proxy
+  profileLabel: Select Profile *
+  noProfilesAvailable: No profiles available
+  customNodesLabel: Select Custom Nodes
+  noCustomNodesAvailable: No enabled custom nodes
+  customNodesHint: Leave all unselected to include every enabled custom node
+  overrideTitle: "mihomo override (dialer-proxy & prefix)"
+  dialerProxyLabel: Dialer Proxy (dialer-proxy)
+  dialerProxyPlaceholder: Optional, e.g. HK-Relay
+  dialerProxyChipsHint: Tap an existing or custom group name to toggle
+  prefixLabel: Node Name Prefix (additional-prefix)
+  prefixPlaceholder: "Optional, e.g. Tokyo · "
+  saveBtn: Save & Apply
+  savedToast: Custom proxy provider saved and config recompiled
+  enabledToast: Proxy provider enabled
+  disabledToast: Proxy provider disabled
+  deletedToast: Proxy provider deleted and cache cleaned
 contextMenu:
   addRuleDomainSuffix: Add Rule by Domain Suffix…
   addRuleDomain: Add Rule by Exact Domain…

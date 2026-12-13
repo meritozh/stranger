@@ -1,8 +1,21 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
+import { createCustomGroupsController } from "../features/customGroups";
+import {
+  createCustomProvidersController,
+  maskSensitiveUrl,
+} from "../features/customProviders";
 import { createMergePlanController } from "../features/mergePlan";
-import { customNodes, customRules, profiles } from "../store/appStore";
+import {
+  customGroups,
+  customNodes,
+  customProviders,
+  customRules,
+  openQuickRuleModal,
+  profiles,
+} from "../store/appStore";
+import type { CustomProxyGroup, CustomProxyProvider } from "../types";
 import {
   ActionButton,
   Card,
@@ -11,6 +24,8 @@ import {
   StatusPill,
   ToggleSwitch,
 } from "../ui";
+import { CustomGroupModal } from "./CustomGroupModal";
+import { CustomProviderModal } from "./CustomProviderModal";
 
 export function MergePlanSections(props: {
   layout: "desktop" | "mobile";
@@ -18,7 +33,50 @@ export function MergePlanSections(props: {
   onJumpOverrides: () => void;
 }) {
   const ctrl = createMergePlanController();
+  const providerCtrl = createCustomProvidersController();
+  const groupCtrl = createCustomGroupsController();
   const isDesktop = () => props.layout === "desktop";
+
+  const describeCustomProvider = (p: CustomProxyProvider): string => {
+    const parts: string[] = [];
+    if (p.sourceKind === "http") {
+      parts.push(`http · ${maskSensitiveUrl(p.url)}`);
+    } else if (p.sourceKind === "profile") {
+      const profName =
+        profiles().find((pr) => pr.id === p.profileId)?.name ?? p.profileId ?? "-";
+      parts.push(`${t("customProviders.sourceProfile")}: ${profName}`);
+    } else {
+      const countText =
+        p.customNodeIds.length > 0
+          ? String(p.customNodeIds.length)
+          : t("common.all");
+      parts.push(`${t("customProviders.sourceCustomNodes")} (${countText})`);
+    }
+    if (p.additionalPrefix.trim()) {
+      parts.push(`prefix: ${p.additionalPrefix.trim()}`);
+    }
+    return parts.join(" · ");
+  };
+
+  const describeCustomGroup = (g: CustomProxyGroup): string => {
+    const parts: string[] = [];
+    if (g.memberMode === "include_all_proxies") {
+      parts.push("include-all-proxies");
+    } else if (g.memberMode === "include_all") {
+      parts.push("include-all");
+    } else if (g.memberMode === "providers") {
+      parts.push(`use: ${g.useProviders.join(", ") || "-"}`);
+    } else {
+      parts.push(t("customGroups.manualCount", { count: g.proxies.length }));
+    }
+    if (g.memberMode !== "manual" && g.filter?.trim()) {
+      parts.push(`filter: ${g.filter.trim()}`);
+    }
+    if (g.memberMode !== "manual" && g.proxies.length > 0) {
+      parts.push(`+${g.proxies.length}`);
+    }
+    return parts.join(" · ");
+  };
 
   return (
     <View class="gap-4">
@@ -156,11 +214,21 @@ export function MergePlanSections(props: {
         </View>
       </Card>
 
-      {/* Section 2: Proxies (multi-select aggregation) */}
+      {/* Section 2: Proxies & Proxy Providers (multi-select aggregation) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("mergePlan.secProxiesTitle")}
           subtitle={t("mergePlan.secProxiesSub")}
+          stackRightOnMobile
+          right={
+            <ActionButton
+              label={t("customProviders.createBtn")}
+              icon="plus"
+              variant="primary"
+              size="sm"
+              onPress={providerCtrl.openCreate}
+            />
+          }
         />
         <View class="gap-2">
           <Each of={profiles()} key={(p) => p.id}>
@@ -194,16 +262,159 @@ export function MergePlanSections(props: {
             checked={ctrl.resolved().proxiesSources.includes("custom_nodes")}
             onChange={(v) => ctrl.toggleProxiesSource("custom_nodes", v)}
           />
+
+          <SourceToggleRow
+            title={t("mergePlan.sourceCustomProviders")}
+            badge={t("mergePlan.kindCustom")}
+            badgeTone="primary"
+            subtitle={t("mergePlan.sourceCustomProvidersDesc", {
+              enabled: ctrl.enabledCustomProviders(),
+              total: customProviders().length,
+            })}
+            checked={ctrl.resolved().proxiesSources.includes("custom_providers")}
+            onChange={(v) => ctrl.toggleProxiesSource("custom_providers", v)}
+          />
+
+          <If when={customProviders().length > 0}>
+            <View class="gap-2 pl-2 border-l-2 border-primary/25">
+              <Each of={customProviders()} key={(cp) => cp.id}>
+                {(cp) => (
+                  <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
+                    <View class="flex-row items-center justify-between gap-3">
+                      <View class="flex-1 min-w-0 gap-0.5">
+                        <View class="flex-row items-center gap-2 flex-wrap">
+                          <Text class="text-[13px] font-semibold text-foreground">
+                            {cp().name}
+                          </Text>
+                          <StatusPill
+                            label={cp().sourceKind === "http" ? "http" : "file"}
+                            tone="neutral"
+                          />
+                          <If when={cp().dialerProxy.trim().length > 0}>
+                            <StatusPill
+                              label={`dialer: ${cp().dialerProxy.trim()}`}
+                              tone="primary"
+                            />
+                          </If>
+                        </View>
+                        <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                          {describeCustomProvider(cp())}
+                        </Text>
+                      </View>
+                      <ToggleSwitch
+                        checked={cp().enabled}
+                        accessibilityLabel={cp().name}
+                        onChange={(v) => void providerCtrl.handleToggle(cp(), v)}
+                      />
+                    </View>
+                    <View class="flex-row items-center gap-2 flex-wrap">
+                      <ActionButton
+                        label={t("common.edit")}
+                        size="sm"
+                        onPress={() => providerCtrl.openEdit(cp())}
+                      />
+                      <ActionButton
+                        label={t("common.delete")}
+                        variant="danger"
+                        size="sm"
+                        onPress={() => void providerCtrl.handleDelete(cp())}
+                      />
+                    </View>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
         </View>
       </Card>
 
-      {/* Section 3: Policy Groups (multi-select merge) */}
+      <CustomProviderModal ctrl={providerCtrl} layout={props.layout} />
+
+      {/* Section 3: Policy Groups (self-assembled custom groups + optional profile groups) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("mergePlan.secGroupsTitle")}
           subtitle={t("mergePlan.secGroupsSub")}
+          stackRightOnMobile
+          right={
+            <ActionButton
+              label={t("customGroups.createBtn")}
+              icon="plus"
+              variant="primary"
+              size="sm"
+              onPress={groupCtrl.openCreate}
+            />
+          }
         />
         <View class="gap-2">
+          <SourceToggleRow
+            title={t("mergePlan.sourceCustomGroups")}
+            badge={t("mergePlan.kindCustom")}
+            badgeTone="primary"
+            subtitle={t("mergePlan.sourceCustomGroupsDesc", {
+              enabled: ctrl.enabledCustomGroups(),
+              total: customGroups().length,
+            })}
+            checked={ctrl.resolved().groupsSources.includes("custom_groups")}
+            onChange={(v) => ctrl.toggleGroupsSource("custom_groups", v)}
+          />
+
+          <If when={customGroups().length > 0}>
+            <View class="gap-2 pl-2 border-l-2 border-primary/25">
+              <Each of={customGroups()} key={(g) => g.id}>
+                {(g, idx) => (
+                  <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
+                    <View class="flex-row items-center justify-between gap-3">
+                      <View class="flex-1 min-w-0 gap-0.5">
+                        <View class="flex-row items-center gap-2 flex-wrap">
+                          <Text class="text-[13px] font-semibold text-foreground">
+                            {g().name}
+                          </Text>
+                          <StatusPill label={g().groupType} tone="neutral" />
+                        </View>
+                        <Text class="text-[11px] text-muted-foreground line-clamp-1">
+                          {describeCustomGroup(g())}
+                        </Text>
+                      </View>
+                      <ToggleSwitch
+                        checked={g().enabled}
+                        accessibilityLabel={g().name}
+                        onChange={(v) => void groupCtrl.handleToggle(g().id, v)}
+                      />
+                    </View>
+                    <View class="flex-row items-center gap-2 flex-wrap">
+                      <ActionButton
+                        label={t("common.edit")}
+                        size="sm"
+                        onPress={() => groupCtrl.openEdit(g())}
+                      />
+                      <If when={idx() > 0}>
+                        <ActionButton
+                          label={t("common.moveUp")}
+                          size="sm"
+                          onPress={() => void groupCtrl.handleMove(g().id, "up")}
+                        />
+                      </If>
+                      <If when={idx() + 1 < customGroups().length}>
+                        <ActionButton
+                          label={t("common.moveDown")}
+                          size="sm"
+                          onPress={() => void groupCtrl.handleMove(g().id, "down")}
+                        />
+                      </If>
+                      <ActionButton
+                        label={t("common.delete")}
+                        variant="danger"
+                        size="sm"
+                        onPress={() => void groupCtrl.handleDelete(g().id)}
+                      />
+                    </View>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
+
           <Each of={profiles()} key={(p) => p.id}>
             {(p) => (
               <SourceToggleRow
@@ -226,11 +437,28 @@ export function MergePlanSections(props: {
         </View>
       </Card>
 
+      <CustomGroupModal ctrl={groupCtrl} layout={props.layout} />
+
       {/* Section 4: Rules (multi-select + priority ordering) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("mergePlan.secRulesTitle")}
           subtitle={t("mergePlan.secRulesSub")}
+          stackRightOnMobile
+          right={
+            <ActionButton
+              label={t("customRules.addRule")}
+              icon="plus"
+              variant="primary"
+              size="sm"
+              onPress={() =>
+                openQuickRuleModal({
+                  ruleType: "DOMAIN-SUFFIX",
+                  payload: "",
+                })
+              }
+            />
+          }
         />
         <View class="gap-2">
           <Each of={ctrl.orderedRuleSources()} key={(item) => item.id}>

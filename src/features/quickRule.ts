@@ -7,6 +7,7 @@ import {
   isProcessRuleType,
   proxiesMap,
   quickRuleDraft,
+  refreshMergePlan,
   refreshRules,
   showToast,
   supportsProcessRouting,
@@ -56,6 +57,7 @@ export function createQuickRuleController() {
       { value: "DOMAIN", label: t("customRules.typeDomain") },
       { value: "DOMAIN-KEYWORD", label: t("customRules.typeKeyword") },
       { value: "IP-CIDR", label: t("customRules.typeIp") },
+      { value: "MATCH", label: t("customRules.typeMatch") },
     ];
     if (supportsProcessRouting) {
       opts.splice(3, 0, { value: "PROCESS-NAME", label: t("customRules.typeProcess") });
@@ -91,24 +93,45 @@ export function createQuickRuleController() {
   });
 
   const handleSave = async () => {
-    const p = payloadText().trim();
+    const rt = ruleType();
+    const rawPayload = rt === "MATCH" ? "" : payloadText().trim();
     const tgt = targetText().trim();
-    if (!p || !tgt) return;
+    if ((rt !== "MATCH" && !rawPayload) || !tgt) return;
+    const payloads =
+      rt === "MATCH"
+        ? [""]
+        : Array.from(
+            new Set(
+              rawPayload
+                .split(/[,，\n]/)
+                .map((s) => s.trim())
+                .filter(Boolean),
+            ),
+          );
+    if (payloads.length === 0) return;
     busy.set(true);
     try {
-      const res = await api.createCustomRule({
-        ruleType: ruleType(),
-        payload: p,
-        target: tgt,
-        note: noteText().trim() || undefined,
-      });
-      customRules.set(res.rules);
+      for (const p of payloads) {
+        const res = await api.createCustomRule({
+          ruleType: rt,
+          payload: p,
+          target: tgt,
+          note: noteText().trim() || undefined,
+        });
+        customRules.set(res.rules);
+      }
       quickRuleDraft.set(null);
+      const toastRule =
+        rt === "MATCH"
+          ? `MATCH,${tgt}`
+          : payloads.length === 1
+            ? `${rt},${payloads[0]},${tgt}`
+            : `${rt} ×${payloads.length},${tgt}`;
       showToast(
-        t("customRules.createdToast", { rule: `${ruleType()},${p},${tgt}` }),
+        t("customRules.createdToast", { rule: toastRule }),
         "success",
       );
-      await refreshRules();
+      await Promise.all([refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     } finally {
