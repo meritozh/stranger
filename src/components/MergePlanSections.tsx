@@ -1,22 +1,10 @@
-import { computed, signal, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
-import { api } from "../api/native";
-import {
-  customNodes,
-  customRules,
-  mergePlanState,
-  overrides,
-  profiles,
-  refreshMergePlan,
-  refreshProxies,
-  refreshRules,
-  showToast,
-} from "../store/appStore";
-import type { MergePlan, ResolvedMergePlan } from "../types";
+import { createMergePlanController } from "../features/mergePlan";
+import { customNodes, customRules, profiles } from "../store/appStore";
 import {
   ActionButton,
-  animateLayout,
   Card,
   Divider,
   SectionHeader,
@@ -24,159 +12,13 @@ import {
   ToggleSwitch,
 } from "../ui";
 
-const EMPTY_RESOLVED: ResolvedMergePlan = {
-  generalSource: null,
-  proxiesSources: [],
-  groupsSources: [],
-  rulesSources: [],
-  applyOverrides: true,
-  isCustom: false,
-};
-
-export function MergePlanPanel(props: {
+export function MergePlanSections(props: {
+  layout: "desktop" | "mobile";
   onPreviewMerged: () => void;
   onJumpOverrides: () => void;
 }) {
-  const saving = signal(false);
-
-  const resolved = computed<ResolvedMergePlan>(
-    () => mergePlanState()?.resolved ?? EMPTY_RESOLVED,
-  );
-  const summary = computed(
-    () =>
-      mergePlanState()?.summary ?? {
-        nodeCount: 0,
-        groupCount: 0,
-        ruleCount: 0,
-        appliedOverrides: [],
-      },
-  );
-
-  const generalName = computed(() => {
-    const id = resolved().generalSource;
-    if (!id) return t("mergePlan.noneSelected");
-    return profiles().find((p) => p.id === id)?.name ?? id;
-  });
-
-  const enabledCustomNodes = computed(() => customNodes().filter((n) => n.enabled).length);
-  const enabledCustomRules = computed(() => customRules().filter((r) => r.enabled).length);
-  const enabledOverrides = computed(() => overrides().filter((o) => o.enabled));
-
-  // Build ordered display list for rules section: enabled sources in exact priority order first, then inactive ones
-  const orderedRuleSources = computed(() => {
-    const activeOrder = resolved().rulesSources;
-    const allIds = ["custom_rules", ...profiles().map((p) => p.id)];
-    const activeSet = new Set(activeOrder);
-    const activeList = activeOrder.filter((id) => allIds.includes(id));
-    const inactiveList = allIds.filter((id) => !activeSet.has(id));
-    return [...activeList, ...inactiveList].map((id) => {
-      const rank = activeOrder.indexOf(id);
-      return { id, enabled: rank >= 0, rank };
-    });
-  });
-
-  const commitPlan = async (next: MergePlan) => {
-    saving.set(true);
-    try {
-      const res = await api.saveMergePlan(next);
-      mergePlanState.set(res);
-      showToast(t("mergePlan.savedToast"), "success");
-      await Promise.all([refreshProxies(), refreshRules()]);
-    } catch (err) {
-      showToast(String(err), "error");
-    } finally {
-      saving.set(false);
-    }
-  };
-
-  const currentExplicitPlan = (): MergePlan => {
-    const cur = mergePlanState()?.plan;
-    const res = resolved();
-    return {
-      generalSource: cur?.generalSource ?? res.generalSource,
-      proxiesSources: cur?.proxiesSources ?? [...res.proxiesSources],
-      groupsSources: cur?.groupsSources ?? [...res.groupsSources],
-      rulesSources: cur?.rulesSources ?? [...res.rulesSources],
-      applyOverrides: res.applyOverrides,
-    };
-  };
-
-  const selectGeneral = (profileId: string) => {
-    const next = currentExplicitPlan();
-    next.generalSource = profileId;
-    void commitPlan(next);
-  };
-
-  const toggleProxiesSource = (sourceId: string, enabled: boolean) => {
-    const next = currentExplicitPlan();
-    const list = [...(next.proxiesSources ?? resolved().proxiesSources)];
-    const idx = list.indexOf(sourceId);
-    if (enabled && idx < 0) list.push(sourceId);
-    if (!enabled && idx >= 0) list.splice(idx, 1);
-    next.proxiesSources = list;
-    void commitPlan(next);
-  };
-
-  const toggleGroupsSource = (profileId: string, enabled: boolean) => {
-    const next = currentExplicitPlan();
-    const list = [...(next.groupsSources ?? resolved().groupsSources)];
-    const idx = list.indexOf(profileId);
-    if (enabled && idx < 0) list.push(profileId);
-    if (!enabled && idx >= 0) list.splice(idx, 1);
-    next.groupsSources = list;
-    void commitPlan(next);
-  };
-
-  const toggleRulesSource = (sourceId: string, enabled: boolean) => {
-    const next = currentExplicitPlan();
-    const list = [...(next.rulesSources ?? resolved().rulesSources)];
-    const idx = list.indexOf(sourceId);
-    if (enabled && idx < 0) {
-      // Custom rules go to top by default; profile rules append
-      if (sourceId === "custom_rules") list.unshift(sourceId);
-      else list.push(sourceId);
-    }
-    if (!enabled && idx >= 0) list.splice(idx, 1);
-    next.rulesSources = list;
-    animateLayout("ease");
-    void commitPlan(next);
-  };
-
-  const moveRuleSource = (sourceId: string, direction: "up" | "down") => {
-    const next = currentExplicitPlan();
-    const list = [...(next.rulesSources ?? resolved().rulesSources)];
-    const idx = list.indexOf(sourceId);
-    if (idx < 0) return;
-    const swapIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= list.length) return;
-    const tmp = list[idx];
-    list[idx] = list[swapIdx];
-    list[swapIdx] = tmp;
-    next.rulesSources = list;
-    animateLayout("ease");
-    void commitPlan(next);
-  };
-
-  const toggleApplyOverrides = (enabled: boolean) => {
-    const next = currentExplicitPlan();
-    next.applyOverrides = enabled;
-    void commitPlan(next);
-  };
-
-  const handleReset = async () => {
-    saving.set(true);
-    try {
-      const res = await api.resetMergePlan();
-      animateLayout("ease");
-      mergePlanState.set(res);
-      showToast(t("mergePlan.resetToast"), "info");
-      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
-    } catch (err) {
-      showToast(String(err), "error");
-    } finally {
-      saving.set(false);
-    }
-  };
+  const ctrl = createMergePlanController();
+  const isDesktop = () => props.layout === "desktop";
 
   return (
     <View class="gap-4">
@@ -185,22 +27,23 @@ export function MergePlanPanel(props: {
         <SectionHeader
           title={t("mergePlan.summaryTitle")}
           subtitle={t("mergePlan.summarySub")}
+          stackRightOnMobile
           right={
             <View class="flex-row items-center gap-2 flex-wrap">
               <StatusPill
                 label={
-                  resolved().isCustom
+                  ctrl.resolved().isCustom
                     ? t("mergePlan.badgeCustom")
                     : t("mergePlan.badgeAuto")
                 }
-                tone={resolved().isCustom ? "primary" : "success"}
+                tone={ctrl.resolved().isCustom ? "primary" : "success"}
               />
-              <If when={resolved().isCustom}>
+              <If when={ctrl.resolved().isCustom}>
                 <ActionButton
                   label={t("mergePlan.resetDefault")}
                   size="sm"
-                  busy={saving()}
-                  onPress={() => void handleReset()}
+                  busy={ctrl.saving()}
+                  onPress={() => void ctrl.handleReset()}
                 />
               </If>
               <ActionButton
@@ -212,12 +55,47 @@ export function MergePlanPanel(props: {
           }
         />
 
-        <View class="flex-row flex-wrap gap-2.5">
-          <SummaryBox label={t("mergePlan.statGeneral")} value={generalName()} wide />
-          <SummaryBox label={t("mergePlan.statNodes")} value={String(summary().nodeCount)} />
-          <SummaryBox label={t("mergePlan.statGroups")} value={String(summary().groupCount)} />
-          <SummaryBox label={t("mergePlan.statRules")} value={String(summary().ruleCount)} />
-        </View>
+        <If
+          when={isDesktop()}
+          else={
+            <View class="gap-2">
+              <SummaryBox label={t("mergePlan.statGeneral")} value={ctrl.generalName()} />
+              <View class="flex-row gap-2">
+                <SummaryBox
+                  label={t("mergePlan.statNodes")}
+                  value={String(ctrl.summary().nodeCount)}
+                  compact
+                />
+                <SummaryBox
+                  label={t("mergePlan.statGroups")}
+                  value={String(ctrl.summary().groupCount)}
+                  compact
+                />
+                <SummaryBox
+                  label={t("mergePlan.statRules")}
+                  value={String(ctrl.summary().ruleCount)}
+                  compact
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row flex-wrap gap-2.5">
+            <SummaryBox label={t("mergePlan.statGeneral")} value={ctrl.generalName()} wide />
+            <SummaryBox
+              label={t("mergePlan.statNodes")}
+              value={String(ctrl.summary().nodeCount)}
+            />
+            <SummaryBox
+              label={t("mergePlan.statGroups")}
+              value={String(ctrl.summary().groupCount)}
+            />
+            <SummaryBox
+              label={t("mergePlan.statRules")}
+              value={String(ctrl.summary().ruleCount)}
+            />
+          </View>
+        </If>
       </Card>
 
       {/* Section 1: General Config (single-select) */}
@@ -229,11 +107,11 @@ export function MergePlanPanel(props: {
         <View class="gap-2">
           <Each of={profiles()} key={(p) => p.id}>
             {(p) => {
-              const selected = () => resolved().generalSource === p().id;
+              const selected = () => ctrl.resolved().generalSource === p().id;
               return (
                 <Button
                   selected={selected()}
-                  onPress={() => selectGeneral(p().id)}
+                  onPress={() => ctrl.selectGeneral(p().id)}
                   class={`flex-row items-center justify-between gap-3 rounded-(--radius) border px-3.5 py-2.5 transition-colors duration-150 ${
                     selected()
                       ? "bg-primary/10 border-primary"
@@ -244,7 +122,9 @@ export function MergePlanPanel(props: {
                     <View class="flex-row items-center gap-2 flex-wrap">
                       <Text
                         class={`text-[13px] ${
-                          selected() ? "font-semibold text-primary" : "font-medium text-foreground"
+                          selected()
+                            ? "font-semibold text-primary"
+                            : "font-medium text-foreground"
                         }`}
                       >
                         {p().name}
@@ -284,24 +164,23 @@ export function MergePlanPanel(props: {
         />
         <View class="gap-2">
           <Each of={profiles()} key={(p) => p.id}>
-            {(p) => {
-              const checked = () => resolved().proxiesSources.includes(p().id);
-              return (
-                <SourceToggleRow
-                  title={p().name}
-                  badge={
-                    p().kind === "remote" ? t("mergePlan.kindRemote") : t("mergePlan.kindLocal")
-                  }
-                  subtitle={t("mergePlan.sourceProfileMeta", {
-                    nodes: p().nodeCount,
-                    groups: p().groupCount,
-                    rules: p().ruleCount,
-                  })}
-                  checked={checked()}
-                  onChange={(v) => toggleProxiesSource(p().id, v)}
-                />
-              );
-            }}
+            {(p) => (
+              <SourceToggleRow
+                title={p().name}
+                badge={
+                  p().kind === "remote"
+                    ? t("mergePlan.kindRemote")
+                    : t("mergePlan.kindLocal")
+                }
+                subtitle={t("mergePlan.sourceProfileMeta", {
+                  nodes: p().nodeCount,
+                  groups: p().groupCount,
+                  rules: p().ruleCount,
+                })}
+                checked={ctrl.resolved().proxiesSources.includes(p().id)}
+                onChange={(v) => ctrl.toggleProxiesSource(p().id, v)}
+              />
+            )}
           </Each>
 
           <SourceToggleRow
@@ -309,11 +188,11 @@ export function MergePlanPanel(props: {
             badge={t("mergePlan.kindCustom")}
             badgeTone="primary"
             subtitle={t("mergePlan.sourceCustomNodesDesc", {
-              enabled: enabledCustomNodes(),
+              enabled: ctrl.enabledCustomNodes(),
               total: customNodes().length,
             })}
-            checked={resolved().proxiesSources.includes("custom_nodes")}
-            onChange={(v) => toggleProxiesSource("custom_nodes", v)}
+            checked={ctrl.resolved().proxiesSources.includes("custom_nodes")}
+            onChange={(v) => ctrl.toggleProxiesSource("custom_nodes", v)}
           />
         </View>
       </Card>
@@ -326,24 +205,23 @@ export function MergePlanPanel(props: {
         />
         <View class="gap-2">
           <Each of={profiles()} key={(p) => p.id}>
-            {(p) => {
-              const checked = () => resolved().groupsSources.includes(p().id);
-              return (
-                <SourceToggleRow
-                  title={p().name}
-                  badge={
-                    p().kind === "remote" ? t("mergePlan.kindRemote") : t("mergePlan.kindLocal")
-                  }
-                  subtitle={t("mergePlan.sourceProfileMeta", {
-                    nodes: p().nodeCount,
-                    groups: p().groupCount,
-                    rules: p().ruleCount,
-                  })}
-                  checked={checked()}
-                  onChange={(v) => toggleGroupsSource(p().id, v)}
-                />
-              );
-            }}
+            {(p) => (
+              <SourceToggleRow
+                title={p().name}
+                badge={
+                  p().kind === "remote"
+                    ? t("mergePlan.kindRemote")
+                    : t("mergePlan.kindLocal")
+                }
+                subtitle={t("mergePlan.sourceProfileMeta", {
+                  nodes: p().nodeCount,
+                  groups: p().groupCount,
+                  rules: p().ruleCount,
+                })}
+                checked={ctrl.resolved().groupsSources.includes(p().id)}
+                onChange={(v) => ctrl.toggleGroupsSource(p().id, v)}
+              />
+            )}
           </Each>
         </View>
       </Card>
@@ -355,7 +233,7 @@ export function MergePlanPanel(props: {
           subtitle={t("mergePlan.secRulesSub")}
         />
         <View class="gap-2">
-          <Each of={orderedRuleSources()} key={(item) => item.id}>
+          <Each of={ctrl.orderedRuleSources()} key={(item) => item.id}>
             {(item) => {
               const isCustom = () => item().id === "custom_rules";
               const prof = () => profiles().find((p) => p.id === item().id);
@@ -370,7 +248,7 @@ export function MergePlanPanel(props: {
               const subtitle = () =>
                 isCustom()
                   ? t("mergePlan.sourceCustomRulesDesc", {
-                      enabled: enabledCustomRules(),
+                      enabled: ctrl.enabledCustomRules(),
                       total: customRules().length,
                     })
                   : t("mergePlan.sourceProfileMeta", {
@@ -378,14 +256,16 @@ export function MergePlanPanel(props: {
                       groups: prof()?.groupCount ?? 0,
                       rules: prof()?.ruleCount ?? 0,
                     });
-              const activeCount = () => resolved().rulesSources.length;
+              const activeCount = () => ctrl.resolved().rulesSources.length;
 
               return (
                 <View class="rounded-(--radius) border border-border bg-surface-elevated px-3.5 py-2.5 gap-2">
                   <View class="flex-row items-center justify-between gap-3">
                     <View class="flex-1 gap-0.5">
                       <View class="flex-row items-center gap-2 flex-wrap">
-                        <Text class="text-[13px] font-medium text-foreground">{title()}</Text>
+                        <Text class="text-[13px] font-medium text-foreground">
+                          {title()}
+                        </Text>
                         <StatusPill
                           label={badge()}
                           tone={isCustom() ? "primary" : "neutral"}
@@ -402,7 +282,7 @@ export function MergePlanPanel(props: {
                     <ToggleSwitch
                       checked={item().enabled}
                       accessibilityLabel={title()}
-                      onChange={(v) => toggleRulesSource(item().id, v)}
+                      onChange={(v) => ctrl.toggleRulesSource(item().id, v)}
                     />
                   </View>
 
@@ -412,14 +292,14 @@ export function MergePlanPanel(props: {
                         <ActionButton
                           label={t("common.moveUp")}
                           size="sm"
-                          onPress={() => moveRuleSource(item().id, "up")}
+                          onPress={() => ctrl.moveRuleSource(item().id, "up")}
                         />
                       </If>
                       <If when={item().rank + 1 < activeCount()}>
                         <ActionButton
                           label={t("common.moveDown")}
                           size="sm"
-                          onPress={() => moveRuleSource(item().id, "down")}
+                          onPress={() => ctrl.moveRuleSource(item().id, "down")}
                         />
                       </If>
                     </View>
@@ -443,9 +323,9 @@ export function MergePlanPanel(props: {
             </Text>
           </View>
           <ToggleSwitch
-            checked={resolved().applyOverrides}
+            checked={ctrl.resolved().applyOverrides}
             accessibilityLabel={t("mergePlan.secOverridesTitle")}
-            onChange={(v) => toggleApplyOverrides(v)}
+            onChange={(v) => ctrl.toggleApplyOverrides(v)}
           />
         </View>
 
@@ -454,9 +334,11 @@ export function MergePlanPanel(props: {
         <View class="flex-row items-center justify-between gap-3 flex-wrap">
           <View class="flex-row items-center gap-1.5 flex-wrap flex-1">
             <Text class="text-xs text-muted-foreground">
-              {t("mergePlan.overridesEnabledCount", { count: enabledOverrides().length })}
+              {t("mergePlan.overridesEnabledCount", {
+                count: ctrl.enabledOverrides().length,
+              })}
             </Text>
-            <Each of={enabledOverrides()} key={(o) => o.id}>
+            <Each of={ctrl.enabledOverrides()} key={(o) => o.id}>
               {(o) => <StatusPill label={o().name} tone="primary" />}
             </Each>
           </View>
@@ -471,15 +353,21 @@ export function MergePlanPanel(props: {
   );
 }
 
-function SummaryBox(props: { label: string; value: string; wide?: boolean }) {
+function SummaryBox(props: { label: string; value: string; wide?: boolean; compact?: boolean }) {
   return (
     <View
       class={`rounded-(--radius) border border-border bg-surface-elevated px-3 py-2 gap-0.5 ${
-        props.wide ? "flex-1 min-w-[180px]" : "min-w-[100px]"
+        props.compact
+          ? "flex-1 min-w-0"
+          : props.wide
+            ? "flex-1 min-w-[180px]"
+            : "min-w-[100px]"
       }`}
     >
-      <Text class="text-[11px] text-muted-foreground">{props.label}</Text>
-      <Text class="text-[14px] font-semibold text-foreground line-clamp-1">{props.value}</Text>
+      <Text class="line-clamp-1 text-[11px] text-muted-foreground">{props.label}</Text>
+      <Text class="text-[14px] font-semibold text-foreground line-clamp-1">
+        {props.value}
+      </Text>
     </View>
   );
 }

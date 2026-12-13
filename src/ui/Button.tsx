@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { platform, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { ViewStyle } from "nsh";
 import { Button as BaseButton } from "nsh/base";
@@ -29,6 +29,7 @@ export function ActionButton(props: {
   icon?: IconName;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  fullWidth?: boolean;
   disabled?: boolean;
   busy?: boolean;
   onPress?: () => void;
@@ -40,8 +41,16 @@ export function ActionButton(props: {
     variant() === "glass" ? GLASS_INTERACTIVE : undefined;
 
   const containerClass = () => {
-    const dim = size() === "sm" ? "h-7 px-3 rounded-full gap-1.5" : "h-8 px-4 rounded-full gap-1.5";
-    const base = `${dim} flex-row items-center justify-center transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45`;
+    const dim =
+      size() === "sm"
+        ? platform.desktop
+          ? "h-7 px-3 rounded-full gap-1.5"
+          : "min-h-[36px] px-3.5 rounded-full gap-1.5"
+        : platform.desktop
+          ? "h-8 px-4 rounded-full gap-1.5"
+          : "min-h-[44px] px-4 rounded-full gap-2";
+    const width = props.fullWidth ? "w-full" : "";
+    const base = `${dim} ${width} flex-row items-center justify-center transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45`;
     switch (variant()) {
       case "glass":
         return base;
@@ -59,7 +68,14 @@ export function ActionButton(props: {
   };
 
   const textClass = () => {
-    const sz = size() === "sm" ? "text-xs" : "text-[13px]";
+    const sz =
+      size() === "sm"
+        ? platform.desktop
+          ? "text-xs"
+          : "text-[13px]"
+        : platform.desktop
+          ? "text-[13px]"
+          : "text-[14px]";
     switch (variant()) {
       case "primary":
         return `${sz} font-semibold text-primary-foreground`;
@@ -93,7 +109,11 @@ export function ActionButton(props: {
       class={containerClass()}
     >
       <If when={props.icon}>
-        <Icon name={props.icon!} size={size() === "sm" ? 13 : 14} tone={iconTone()} />
+        <Icon
+          name={props.icon!}
+          size={size() === "sm" ? (platform.desktop ? 13 : 14) : platform.desktop ? 14 : 15}
+          tone={iconTone()}
+        />
       </If>
       <Text class={textClass()}>{props.busy ? `${props.label}…` : props.label}</Text>
     </BaseButton>
@@ -116,11 +136,13 @@ export function IconButton(props: {
       disabled={props.disabled}
       onPress={props.onPress}
       style={useGlass() ? GLASS_INTERACTIVE : undefined}
-      class={`size-8 rounded-full items-center justify-center transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 ${
+      class={`${
+        platform.desktop ? "size-8" : "size-10"
+      } rounded-full items-center justify-center transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 ${
         useGlass() ? "" : "hover:bg-accent"
       }`}
     >
-      <Icon name={props.icon} size={15} tone={props.tone ?? "foreground"} />
+      <Icon name={props.icon} size={platform.desktop ? 15 : 17} tone={props.tone ?? "foreground"} />
     </BaseButton>
   );
 }
@@ -138,10 +160,12 @@ export function ToolbarStatusButton(props: {
       accessibilityLabel={props.running ? t("dashboard.stopProxy") : t("dashboard.startProxy")}
       onPress={props.onPress}
       style={GLASS_INTERACTIVE}
-      class="h-8 px-3.5 rounded-full flex-row items-center justify-center gap-2 transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
+      class={`${
+        platform.desktop ? "h-8 text-xs" : "h-10"
+      } px-3.5 rounded-full flex-row items-center justify-center gap-2 transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45`}
     >
       <View class={`size-2 rounded-full ${props.running ? "bg-success" : "bg-muted-foreground/50"}`} />
-      <Text class="text-xs font-semibold text-foreground">
+      <Text class={`${platform.desktop ? "text-xs" : "text-[13px]"} font-semibold text-foreground`}>
         {props.busy ? t("status.processing") : props.running ? t("status.running") : t("status.stopped")}
       </Text>
     </BaseButton>

@@ -1,5 +1,6 @@
-import { Text, View } from "nsh";
-import { Input as BaseInput } from "nsh/base";
+import { platform, Text, View } from "nsh";
+import type { KeyboardType, ReturnKeyType } from "nsh";
+import { Button as BaseButton, Input as BaseInput } from "nsh/base";
 import { Icon } from "./Icon";
 
 export function TextField(props: {
@@ -9,8 +10,13 @@ export function TextField(props: {
   label?: string;
   masked?: boolean;
   search?: boolean;
+  clearable?: boolean;
+  keyboardType?: KeyboardType;
+  returnKeyType?: ReturnKeyType;
+  onSubmit?: () => void;
   class?: string;
 }) {
+  const showClear = () => (props.clearable ?? Boolean(props.search)) && props.value.length > 0;
   return (
     <View class={`gap-1 ${props.class ?? ""}`}>
       <If when={props.label}>
@@ -18,21 +24,41 @@ export function TextField(props: {
       </If>
       <View
         class={`flex-row items-center gap-2 border border-border bg-input px-3 ${
-          props.search ? "h-8 rounded-full" : "h-9 rounded-(--radius)"
+          props.search
+            ? platform.desktop
+              ? "h-8 rounded-full"
+              : "h-10 rounded-full"
+            : platform.desktop
+              ? "h-9 rounded-(--radius)"
+              : "h-11 rounded-(--radius)"
         }`}
       >
         <If when={props.search}>
-          <Icon name="search" size={13} tone="muted" />
+          <Icon name="search" size={platform.desktop ? 13 : 15} tone="muted" />
         </If>
         <BaseInput
           value={props.value}
           masked={props.masked}
           placeholder={props.placeholder}
+          keyboardType={props.keyboardType}
+          returnKeyType={props.returnKeyType}
           autoCapitalize="none"
           autoCorrect={false}
           onChange={({ value }) => props.onChange(value)}
-          class="flex-1 text-[13px] text-foreground placeholder:text-muted-foreground"
+          onSubmit={props.onSubmit ? () => props.onSubmit?.() : undefined}
+          class={`flex-1 ${
+            platform.desktop ? "text-[13px]" : "text-[15px]"
+          } text-foreground placeholder:text-muted-foreground`}
         />
+        <If when={showClear()}>
+          <BaseButton
+            accessibilityLabel="Clear"
+            onPress={() => props.onChange("")}
+            class="p-1.5 -mr-1 rounded-full active:opacity-60"
+          >
+            <Icon name="x" size={platform.desktop ? 12 : 14} tone="muted" />
+          </BaseButton>
+        </If>
       </View>
     </View>
   );

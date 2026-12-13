@@ -1,6 +1,7 @@
-import { Text } from "nsh";
+import { platform, Text } from "nsh";
 import { Tab, Tabs } from "nsh/base";
 import { GLASS_INTERACTIVE, GLASS_REGULAR } from "./Button";
+import { triggerSelectionHaptic } from "./layout";
 
 /**
  * Native macOS 27 / iOS 27 Liquid Glass Segmented Control:
@@ -28,7 +29,15 @@ export function SegmentedControl<T extends string>(props: {
       indicatorClass="inset-y-[3px] rounded-full"
       class={`flex-row items-center rounded-full p-[3px] ${
         props.fullWidth ? "w-full" : ""
-      } ${props.compact ? "h-8" : "h-9"} ${
+      } ${
+        props.compact
+          ? platform.desktop
+            ? "h-8"
+            : "h-9"
+          : platform.desktop
+            ? "h-9"
+            : "h-10"
+      } ${
         isGlass() ? "" : "bg-muted border border-border"
       } ${props.class ?? ""}`}
     >
@@ -38,11 +47,16 @@ export function SegmentedControl<T extends string>(props: {
           return (
             <Tab
               selected={active()}
-              onPress={() => props.onChange(opt().value)}
+              onPress={() => {
+                triggerSelectionHaptic();
+                props.onChange(opt().value);
+              }}
               class={`${props.fullWidth ? "flex-1" : ""} h-full items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring ${props.compact ? (props.fullWidth ? "px-1.5" : "px-3") : "px-3.5"}`}
             >
               <Text
-                class={`line-clamp-1 text-xs transition-colors duration-150 ${
+                class={`line-clamp-1 ${
+                  platform.desktop ? "text-xs" : "text-[13px]"
+                } transition-colors duration-150 ${
                   active()
                     ? "font-semibold text-foreground"
                     : "font-medium text-muted-foreground"

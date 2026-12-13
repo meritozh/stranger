@@ -6,6 +6,7 @@ import arrowUpSvg from "../../assets/icons/arrow-up.svg";
 import barChartSvg from "../../assets/icons/bar-chart.svg";
 import boltSvg from "../../assets/icons/bolt.svg";
 import chevronDownSvg from "../../assets/icons/chevron-down.svg";
+import chevronLeftSvg from "../../assets/icons/chevron-left.svg";
 import chevronRightSvg from "../../assets/icons/chevron-right.svg";
 import ellipsisSvg from "../../assets/icons/ellipsis.svg";
 import filterSvg from "../../assets/icons/filter.svg";
@@ -23,6 +24,7 @@ import sidebarSvg from "../../assets/icons/sidebar.svg";
 import stopSvg from "../../assets/icons/stop.svg";
 import terminalSvg from "../../assets/icons/terminal.svg";
 import wrenchSvg from "../../assets/icons/wrench.svg";
+import xSvg from "../../assets/icons/x.svg";
 
 export type IconName =
   | "gauge"
@@ -37,6 +39,7 @@ export type IconName =
   | "plus"
   | "search"
   | "chevronDown"
+  | "chevronLeft"
   | "chevronRight"
   | "arrowDown"
   | "arrowUp"
@@ -47,7 +50,8 @@ export type IconName =
   | "ellipsis"
   | "play"
   | "stop"
-  | "terminal";
+  | "terminal"
+  | "x";
 
 export type IconTone =
   | "foreground"
@@ -71,6 +75,7 @@ const ICON_MAP: Record<IconName, ImageAsset> = {
   plus: plusSvg,
   search: searchSvg,
   chevronDown: chevronDownSvg,
+  chevronLeft: chevronLeftSvg,
   chevronRight: chevronRightSvg,
   arrowDown: arrowDownSvg,
   arrowUp: arrowUpSvg,
@@ -82,6 +87,7 @@ const ICON_MAP: Record<IconName, ImageAsset> = {
   play: playSvg,
   stop: stopSvg,
   terminal: terminalSvg,
+  x: xSvg,
 };
 
 function resolveToneColor(tone: IconTone): string {

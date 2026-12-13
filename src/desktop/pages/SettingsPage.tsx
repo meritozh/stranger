@@ -1,143 +1,40 @@
-import { effect, platform, Scroll, signal, Text, View } from "nsh";
+import { Scroll, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { formatVpnStatus } from "../api/native";
+import { formatVpnStatus } from "../../api/native";
+import { DnsOverrideModal } from "../../components/DnsOverrideModal";
+import { createSettingsController } from "../../features/settings";
 import {
   appSettings,
   coreStatus,
   isIOS,
+  RECOMMENDED_DNS,
   refreshStatusAndSettings,
   updateAppSettings,
-} from "../store/appStore";
+} from "../../store/appStore";
 import type {
   ControllerMode,
-  DnsEnhancedMode,
-  DnsOverrideConfig,
   LanguageChoice,
   LogLevelChoice,
   ThemeChoice,
-} from "../types";
+} from "../../types";
 import {
   ActionButton,
   Card,
   Divider,
-  ModalDialog,
   SectionHeader,
-  SelectField,
   SelectRow,
   StatusPill,
   TextField,
   ToggleRow,
   ToggleSwitch,
-} from "../ui";
+} from "../../ui";
 
-const RECOMMENDED_DNS: DnsOverrideConfig = {
-  enhancedMode: "fake-ip",
-  fakeIpRange: "198.18.0.1/16",
-  ipv6: false,
-  useHosts: true,
-  defaultNameserver: ["223.5.5.5", "119.29.29.29"],
-  nameserver: ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
-  fallback: ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
-  fakeIpFilter: ["*.lan", "*.local", "+.msftconnecttest.com", "localhost.ptlogin2.qq.com"],
-};
-
-function parseCsvList(raw: string): string[] {
-  return raw
-    .split(/[\n,]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-export function SettingsScreen() {
-  const mixedPortText = signal(String(appSettings().mixedPort));
-  const ctrlHostText = signal(appSettings().controllerHost);
-  const ctrlPortText = signal(String(appSettings().controllerPort));
-  const ctrlSecretText = signal(appSettings().controllerSecret);
-  const testUrlText = signal(appSettings().latencyTestUrl);
-  const coreRepoText = signal(appSettings().coreRepo);
-
-  const showDnsModal = signal(false);
-  const dnsMode = signal<DnsEnhancedMode>("fake-ip");
-  const dnsFakeIpRange = signal(RECOMMENDED_DNS.fakeIpRange);
-  const dnsIpv6 = signal(false);
-  const dnsUseHosts = signal(true);
-  const dnsDefaultNs = signal(RECOMMENDED_DNS.defaultNameserver.join(", "));
-  const dnsNameserver = signal(RECOMMENDED_DNS.nameserver.join(", "));
-  const dnsFallback = signal(RECOMMENDED_DNS.fallback.join(", "));
-  const dnsFakeIpFilter = signal(RECOMMENDED_DNS.fakeIpFilter.join(", "));
-
-  effect(() => {
-    const s = appSettings();
-    mixedPortText.set(String(s.mixedPort));
-    ctrlHostText.set(s.controllerHost);
-    ctrlPortText.set(String(s.controllerPort));
-    ctrlSecretText.set(s.controllerSecret);
-    testUrlText.set(s.latencyTestUrl);
-    coreRepoText.set(s.coreRepo);
-  });
-
-  const openDnsModal = () => {
-    const d = appSettings().dnsOverride ?? RECOMMENDED_DNS;
-    dnsMode.set(d.enhancedMode === "redir-host" ? "redir-host" : "fake-ip");
-    dnsFakeIpRange.set(d.fakeIpRange || RECOMMENDED_DNS.fakeIpRange);
-    dnsIpv6.set(Boolean(d.ipv6));
-    dnsUseHosts.set(d.useHosts !== false);
-    dnsDefaultNs.set((d.defaultNameserver ?? RECOMMENDED_DNS.defaultNameserver).join(", "));
-    dnsNameserver.set((d.nameserver ?? RECOMMENDED_DNS.nameserver).join(", "));
-    dnsFallback.set((d.fallback ?? RECOMMENDED_DNS.fallback).join(", "));
-    dnsFakeIpFilter.set((d.fakeIpFilter ?? RECOMMENDED_DNS.fakeIpFilter).join(", "));
-    showDnsModal.set(true);
-  };
-
-  const resetDnsDraft = () => {
-    dnsMode.set(RECOMMENDED_DNS.enhancedMode);
-    dnsFakeIpRange.set(RECOMMENDED_DNS.fakeIpRange);
-    dnsIpv6.set(RECOMMENDED_DNS.ipv6);
-    dnsUseHosts.set(RECOMMENDED_DNS.useHosts);
-    dnsDefaultNs.set(RECOMMENDED_DNS.defaultNameserver.join(", "));
-    dnsNameserver.set(RECOMMENDED_DNS.nameserver.join(", "));
-    dnsFallback.set(RECOMMENDED_DNS.fallback.join(", "));
-    dnsFakeIpFilter.set(RECOMMENDED_DNS.fakeIpFilter.join(", "));
-  };
-
-  const saveDnsModal = async () => {
-    const nextDns: DnsOverrideConfig = {
-      enhancedMode: dnsMode(),
-      fakeIpRange: dnsFakeIpRange().trim() || RECOMMENDED_DNS.fakeIpRange,
-      ipv6: dnsIpv6(),
-      useHosts: dnsUseHosts(),
-      defaultNameserver: parseCsvList(dnsDefaultNs()),
-      nameserver: parseCsvList(dnsNameserver()),
-      fallback: parseCsvList(dnsFallback()),
-      fakeIpFilter: parseCsvList(dnsFakeIpFilter()),
-    };
-    showDnsModal.set(false);
-    await updateAppSettings({
-      dnsOverrideEnabled: true,
-      dnsOverride: nextDns,
-    });
-  };
-
-  const saveNetworkFields = () => {
-    const mixedPort = Number.parseInt(mixedPortText(), 10) || 7890;
-    const controllerPort = Number.parseInt(ctrlPortText(), 10) || 9090;
-    void updateAppSettings({
-      mixedPort,
-      controllerHost: ctrlHostText().trim() || "127.0.0.1",
-      controllerPort,
-      controllerSecret: ctrlSecretText(),
-      latencyTestUrl: testUrlText().trim() || "https://www.gstatic.com/generate_204",
-      coreRepo: coreRepoText().trim() || "meritozh/stranger-core",
-    });
-  };
+export function SettingsPage() {
+  const ctrl = createSettingsController();
 
   return (
     <View class="flex-1">
-      <Scroll
-        class="flex-1"
-        contentClass={`${platform.desktop ? "px-6" : "px-4"} pt-2 pb-10 gap-4`}
-      >
-        {/* Appearance & Language (compact native Apple System Settings rows) */}
+      <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
         <Card class="gap-1">
           <SectionHeader title={t("settings.appearanceTitle")} />
           <View class="pt-1">
@@ -165,7 +62,6 @@ export function SettingsScreen() {
           </View>
         </Card>
 
-        {/* TUN & Clash Core Options (grouped tightly like Clash Verge / Apple System Settings) */}
         <Card class="gap-3">
           <SectionHeader
             title={t("settings.networkTitle")}
@@ -198,8 +94,11 @@ export function SettingsScreen() {
                       (appSettings().dnsOverride?.enhancedMode ?? "fake-ip") === "redir-host"
                         ? "Redir-Host"
                         : "Fake-IP",
-                    ns: (appSettings().dnsOverride?.nameserver ?? RECOMMENDED_DNS.nameserver).length,
-                    fb: (appSettings().dnsOverride?.fallback ?? RECOMMENDED_DNS.fallback).length,
+                    ns: (
+                      appSettings().dnsOverride?.nameserver ?? RECOMMENDED_DNS.nameserver
+                    ).length,
+                    fb: (appSettings().dnsOverride?.fallback ?? RECOMMENDED_DNS.fallback)
+                      .length,
                   })}
                 </Text>
               </View>
@@ -208,7 +107,7 @@ export function SettingsScreen() {
                   label={t("settings.dnsConfigure")}
                   icon="settings"
                   size="sm"
-                  onPress={openDnsModal}
+                  onPress={ctrl.openDnsModal}
                 />
                 <ToggleSwitch
                   checked={Boolean(appSettings().dnsOverrideEnabled)}
@@ -238,23 +137,23 @@ export function SettingsScreen() {
           <View class="flex-row flex-wrap gap-3">
             <TextField
               label={t("settings.mixedPort")}
-              value={mixedPortText()}
-              onChange={(v) => mixedPortText.set(v)}
+              value={ctrl.mixedPortText()}
+              onChange={(v) => ctrl.mixedPortText.set(v)}
               placeholder="7890"
               class="w-36"
             />
             <TextField
               label={t("settings.testUrl")}
-              value={testUrlText()}
-              onChange={(v) => testUrlText.set(v)}
+              value={ctrl.testUrlText()}
+              onChange={(v) => ctrl.testUrlText.set(v)}
               placeholder="https://www.gstatic.com/generate_204"
               class="flex-1 min-w-[220px]"
             />
             <If when={!isIOS}>
               <TextField
                 label={t("settings.coreRepo")}
-                value={coreRepoText()}
-                onChange={(v) => coreRepoText.set(v)}
+                value={ctrl.coreRepoText()}
+                onChange={(v) => ctrl.coreRepoText.set(v)}
                 placeholder="meritozh/stranger-core"
                 class="w-52"
               />
@@ -272,12 +171,11 @@ export function SettingsScreen() {
               label={t("settings.saveNetwork")}
               variant="primary"
               size="sm"
-              onPress={saveNetworkFields}
+              onPress={ctrl.saveNetworkFields}
             />
           </View>
         </Card>
 
-        {/* Logs: Log Level + Retention Limits (all compact SelectRows!) */}
         <Card class="gap-1">
           <SectionHeader
             title={t("settings.logRetentionTitle")}
@@ -335,7 +233,6 @@ export function SettingsScreen() {
           </View>
         </Card>
 
-        {/* Core & Controller */}
         <Card class="gap-3">
           <SectionHeader
             title={t("settings.coreTitle")}
@@ -360,28 +257,28 @@ export function SettingsScreen() {
             ]}
             value={() => appSettings().controllerMode}
             onChange={(m) => void updateAppSettings({ controllerMode: m })}
-            widthClass={platform.desktop ? "w-56" : "w-40"}
+            widthClass="w-56"
           />
 
           <View class="flex-row flex-wrap gap-3">
             <TextField
               label={t("settings.ctrlHost")}
-              value={ctrlHostText()}
-              onChange={(v) => ctrlHostText.set(v)}
+              value={ctrl.ctrlHostText()}
+              onChange={(v) => ctrl.ctrlHostText.set(v)}
               placeholder="127.0.0.1"
               class="flex-1 min-w-[160px]"
             />
             <TextField
               label={t("settings.ctrlPort")}
-              value={ctrlPortText()}
-              onChange={(v) => ctrlPortText.set(v)}
+              value={ctrl.ctrlPortText()}
+              onChange={(v) => ctrl.ctrlPortText.set(v)}
               placeholder="9090"
               class="w-32"
             />
             <TextField
               label={t("settings.ctrlSecret")}
-              value={ctrlSecretText()}
-              onChange={(v) => ctrlSecretText.set(v)}
+              value={ctrl.ctrlSecretText()}
+              onChange={(v) => ctrl.ctrlSecretText.set(v)}
               placeholder={t("settings.ctrlSecretPlaceholder")}
               masked
               class="flex-1 min-w-[180px]"
@@ -389,14 +286,15 @@ export function SettingsScreen() {
           </View>
 
           <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-0.5">
-            <Text class="text-xs font-medium text-foreground">{t("settings.sharedDir")}</Text>
+            <Text class="text-xs font-medium text-foreground">
+              {isIOS ? t("settings.appGroupId") : t("settings.sharedDir")}
+            </Text>
             <Text class="text-[11px] text-muted-foreground">
               {coreStatus().dataDir || "group.io.augite.stranger"}
             </Text>
           </View>
         </Card>
 
-        {/* About */}
         <Card class="gap-1">
           <Text class="text-xs font-semibold text-foreground">
             {t("settings.aboutTitle")}
@@ -407,113 +305,7 @@ export function SettingsScreen() {
         </Card>
       </Scroll>
 
-      {/* Visual DNS Override Configuration Modal */}
-      <ModalDialog
-        open={showDnsModal()}
-        onClose={() => showDnsModal.set(false)}
-        maxWidthClass="max-w-xl"
-        accessibilityLabel={t("settings.dnsModalTitle")}
-      >
-        <SectionHeader
-          title={t("settings.dnsModalTitle")}
-          subtitle={t("settings.dnsModalSub")}
-        />
-
-        <Scroll
-          style={{ maxHeight: platform.desktop ? 400 : 300 }}
-          contentClass="gap-3"
-        >
-          <View class="flex-row items-end gap-3 flex-wrap">
-            <SelectField<DnsEnhancedMode>
-              label={t("settings.dnsEnhancedMode")}
-              options={[
-                { value: "fake-ip", label: "Fake-IP" },
-                { value: "redir-host", label: "Redir-Host" },
-              ]}
-              value={dnsMode}
-              onChange={(v) => dnsMode.set(v)}
-              widthClass={platform.desktop ? "w-40" : "w-36"}
-            />
-            <View class="flex-1 min-w-[160px]">
-              <TextField
-                label={t("settings.dnsFakeIpRange")}
-                value={dnsFakeIpRange()}
-                onChange={(v) => dnsFakeIpRange.set(v)}
-                placeholder="198.18.0.1/16"
-              />
-            </View>
-          </View>
-
-          <View class="flex-row items-center gap-6 py-0.5 flex-wrap">
-            <View class="flex-row items-center gap-2.5">
-              <ToggleSwitch
-                checked={dnsIpv6()}
-                accessibilityLabel={t("settings.dnsIpv6Label")}
-                onChange={(v) => dnsIpv6.set(v)}
-              />
-              <Text class="text-xs font-medium text-foreground">
-                {t("settings.dnsIpv6Label")}
-              </Text>
-            </View>
-            <If when={!isIOS}>
-              <View class="flex-row items-center gap-2.5">
-                <ToggleSwitch
-                  checked={dnsUseHosts()}
-                  accessibilityLabel={t("settings.dnsUseHostsLabel")}
-                  onChange={(v) => dnsUseHosts.set(v)}
-                />
-                <Text class="text-xs font-medium text-foreground">
-                  {t("settings.dnsUseHostsLabel")}
-                </Text>
-              </View>
-            </If>
-          </View>
-
-          <TextField
-            label={t("settings.dnsDefaultNs")}
-            value={dnsDefaultNs()}
-            onChange={(v) => dnsDefaultNs.set(v)}
-            placeholder="223.5.5.5, 119.29.29.29"
-          />
-          <TextField
-            label={t("settings.dnsNameserver")}
-            value={dnsNameserver()}
-            onChange={(v) => dnsNameserver.set(v)}
-            placeholder="https://doh.pub/dns-query, https://dns.alidns.com/dns-query"
-          />
-          <TextField
-            label={t("settings.dnsFallback")}
-            value={dnsFallback()}
-            onChange={(v) => dnsFallback.set(v)}
-            placeholder="https://1.1.1.1/dns-query, https://dns.google/dns-query"
-          />
-          <TextField
-            label={t("settings.dnsFakeIpFilter")}
-            value={dnsFakeIpFilter()}
-            onChange={(v) => dnsFakeIpFilter.set(v)}
-            placeholder="*.lan, *.local, +.msftconnecttest.com"
-          />
-        </Scroll>
-
-        <View class="flex-row items-center justify-between gap-2 pt-1">
-          <ActionButton
-            label={t("settings.dnsResetDefault")}
-            size="sm"
-            onPress={resetDnsDraft}
-          />
-          <View class="flex-row items-center gap-2">
-            <ActionButton
-              label={t("common.cancel")}
-              onPress={() => showDnsModal.set(false)}
-            />
-            <ActionButton
-              label={t("settings.dnsSaveApply")}
-              variant="primary"
-              onPress={() => void saveDnsModal()}
-            />
-          </View>
-        </View>
-      </ModalDialog>
+      <DnsOverrideModal ctrl={ctrl} layout="desktop" />
     </View>
   );
 }

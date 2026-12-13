@@ -1,154 +1,30 @@
-import { Clipboard, computed, effect, platform, signal, Text, View } from "nsh";
+import { Clipboard, Text, View } from "nsh";
 import { DataTable } from "nsh/base";
-import type { DataTableColumn, DataTableSort } from "nsh/base";
 import { t } from "nsh/i18n";
-import { api, formatBytes } from "../api/native";
-import { openQuickRuleModal, showToast, supportsProcessRouting } from "../store/appStore";
-import type { TrafficRankItem, TrafficStatsReport } from "../types";
+import { formatBytes } from "../../api/native";
+import {
+  createTrafficController,
+  type GroupBy,
+  type RangeOption,
+  type TrafficTableRow,
+} from "../../features/traffic";
+import { openQuickRuleModal, showToast, supportsProcessRouting } from "../../store/appStore";
 import {
   ActionButton,
+  type ContextMenuEntry,
   EmptyState,
   MetricTile,
   openTableContextMenu,
   SegmentedControl,
   TextField,
-} from "../ui";
-import type { ContextMenuEntry } from "../ui";
+} from "../../ui";
 
-type RangeOption = "1" | "3" | "7";
-type GroupBy = "host" | "process";
-type SortKey = "total" | "download" | "upload" | "connections" | "name";
-
-interface TrafficTableRow {
-  rank: number;
-  name: string;
-  total: string;
-  download: string;
-  upload: string;
-  share: string;
-  connections: number;
-}
-
-const EMPTY_REPORT: TrafficStatsReport = {
-  rangeDays: 1,
-  groupBy: "host",
-  totalUpload: 0,
-  totalDownload: 0,
-  totalBytes: 0,
-  totalConnections: 0,
-  items: [],
-};
-
-export function TrafficScreen() {
-  const range = signal<RangeOption>("1");
-  const groupBy = signal<GroupBy>("host");
-  const query = signal("");
-  const sort = signal<DataTableSort | null>({ key: "total", direction: "descending" });
-  const report = signal<TrafficStatsReport>(EMPTY_REPORT);
-  const selectedName = signal<string | null>(null);
-  const loading = signal(false);
-  const isHostMode = () => !supportsProcessRouting || groupBy() === "host";
-
-  const fetchStats = async () => {
-    loading.set(true);
-    try {
-      const s = sort();
-      const sortKey = (s?.key as SortKey) || "total";
-      const descending = (s?.direction ?? "descending") === "descending";
-      const res = await api.trafficStats({
-        rangeDays: Number(range()) as 1 | 3 | 7,
-        groupBy: isHostMode() ? "host" : "process",
-        sortBy: sortKey,
-        descending,
-        query: query().trim(),
-      });
-      report.set(res);
-    } catch {
-      // ignore transient error
-    } finally {
-      loading.set(false);
-    }
-  };
-
-  effect(() => {
-    range();
-    groupBy();
-    query();
-    sort();
-    void fetchStats();
-  });
-
-  const columns = computed<DataTableColumn[]>(() => [
-    { key: "rank", title: t("traffic.colRank"), width: 52, align: "end" },
-    {
-      key: "name",
-      title: isHostMode() ? t("traffic.colHost") : t("traffic.colProcess"),
-      width: 280,
-      grow: 1,
-      sortable: true,
-    },
-    { key: "total", title: t("traffic.colTotal"), width: 112, align: "end", sortable: true },
-    { key: "download", title: t("traffic.colDownload"), width: 112, align: "end", sortable: true },
-    { key: "upload", title: t("traffic.colUpload"), width: 112, align: "end", sortable: true },
-    { key: "share", title: t("traffic.colShare"), width: 82, align: "end" },
-    {
-      key: "connections",
-      title: t("traffic.colConnections"),
-      width: 84,
-      align: "end",
-      sortable: true,
-    },
-  ]);
-
-  const rows = computed<TrafficTableRow[]>(() =>
-    report().items.map((item, i) => ({
-      rank: i + 1,
-      name: item.name,
-      total: formatBytes(item.total),
-      download: formatBytes(item.download),
-      upload: formatBytes(item.upload),
-      share: `${item.sharePct.toFixed(1)}%`,
-      connections: item.connections,
-    })),
-  );
-
-  const selectedItem = computed<TrafficRankItem | null>(() => {
-    const name = selectedName();
-    if (!name) return null;
-    return report().items.find((i) => i.name === name) ?? null;
-  });
-
-  const selectedRowIndex = computed(() => {
-    const name = selectedName();
-    if (!name) return -1;
-    return report().items.findIndex((i) => i.name === name);
-  });
-
-  const handleClear = async () => {
-    await api.clearTrafficStats();
-    selectedName.set(null);
-    await fetchStats();
-    showToast(t("traffic.statsCleared"), "info");
-  };
-
-  const copyRuleSnippet = async (action: "DIRECT" | "REJECT") => {
-    const item = selectedItem();
-    if (!item) return;
-    const rule = isHostMode()
-      ? `DOMAIN-SUFFIX,${item.name},${action}`
-      : `PROCESS-NAME,${item.name},${action}`;
-    await Clipboard.writeText(rule);
-    showToast(t("traffic.ruleCopied", { rule }), "success");
-  };
+export function TrafficPage() {
+  const ctrl = createTrafficController();
 
   return (
     <View class="flex-1 min-h-0 border-t border-border">
-      {/* Filter Bar */}
-      <View
-        class={`min-h-12 py-2 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border ${
-          platform.desktop ? "px-6" : "px-4"
-        }`}
-      >
+      <View class="min-h-12 py-2 px-6 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border">
         <View class="flex-row items-center gap-2.5 flex-wrap">
           <SegmentedControl<RangeOption>
             compact
@@ -157,10 +33,10 @@ export function TrafficScreen() {
               { value: "3", label: t("traffic.range3d") },
               { value: "7", label: t("traffic.range7d") },
             ]}
-            value={range}
+            value={ctrl.range}
             onChange={(v) => {
-              selectedName.set(null);
-              range.set(v);
+              ctrl.selectedName.set(null);
+              ctrl.range.set(v);
             }}
           />
 
@@ -171,10 +47,10 @@ export function TrafficScreen() {
                 { value: "host", label: t("traffic.byHost") },
                 { value: "process", label: t("traffic.byProcess") },
               ]}
-              value={groupBy}
+              value={ctrl.groupBy}
               onChange={(v) => {
-                selectedName.set(null);
-                groupBy.set(v);
+                ctrl.selectedName.set(null);
+                ctrl.groupBy.set(v);
               }}
             />
           </If>
@@ -183,8 +59,8 @@ export function TrafficScreen() {
         <View class="flex-row items-center gap-2 flex-1 justify-end">
           <TextField
             search
-            value={query()}
-            onChange={(v) => query.set(v)}
+            value={ctrl.query()}
+            onChange={(v) => ctrl.query.set(v)}
             placeholder={
               supportsProcessRouting
                 ? t("traffic.searchPlaceholder")
@@ -196,45 +72,43 @@ export function TrafficScreen() {
             label={t("common.refresh")}
             icon="refresh"
             size="sm"
-            busy={loading()}
-            onPress={() => void fetchStats()}
+            busy={ctrl.loading()}
+            onPress={() => void ctrl.fetchStats(false)}
           />
           <ActionButton
             label={t("traffic.clearStats")}
             variant="danger"
             size="sm"
-            onPress={() => void handleClear()}
+            onPress={() => void ctrl.handleClear()}
           />
         </View>
       </View>
 
-      {/* Summary Metric Strip */}
-      <View
-        class={`${platform.desktop ? "px-6" : "px-4"} py-3 flex-row flex-wrap gap-3 border-b border-border bg-card/35`}
-      >
+      <View class="px-6 py-3 flex-row flex-wrap gap-3 border-b border-border bg-card/35">
         <MetricTile
           label={t("traffic.summaryTotal")}
-          value={formatBytes(report().totalBytes)}
-          sub={t("traffic.summaryConnections", { count: report().totalConnections })}
+          value={formatBytes(ctrl.report().totalBytes)}
+          sub={t("traffic.summaryConnections", {
+            count: ctrl.report().totalConnections,
+          })}
           icon="barChart"
         />
         <MetricTile
           label={t("traffic.summaryDownload")}
-          value={formatBytes(report().totalDownload)}
+          value={formatBytes(ctrl.report().totalDownload)}
           icon="arrowDown"
         />
         <MetricTile
           label={t("traffic.summaryUpload")}
-          value={formatBytes(report().totalUpload)}
+          value={formatBytes(ctrl.report().totalUpload)}
           icon="arrowUp"
         />
       </View>
 
-      {/* Sortable Ranking DataTable */}
       <View class="flex-1 min-h-0">
         <DataTable<TrafficTableRow>
-          columns={columns()}
-          data={rows()}
+          columns={ctrl.columns()}
+          data={ctrl.rows()}
           stripe
           resizableColumns
           rowSelectable
@@ -242,19 +116,21 @@ export function TrafficScreen() {
           rowHeight={30}
           headerHeight={32}
           fontSize={12}
-          sort={sort()}
-          selection={selectedRowIndex() >= 0 ? { row: selectedRowIndex() } : null}
-          onSortChange={({ sort: next }) => sort.set(next)}
+          sort={ctrl.sort()}
+          selection={
+            ctrl.selectedRowIndex() >= 0 ? { row: ctrl.selectedRowIndex() } : null
+          }
+          onSortChange={({ sort: next }) => ctrl.sort.set(next)}
           onRowPress={({ row }) => {
-            const item = report().items[row];
-            if (item) selectedName.set(item.name);
+            const item = ctrl.report().items[row];
+            if (item) ctrl.selectedName.set(item.name);
           }}
           onContextMenu={({ row, x, y }) => {
             if (row == null) return;
-            const item = report().items[row];
+            const item = ctrl.report().items[row];
             if (!item) return;
-            selectedName.set(item.name);
-            const isHost = isHostMode();
+            ctrl.selectedName.set(item.name);
+            const isHost = ctrl.isHostMode();
             const menuItems: ContextMenuEntry[] = isHost
               ? [
                   {
@@ -263,7 +139,10 @@ export function TrafficScreen() {
                     label: t("contextMenu.addRuleDomainSuffix"),
                     icon: "plus",
                     onSelect: () =>
-                      openQuickRuleModal({ ruleType: "DOMAIN-SUFFIX", payload: item.name }),
+                      openQuickRuleModal({
+                        ruleType: "DOMAIN-SUFFIX",
+                        payload: item.name,
+                      }),
                   },
                   {
                     type: "item",
@@ -314,7 +193,10 @@ export function TrafficScreen() {
                     label: t("contextMenu.addRuleProcess"),
                     icon: "plus",
                     onSelect: () =>
-                      openQuickRuleModal({ ruleType: "PROCESS-NAME", payload: item.name }),
+                      openQuickRuleModal({
+                        ruleType: "PROCESS-NAME",
+                        payload: item.name,
+                      }),
                   },
                   { type: "separator", id: "sep-quick" },
                   {
@@ -354,10 +236,10 @@ export function TrafficScreen() {
           }}
           onSelectionChange={({ selection }) => {
             if (selection && typeof selection.row === "number") {
-              const item = report().items[selection.row];
-              if (item) selectedName.set(item.name);
+              const item = ctrl.report().items[selection.row];
+              if (item) ctrl.selectedName.set(item.name);
             } else {
-              selectedName.set(null);
+              ctrl.selectedName.set(null);
             }
           }}
           classes={{
@@ -386,16 +268,15 @@ export function TrafficScreen() {
         />
       </View>
 
-      {/* Quick Rule-Helper Action Bar when a Host / Process row is selected */}
-      <If when={selectedItem()}>
+      <If when={ctrl.selectedItem()}>
         {(item) => (
-          <View
-            class={`border-t border-border bg-card ${platform.desktop ? "px-6" : "px-4"} py-3 flex-row items-center justify-between gap-3 flex-wrap`}
-          >
+          <View class="border-t border-border bg-card px-6 py-3 flex-row items-center justify-between gap-3 flex-wrap">
             <View class="gap-0.5 flex-1 min-w-[200px]">
               <Text class="text-[13px] font-semibold text-foreground">{item().name}</Text>
               <Text class="text-xs text-muted-foreground tabular-nums">
-                {t("traffic.colTotal")} {formatBytes(item().total)} ({item().sharePct.toFixed(1)}%) · ↓ {formatBytes(item().download)} · ↑ {formatBytes(item().upload)} · {t("traffic.summaryConnections", { count: item().connections })}
+                {t("traffic.colTotal")} {formatBytes(item().total)} ({item().sharePct.toFixed(1)}
+                %) · ↓ {formatBytes(item().download)} · ↑ {formatBytes(item().upload)} ·{" "}
+                {t("traffic.summaryConnections", { count: item().connections })}
               </Text>
             </View>
             <View class="flex-row items-center gap-2 flex-wrap">
@@ -406,31 +287,21 @@ export function TrafficScreen() {
                 size="sm"
                 onPress={() =>
                   openQuickRuleModal({
-                    ruleType: isHostMode() ? "DOMAIN-SUFFIX" : "PROCESS-NAME",
+                    ruleType: ctrl.isHostMode() ? "DOMAIN-SUFFIX" : "PROCESS-NAME",
                     payload: item().name,
                   })
                 }
               />
-              <If when={!platform.desktop && isHostMode()}>
-                <ActionButton
-                  label={t("contextMenu.copyHost")}
-                  size="sm"
-                  onPress={() => {
-                    void Clipboard.writeText(item().name);
-                    showToast(t("contextMenu.copied", { value: item().name }), "info");
-                  }}
-                />
-              </If>
               <ActionButton
                 label={t("traffic.copyRuleDirect")}
                 size="sm"
-                onPress={() => void copyRuleSnippet("DIRECT")}
+                onPress={() => void ctrl.copyRuleSnippet("DIRECT")}
               />
               <ActionButton
                 label={t("traffic.copyRuleReject")}
                 variant="danger"
                 size="sm"
-                onPress={() => void copyRuleSnippet("REJECT")}
+                onPress={() => void ctrl.copyRuleSnippet("REJECT")}
               />
             </View>
           </View>
