@@ -53,7 +53,9 @@ export function CustomRulesCard(props: { ctrl: RulesController }) {
                     <View class="flex-1 gap-0.5">
                       <View class="flex-row items-center gap-2 flex-wrap">
                         <StatusPill label={r().ruleType} tone="neutral" />
-                        <Text class="text-xs font-semibold text-foreground">{r().payload}</Text>
+                        <Text class="text-xs font-semibold text-foreground">
+                          {r().ruleType === "MATCH" ? t("rules.globalFallback") : r().payload}
+                        </Text>
                         <StatusPill label={r().target} tone={ruleProxyTone(r().target)} />
                         <If when={isUnsupported()}>
                           <StatusPill label={t("customRules.unsupportedOnDevice")} tone="warning" />

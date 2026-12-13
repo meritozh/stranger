@@ -6,6 +6,8 @@ import type {
   ConnectionItem,
   CoreStatus,
   CustomNodeMeta,
+  CustomProxyGroup,
+  CustomProxyProvider,
   CustomRule,
   DnsOverrideConfig,
   MergePlanState,
@@ -120,6 +122,8 @@ export const profiles = signal<ProfileMeta[]>([]);
 export const activeProfileId = signal<string | null>(null);
 export const overrides = signal<OverrideMeta[]>([]);
 export const customNodes = signal<CustomNodeMeta[]>([]);
+export const customProviders = signal<CustomProxyProvider[]>([]);
+export const customGroups = signal<CustomProxyGroup[]>([]);
 export const customRules = signal<CustomRule[]>([]);
 export const mergePlanState = signal<MergePlanState | null>(null);
 export const quickRuleDraft = signal<QuickRuleDraft | null>(null);
@@ -130,6 +134,24 @@ export async function refreshMergePlan() {
     mergePlanState.set(res);
   } catch {
     // Ignore if no profiles exist yet
+  }
+}
+
+export async function refreshCustomGroups() {
+  try {
+    const res = await api.listCustomGroups();
+    customGroups.set(res.groups);
+  } catch {
+    // Ignore transient failures
+  }
+}
+
+export async function refreshCustomProviders() {
+  try {
+    const res = await api.listCustomProviders();
+    customProviders.set(res.providers);
+  } catch {
+    // Ignore transient failures
   }
 }
 
@@ -177,11 +199,13 @@ export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
 
 export async function refreshStatusAndSettings() {
   try {
-    const [cfg, profRes, ovrRes, nodesRes, crRes, mpRes] = await Promise.all([
+    const [cfg, profRes, ovrRes, nodesRes, cpRes, cgRes, crRes, mpRes] = await Promise.all([
       api.getSettings(),
       api.listProfiles(),
       api.listOverrides(),
       api.listCustomNodes(),
+      api.listCustomProviders().catch(() => null),
+      api.listCustomGroups().catch(() => null),
       api.listCustomRules(),
       api.getMergePlan().catch(() => null),
     ]);
@@ -191,6 +215,8 @@ export async function refreshStatusAndSettings() {
       activeProfileId.set(profRes.activeProfileId);
       overrides.set(ovrRes.overrides);
       customNodes.set(nodesRes.nodes);
+      if (cpRes) customProviders.set(cpRes.providers);
+      if (cgRes) customGroups.set(cgRes.groups);
       customRules.set(crRes.rules);
       if (mpRes) mergePlanState.set(mpRes);
     });

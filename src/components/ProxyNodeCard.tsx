@@ -62,10 +62,19 @@ export function ProxyNodeCard(props: {
         </If>
       </View>
       <View class="flex-row items-center justify-between gap-2">
-        <Text class="flex-1 min-w-0 line-clamp-1 text-[11px] text-muted-foreground">
-          {raw()?.type ?? "Proxy"}
-          {raw()?.server ? ` · ${raw()?.server}` : ""}
-        </Text>
+        <View class="flex-1 min-w-0">
+          <Text class="line-clamp-1 text-[11px] text-muted-foreground">
+            {raw()?.type ?? "Proxy"}
+            {raw()?.server ? ` · ${raw()?.server}` : ""}
+          </Text>
+          <If when={raw()?.dialerProxy}>
+            {(dp) => (
+              <Text class="line-clamp-1 text-[10px] text-primary">
+                {t("proxies.viaRelay", { proxy: dp() })}
+              </Text>
+            )}
+          </If>
+        </View>
         <If when={proxiesSource() === "live"}>
           <Button
             onPress={() => void testSingleNodeDelay(props.nodeName())}

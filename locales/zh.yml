@@ -78,6 +78,7 @@ common:
   save: 保存
   delete: 删除
   enable: 启用
+  edit: 编辑
   update: 更新
   editYaml: 编辑 YAML
   moveUp: 上移
@@ -181,6 +182,7 @@ proxies:
   testSpeed: 测速
   sourceConfig: 配置解析 · 离线预选
   sourceLive: 内核实时
+  viaRelay: "中继入口: %{proxy}"
 
 profiles:
   tabProfiles: "配置文件 (%{count})"
@@ -447,6 +449,7 @@ customRules:
   typeKeyword: 关键词
   typeProcess: 进程名
   typeIp: IP 网段
+  typeMatch: 全局兜底 (MATCH)
   payloadLabel: 匹配内容 *
   payloadPlaceholderDomain: 例如 openai.com 或 apple.com
   payloadPlaceholderProcess: 例如 Cursor、Safari 或 Telegram
@@ -482,16 +485,20 @@ mergePlan:
   noneSelected: 未选择
   secGeneralTitle: "1. 基础配置 (general)"
   secGeneralSub: 决定 DNS、嗅探、GeoData 等基础网络参数来源（单选）
-  secProxiesTitle: "2. 代理节点 (proxies)"
-  secProxiesSub: 勾选要聚合进统一节点池的来源，重名节点自动加来源前缀去重（多选）
+  secProxiesTitle: "2. 代理与代理集 (proxies & proxy-providers)"
+  secProxiesSub: 选择要合并的节点来源，并可添加独立隔离的 proxy-provider（可选 override.dialer-proxy 链式出口）
   secGroupsTitle: "3. 策略组 (proxy-groups)"
-  secGroupsSub: 选择提供策略组定义的配置文件，上方聚合的节点会自动注入策略组（多选）
+  secGroupsSub: 自由组装自己的 mihomo 原生策略组（支持正则筛选与引用），也可随时停用第三方订阅自带的策略组
   secRulesTitle: "4. 分流规则 (rules)"
   secRulesSub: 按从上到下的优先级合并多个规则来源，兜底 MATCH 规则自动置于末尾（多选可排序）
   secOverridesTitle: "5. YAML 覆写补丁 (overrides)"
-  secOverridesSub: 在上述四个 Section 合并完成后，按顺序叠加已启用的 YAML 覆写
+  secOverridesSub: 在上述配置合并完成后，按顺序叠加已启用的 YAML 覆写
   sourceCustomNodes: 自建节点池
   sourceCustomNodesDesc: "%{enabled} / %{total} 个已启用自建节点"
+  sourceCustomProviders: 自定义代理集 (proxy-providers)
+  sourceCustomProvidersDesc: "%{enabled} / %{total} 个已启用代理集"
+  sourceCustomGroups: 自定义策略组
+  sourceCustomGroupsDesc: "%{enabled} / %{total} 个已启用自组策略组"
   sourceCustomRules: 自定义分流规则
   sourceCustomRulesDesc: "%{enabled} / %{total} 条已启用可视化规则"
   sourceProfileMeta: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则"
@@ -501,6 +508,77 @@ mergePlan:
   activePriority: "优先级 #%{rank}"
   overridesEnabledCount: "当前已启用 %{count} 条覆写"
   overridesManageBtn: 管理覆写
+customGroups:
+  createBtn: 新建策略组
+  modalCreateTitle: 新建自定义策略组
+  modalEditTitle: 编辑自定义策略组
+  modalSub: 编译为 mihomo 原生 proxy-groups YAML（include-all-proxies / filter / use / proxies）
+  nameLabel: 策略组名称 *
+  namePlaceholder: 例如 PROXY 或 HK-Auto
+  typeLabel: 策略组类型
+  typeSelect: 手动选择 (select)
+  typeUrlTest: 自动测速 (url-test)
+  typeFallback: 故障切换 (fallback)
+  typeLoadBalance: 负载均衡 (load-balance)
+  memberModeLabel: 成员来源模式
+  modeIncludeAllProxies: 全部代理节点 (include-all-proxies)
+  modeIncludeAll: 全部节点与集合 (include-all)
+  modeProviders: 引用代理集合 (use)
+  modeManual: 手动指定成员 (proxies)
+  filterLabel: 包含正则 (filter)
+  excludeFilterLabel: 排除正则 (exclude-filter)
+  filterHint: 由 mihomo 内核原生按正则筛选（例如 (?i)香港|HK）
+  providersLabel: 选择或输入 proxy-provider 名称
+  providersPlaceholder: 输入 provider 名称（逗号分隔）
+  addBtn: 添加
+  proxiesRequiredTitle: 策略组成员 (proxies) *
+  proxiesExtraTitle: 附加显式成员（可选，例如 DIRECT / 子策略组）
+  proxiesHint: 点击下方标签快速加入或从上方已选标签点 × 移除
+  manualProxyPlaceholder: 手动输入节点或策略组名
+  searchNodesPlaceholder: 搜索可用节点…
+  probeSectionTitle: 自动测速参数
+  testUrlLabel: 测速地址 (url)
+  intervalLabel: 测速间隔（秒）
+  toleranceLabel: 容差阈值 (ms)
+  saveGroup: 保存并生效
+  savedToast: 自定义策略组已保存并重新编译配置
+  enabledToast: 已启用策略组
+  disabledToast: 已停用策略组
+  deletedToast: 已删除策略组
+  manualCount: "%{count} 个手动成员"
+customProviders:
+  createBtn: 新建代理集
+  modalCreateTitle: 新建代理集 (proxy-provider)
+  modalEditTitle: 编辑代理集 (proxy-provider)
+  modalSub: 编译为 mihomo 原生 proxy-providers YAML（不混入其他订阅策略组）
+  nameLabel: 代理集标识 (key) *
+  namePlaceholder: 例如 airport-tokyo
+  sourceKindLabel: 节点来源类型
+  sourceHttp: 订阅链接
+  sourceProfile: 配置文件
+  sourceCustomNodes: 自建节点
+  urlLabel: 订阅 URL *
+  hideUrl: 隐藏
+  showUrl: 显示
+  urlHint: 仅本地保存并由 mihomo 定时拉取，列表默认脱敏显示
+  intervalLabel: 刷新间隔（秒）
+  proxyLabel: 拉取代理
+  profileLabel: 选择配置文件 *
+  noProfilesAvailable: 暂无可选配置文件
+  customNodesLabel: 选择自建节点
+  noCustomNodesAvailable: 暂无已启用的自建节点
+  customNodesHint: 不勾选具体节点时，将默认包含全部已启用的自建节点
+  overrideTitle: "mihomo override（链式与前缀）"
+  dialerProxyLabel: 中继入口 (dialer-proxy)
+  dialerProxyPlaceholder: 可选，例如 HK-Relay
+  dialerProxyChipsHint: 点击快速填入已有或自定义的策略组名（再点可清空）
+  prefixLabel: 节点名称前缀 (additional-prefix)
+  prefixPlaceholder: "可选，例如 东京 · "
+  saveBtn: 保存并生效
+  savedToast: 自定义代理集已保存并重新编译配置
+  enabledToast: 已启用代理集
+  disabledToast: 已停用代理集
+  deletedToast: 已删除代理集并清理缓存
 contextMenu:
   addRuleDomainSuffix: 按域名后缀添加规则…
   addRuleDomain: 按精确域名添加规则…

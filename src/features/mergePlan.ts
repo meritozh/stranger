@@ -2,7 +2,9 @@ import { computed, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
+  customGroups,
   customNodes,
+  customProviders,
   customRules,
   mergePlanState,
   overrides,
@@ -18,7 +20,7 @@ import { animateLayout } from "../ui";
 const EMPTY_RESOLVED: ResolvedMergePlan = {
   generalSource: null,
   proxiesSources: [],
-  groupsSources: [],
+  groupsSources: ["custom_groups"],
   rulesSources: ["custom_rules"],
   applyOverrides: true,
   isCustom: false,
@@ -47,6 +49,8 @@ export function createMergePlanController() {
   });
 
   const enabledCustomNodes = computed(() => customNodes().filter((n) => n.enabled).length);
+  const enabledCustomProviders = computed(() => customProviders().filter((p) => p.enabled).length);
+  const enabledCustomGroups = computed(() => customGroups().filter((g) => g.enabled).length);
   const enabledCustomRules = computed(() => customRules().filter((r) => r.enabled).length);
   const enabledOverrides = computed(() => overrides().filter((o) => o.enabled));
 
@@ -104,13 +108,17 @@ export function createMergePlanController() {
     void commitPlan(next);
   };
 
-  const toggleGroupsSource = (profileId: string, enabled: boolean) => {
+  const toggleGroupsSource = (sourceId: string, enabled: boolean) => {
     const next = currentExplicitPlan();
     const list = [...(next.groupsSources ?? resolved().groupsSources)];
-    const idx = list.indexOf(profileId);
-    if (enabled && idx < 0) list.push(profileId);
+    const idx = list.indexOf(sourceId);
+    if (enabled && idx < 0) {
+      if (sourceId === "custom_groups") list.unshift(sourceId);
+      else list.push(sourceId);
+    }
     if (!enabled && idx >= 0) list.splice(idx, 1);
     next.groupsSources = list;
+    if (sourceId === "custom_groups") animateLayout("ease");
     void commitPlan(next);
   };
 
@@ -170,6 +178,8 @@ export function createMergePlanController() {
     summary,
     generalName,
     enabledCustomNodes,
+    enabledCustomProviders,
+    enabledCustomGroups,
     enabledCustomRules,
     enabledOverrides,
     orderedRuleSources,

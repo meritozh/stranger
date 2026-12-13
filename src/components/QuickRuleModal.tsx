@@ -26,14 +26,16 @@ export function QuickRuleModal(props: { layout: "desktop" | "mobile" }) {
           onChange={(v) => ctrl.ruleType.set(v)}
           widthClass={isDesktop() ? "w-36" : "w-full"}
         />
-        <View class={isDesktop() ? "flex-1 min-w-0" : "w-full"}>
-          <TextField
-            label={t("customRules.payloadLabel")}
-            value={ctrl.payloadText()}
-            onChange={(v) => ctrl.payloadText.set(v)}
-            placeholder={ctrl.payloadPlaceholder()}
-          />
-        </View>
+        <If when={ctrl.ruleType() !== "MATCH"}>
+          <View class={isDesktop() ? "flex-1 min-w-0" : "w-full"}>
+            <TextField
+              label={t("customRules.payloadLabel")}
+              value={ctrl.payloadText()}
+              onChange={(v) => ctrl.payloadText.set(v)}
+              placeholder={ctrl.payloadPlaceholder()}
+            />
+          </View>
+        </If>
       </View>
 
       <TextField

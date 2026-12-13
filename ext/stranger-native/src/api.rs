@@ -1,4 +1,7 @@
-use crate::{config_merge, custom_nodes, custom_rules, log_store, mihomo_client, models::*, storage, toolbox, traffic_stats};
+use crate::{
+    config_merge, custom_groups, custom_nodes, custom_providers, custom_rules, log_store,
+    mihomo_client, models::*, storage, toolbox, traffic_stats,
+};
 use serde_json::{json, Value};
 use std::time::Duration;
 
@@ -81,16 +84,108 @@ fn fetch_remote_profile(url: &str) -> Result<(String, Option<SubscriptionInfo>, 
     Ok((body, sub_info, suggested_name))
 }
 
+fn spawn_restore_proxy_selections(settings: AppSettings) {
+    if settings.selected_proxies.is_empty() {
+        return;
+    }
+
+    std::thread::spawn(move || {
+        let mut reachable = false;
+        for _ in 0..20 {
+            if mihomo_client::get_version(&settings).is_some() {
+                reachable = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        if !reachable {
+            return;
+        }
+
+        let mut pending: Vec<(String, String)> = settings
+            .selected_proxies
+            .iter()
+            .filter(|(grp, node)| !grp.trim().is_empty() && !node.trim().is_empty())
+            .map(|(g, n)| (g.clone(), n.clone()))
+            .collect();
+
+        for attempt in 0..6 {
+            let mut next_pending = Vec::new();
+            for (grp, node) in pending {
+                let p = format!("/proxies/{}", mihomo_client::percent_encode(&grp));
+                if mihomo_client::put_json(&settings, &p, json!({ "name": node })).is_err() {
+                    next_pending.push((grp, node));
+                }
+            }
+            if next_pending.is_empty() || attempt == 5 {
+                break;
+            }
+            pending = next_pending;
+            std::thread::sleep(Duration::from_millis(600));
+        }
+    });
+}
+
+fn profile_affects_runtime(settings: &AppSettings, profile_id: &str) -> bool {
+    if settings.active_profile_id.as_deref() == Some(profile_id) {
+        return true;
+    }
+    let profiles = storage::load_profiles();
+    if profiles
+        .iter()
+        .any(|p| p.id == profile_id && p.merge_nodes)
+    {
+        return true;
+    }
+    let resolved = config_merge::resolve_merge_plan(settings, &profiles);
+    if resolved.general_source.as_deref() == Some(profile_id)
+        || resolved.proxies_sources.iter().any(|id| id == profile_id)
+        || resolved.groups_sources.iter().any(|id| id == profile_id)
+        || resolved.rules_sources.iter().any(|id| id == profile_id)
+    {
+        return true;
+    }
+    custom_providers::load_providers().into_iter().any(|p| {
+        p.enabled && p.profile_id.as_deref().map(str::trim) == Some(profile_id)
+    })
+}
+
+fn build_merge_plan_response(settings: &AppSettings) -> Value {
+    let profiles = storage::load_profiles();
+    let resolved = config_merge::resolve_merge_plan(settings, &profiles);
+    let preview = config_merge::render_runtime_config(settings).ok();
+    json!({
+        "plan": settings.merge_plan,
+        "resolved": resolved,
+        "summary": {
+            "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
+            "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
+            "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
+            "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
+        }
+    })
+}
+
 fn apply_config_if_running(settings: &AppSettings) -> Result<(), String> {
     let _ = config_merge::write_runtime_config(settings)?;
     if settings.controller_mode == "local" {
-        if mihomo_client::get_version(settings).is_some() {
+        let reachable = mihomo_client::get_version(settings).is_some();
+        if reachable {
             let cfg_path = storage::runtime_config_path().to_string_lossy().to_string();
             let _ = mihomo_client::reload_config_file(settings, &cfg_path);
         }
         #[cfg(any(target_os = "macos", target_os = "ios"))]
-        if crate::apple_runtime::is_vpn_running() {
+        let tunnel_running = if crate::apple_runtime::is_vpn_running() {
             let _ = crate::apple_runtime::send_reload_message();
+            true
+        } else {
+            false
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        let tunnel_running = false;
+
+        if reachable || tunnel_running {
+            spawn_restore_proxy_selections(settings.clone());
         }
     }
     Ok(())
@@ -123,22 +218,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     crate::apple_runtime::start_tunnel(&settings)?;
                 }
                 mihomo_client::ensure_telemetry_collectors(&settings);
-                let saved_sel = settings.selected_proxies.clone();
-                let s_clone = settings.clone();
-                if !saved_sel.is_empty() {
-                    std::thread::spawn(move || {
-                        for _ in 0..15 {
-                            if mihomo_client::get_version(&s_clone).is_some() {
-                                for (grp, node) in &saved_sel {
-                                    let p = format!("/proxies/{}", mihomo_client::percent_encode(grp));
-                                    let _ = mihomo_client::put_json(&s_clone, &p, json!({ "name": node }));
-                                }
-                                break;
-                            }
-                            std::thread::sleep(Duration::from_millis(250));
-                        }
-                    });
-                }
+                spawn_restore_proxy_selections(settings.clone());
             }
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
@@ -274,9 +354,27 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             if let Ok(proxies) = mihomo_client::get_json(&settings, "/proxies", 3) {
                 let providers = mihomo_client::get_json(&settings, "/providers/proxies", 3)
                     .unwrap_or_else(|_| json!({ "providers": {} }));
+                let mut proxies_val = proxies.get("proxies").cloned().unwrap_or_else(|| json!({}));
+                let static_dialer = config_merge::extract_static_dialer_map(&settings);
+                if let Some(obj) = proxies_val.as_object_mut() {
+                    for (name, node_val) in obj.iter_mut() {
+                        if let Some(node_obj) = node_val.as_object_mut() {
+                            if let Some(dp) = node_obj
+                                .get("dialer-proxy")
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.is_empty())
+                                .map(|s| s.to_string())
+                            {
+                                node_obj.insert("dialerProxy".into(), json!(dp));
+                            } else if let Some(dp) = static_dialer.get(name) {
+                                node_obj.insert("dialerProxy".into(), json!(dp));
+                            }
+                        }
+                    }
+                }
                 json!({
                     "source": "live",
-                    "proxies": proxies.get("proxies").cloned().unwrap_or_else(|| json!({})),
+                    "proxies": proxies_val,
                     "providers": providers.get("providers").cloned().unwrap_or_else(|| json!({})),
                 })
             } else {
@@ -495,7 +593,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             item.group_count = g;
             item.rule_count = r;
             storage::save_profiles(&list)?;
-            if settings.active_profile_id.as_deref() == Some(id) {
+            if profile_affects_runtime(&settings, id) {
                 let _ = apply_config_if_running(&settings);
             }
             json!({ "profiles": list, "activeProfileId": settings.active_profile_id })
@@ -532,7 +630,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 p.rule_count = r;
             }
             storage::save_profiles(&list)?;
-            if settings.active_profile_id.as_deref() == Some(id) {
+            if profile_affects_runtime(&settings, id) {
                 let _ = apply_config_if_running(&settings);
             }
             json!({ "ok": true, "profiles": list })
@@ -637,17 +735,21 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             if config_merge::is_process_rule_type(&rule_type) {
                 return Err("iOS 沙盒不支持按进程分流规则，请改用域名或 IP 规则".into());
             }
-            let r_payload = payload
-                .get("payload")
-                .and_then(|v| v.as_str())
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .ok_or({
-                    #[cfg(target_os = "ios")]
-                    { "请输入匹配内容（域名 / IP）" }
-                    #[cfg(not(target_os = "ios"))]
-                    { "请输入匹配内容（域名 / 进程名 / IP）" }
-                })?;
+            let r_payload = if rule_type == "MATCH" {
+                ""
+            } else {
+                payload
+                    .get("payload")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .ok_or({
+                        #[cfg(target_os = "ios")]
+                        { "请输入匹配内容（域名 / IP）" }
+                        #[cfg(not(target_os = "ios"))]
+                        { "请输入匹配内容（域名 / 进程名 / IP）" }
+                    })?
+            };
             let target = payload
                 .get("target")
                 .and_then(|v| v.as_str())
@@ -730,59 +832,237 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             json!({ "rules": list })
         }
 
-        // ---- Section-Based Config Merge Plan ----
-        "/merge-plan/get" => {
-            let profiles = storage::load_profiles();
-            let resolved = config_merge::resolve_merge_plan(&settings, &profiles);
-            let preview = config_merge::render_runtime_config(&settings).ok();
-            json!({
-                "plan": settings.merge_plan,
-                "resolved": resolved,
-                "summary": {
-                    "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
-                    "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
-                    "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
-                    "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
-                }
-            })
+        // ---- Custom Proxy Groups (Self-Assembled mihomo proxy-groups) ----
+        "/custom-groups/list" => {
+            json!({ "groups": custom_groups::load_groups() })
         }
+        "/custom-groups/save" => {
+            let mut group: custom_groups::CustomProxyGroup =
+                serde_json::from_value(payload).map_err(|e| format!("策略组参数无效: {e}"))?;
+            group.name = group.name.trim().to_string();
+            group.group_type = group.group_type.trim().to_ascii_lowercase();
+            if group.group_type.is_empty() {
+                group.group_type = "select".into();
+            }
+            group.member_mode = group.member_mode.trim().to_string();
+            if group.member_mode.is_empty() {
+                group.member_mode = "include_all_proxies".into();
+            }
+            group.proxies = group
+                .proxies
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            group.use_providers = group
+                .use_providers
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            group.filter = group.filter.trim().to_string();
+            group.exclude_filter = group.exclude_filter.trim().to_string();
+            group.test_url = group.test_url.trim().to_string();
+            if group.interval == 0 {
+                group.interval = 300;
+            }
+            group.updated_at = storage::now_secs();
+
+            custom_groups::validate_group_input(&group)?;
+
+            let mut list = custom_groups::load_groups();
+            let is_new = group.id.trim().is_empty();
+            if is_new {
+                group.id = storage::generate_id("grp");
+                group.order = list.iter().map(|g| g.order).max().unwrap_or(-1) + 1;
+                list.push(group.clone());
+            } else if let Some(existing) = list.iter_mut().find(|g| g.id == group.id) {
+                group.order = existing.order;
+                *existing = group.clone();
+            } else {
+                group.order = list.iter().map(|g| g.order).max().unwrap_or(-1) + 1;
+                list.push(group.clone());
+            }
+            custom_groups::save_groups(&list)?;
+
+            if is_new {
+                if let Some(ref mut gs) = settings.merge_plan.groups_sources {
+                    if !gs.iter().any(|s| s == "custom_groups") {
+                        gs.insert(0, "custom_groups".to_string());
+                        storage::save_settings(&settings)?;
+                    }
+                }
+            }
+
+            let _ = apply_config_if_running(&settings);
+            json!({ "group": group, "groups": list })
+        }
+        "/custom-groups/toggle" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let enabled = payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or("缺少 enabled")?;
+            let mut list = custom_groups::load_groups();
+            if let Some(g) = list.iter_mut().find(|g| g.id == id) {
+                g.enabled = enabled;
+                g.updated_at = storage::now_secs();
+            }
+            custom_groups::save_groups(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "groups": list })
+        }
+        "/custom-groups/move" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let dir = payload.get("direction").and_then(|v| v.as_str()).unwrap_or("up");
+            let mut list = custom_groups::load_groups();
+            if let Some(idx) = list.iter().position(|g| g.id == id) {
+                let target = if dir == "up" && idx > 0 {
+                    Some(idx - 1)
+                } else if dir == "down" && idx + 1 < list.len() {
+                    Some(idx + 1)
+                } else {
+                    None
+                };
+                if let Some(t) = target {
+                    list.swap(idx, t);
+                    for (i, g) in list.iter_mut().enumerate() {
+                        g.order = i as i32;
+                    }
+                    custom_groups::save_groups(&list)?;
+                    let _ = apply_config_if_running(&settings);
+                }
+            }
+            json!({ "groups": list })
+        }
+        "/custom-groups/delete" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let mut list = custom_groups::load_groups();
+            list.retain(|g| g.id != id);
+            for (i, g) in list.iter_mut().enumerate() {
+                g.order = i as i32;
+            }
+            custom_groups::save_groups(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "groups": list })
+        }
+
+        // ---- Section-Based Config Merge Plan ----
+        "/merge-plan/get" => build_merge_plan_response(&settings),
         "/merge-plan/save" => {
             let new_plan: MergePlan =
                 serde_json::from_value(payload).map_err(|e| format!("合并编排参数无效: {e}"))?;
             settings.merge_plan = new_plan;
             storage::save_settings(&settings)?;
             let _ = apply_config_if_running(&settings);
-            let profiles = storage::load_profiles();
-            let resolved = config_merge::resolve_merge_plan(&settings, &profiles);
-            let preview = config_merge::render_runtime_config(&settings).ok();
-            json!({
-                "plan": settings.merge_plan,
-                "resolved": resolved,
-                "summary": {
-                    "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
-                    "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
-                    "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
-                    "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
-                }
-            })
+            build_merge_plan_response(&settings)
         }
         "/merge-plan/reset" => {
             settings.merge_plan = MergePlan::default();
             storage::save_settings(&settings)?;
             let _ = apply_config_if_running(&settings);
-            let profiles = storage::load_profiles();
-            let resolved = config_merge::resolve_merge_plan(&settings, &profiles);
-            let preview = config_merge::render_runtime_config(&settings).ok();
-            json!({
-                "plan": settings.merge_plan,
-                "resolved": resolved,
-                "summary": {
-                    "nodeCount": preview.as_ref().map(|p| p.node_count).unwrap_or(0),
-                    "groupCount": preview.as_ref().map(|p| p.group_count).unwrap_or(0),
-                    "ruleCount": preview.as_ref().map(|p| p.rule_count).unwrap_or(0),
-                    "appliedOverrides": preview.map(|p| p.applied_overrides).unwrap_or_default(),
+            build_merge_plan_response(&settings)
+        }
+
+        // ---- Custom Proxy Providers (proxy-providers) ----
+        "/custom-providers/list" => json!({
+            "providers": custom_providers::load_providers(),
+        }),
+        "/custom-providers/save" => {
+            let mut provider: custom_providers::CustomProxyProvider =
+                serde_json::from_value(payload).map_err(|e| format!("代理集参数无效: {e}"))?;
+            provider.name = provider.name.trim().to_string();
+            provider.source_kind = provider.source_kind.trim().to_string();
+            if provider.source_kind.is_empty() {
+                provider.source_kind = "http".into();
+            }
+            provider.url = provider.url.trim().to_string();
+            if provider.interval == 0 {
+                provider.interval = 43200;
+            }
+            if provider.proxy.trim().is_empty() {
+                provider.proxy = "DIRECT".into();
+            } else {
+                provider.proxy = provider.proxy.trim().to_string();
+            }
+            provider.profile_id = provider
+                .profile_id
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
+            provider.custom_node_ids = provider
+                .custom_node_ids
+                .into_iter()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            provider.dialer_proxy = provider.dialer_proxy.trim().to_string();
+            if provider.additional_prefix.trim().is_empty() {
+                provider.additional_prefix.clear();
+            }
+            provider.updated_at = storage::now_secs();
+
+            custom_providers::validate_provider_input(&provider)?;
+
+            let mut list = custom_providers::load_providers();
+            if list
+                .iter()
+                .any(|p| p.id != provider.id && p.name.eq_ignore_ascii_case(&provider.name))
+            {
+                return Err(format!("代理集名称「{}」已存在", provider.name));
+            }
+            let is_new = provider.id.trim().is_empty();
+            if is_new {
+                provider.id = storage::generate_id("cp");
+                list.push(provider.clone());
+            } else if let Some(existing) = list.iter_mut().find(|p| p.id == provider.id) {
+                if existing.source_kind != provider.source_kind
+                    || existing.url != provider.url
+                    || existing.profile_id != provider.profile_id
+                {
+                    custom_providers::cleanup_provider_cache(&provider.id);
                 }
+                *existing = provider.clone();
+            } else {
+                list.push(provider.clone());
+            }
+            custom_providers::save_providers(&list)?;
+            if is_new {
+                if let Some(ref mut sources) = settings.merge_plan.proxies_sources {
+                    if !sources.iter().any(|s| s == "custom_providers") {
+                        sources.push("custom_providers".into());
+                        let _ = storage::save_settings(&settings);
+                    }
+                }
+            }
+            let _ = apply_config_if_running(&settings);
+            json!({
+                "provider": provider,
+                "providers": list,
             })
+        }
+        "/custom-providers/toggle" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let enabled = payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or("缺少 enabled")?;
+            let mut list = custom_providers::load_providers();
+            if let Some(p) = list.iter_mut().find(|p| p.id == id) {
+                p.enabled = enabled;
+                p.updated_at = storage::now_secs();
+            }
+            custom_providers::save_providers(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "providers": list })
+        }
+        "/custom-providers/delete" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let mut list = custom_providers::load_providers();
+            list.retain(|p| p.id != id);
+            custom_providers::save_providers(&list)?;
+            custom_providers::cleanup_provider_cache(id);
+            let _ = apply_config_if_running(&settings);
+            json!({ "providers": list })
         }
 
         "/profiles/preview-merged" => {
