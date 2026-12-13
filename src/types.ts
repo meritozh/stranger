@@ -50,7 +50,6 @@ export interface AppSettings {
   language: LanguageChoice;
   coreRepo: string;
   latencyTestUrl: string;
-  activeProfileId: string | null;
 }
 
 export interface CoreStatus {
@@ -85,7 +84,6 @@ export interface ProfileMeta {
   nodeCount: number;
   groupCount: number;
   ruleCount: number;
-  mergeNodes?: boolean;
 }
 
 export interface CustomNodeMeta {
@@ -104,6 +102,7 @@ export type CustomRuleType =
   | "DOMAIN-KEYWORD"
   | "PROCESS-NAME"
   | "IP-CIDR"
+  | "RULE-SET"
   | "MATCH";
 
 export type CustomGroupType = "select" | "url-test" | "fallback" | "load-balance";
@@ -139,6 +138,22 @@ export interface CustomRule {
   target: string;
   note: string;
   updatedAt: number;
+}
+
+export type RuleProviderBehavior = "domain" | "ipcidr" | "classical";
+export type RuleProviderFormat = "yaml" | "text" | "mrs";
+
+export interface CustomRuleProvider {
+  id: string;
+  name: string;
+  url: string;
+  behavior: RuleProviderBehavior;
+  format: RuleProviderFormat;
+  target: string;
+  noResolve: boolean;
+  interval: number;
+  enabled: boolean;
+  createdAt: number;
 }
 
 export interface QuickRuleDraft {

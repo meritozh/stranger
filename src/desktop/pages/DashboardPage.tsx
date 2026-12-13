@@ -48,7 +48,7 @@ export function DashboardPage() {
             </View>
             <Text class="text-xs text-muted-foreground">
               {t("dashboard.currentConfig", {
-                profile: ctrl.activeProfile()?.name ?? t("dashboard.noProfileSelected"),
+                profile: ctrl.configLabel(),
                 url: coreStatus().controllerUrl,
               })}
             </Text>
@@ -63,10 +63,14 @@ export function DashboardPage() {
           />
         </View>
 
-        <If when={ctrl.activeProfile()?.subscriptionInfo}>
-          {(info) => (
-            <SubscriptionUsageBar info={info()} pct={ctrl.subUsagePct() ?? 0} />
-          )}
+        <If when={ctrl.subscriptionCards().length > 0}>
+          <View class="gap-2">
+            <Each of={ctrl.subscriptionCards()} key={(c) => c.id}>
+              {(c) => (
+                <SubscriptionUsageBar label={c().name} info={c().info} pct={c().pct} />
+              )}
+            </Each>
+          </View>
         </If>
       </Card>
 
@@ -186,7 +190,7 @@ export function DashboardPage() {
             }
           />
           <If
-            when={ctrl.enabledOverrides().length > 0}
+            when={ctrl.enabledRuleProviders().length > 0 || ctrl.enabledOverrides().length > 0}
             else={
               <Text class="text-xs text-muted-foreground py-2">
                 {t("dashboard.overridesEmpty")}
@@ -194,6 +198,19 @@ export function DashboardPage() {
             }
           >
             <View class="gap-2">
+              <Each of={ctrl.enabledRuleProviders()} key={(rp) => rp.id}>
+                {(rp) => (
+                  <View class="flex-row items-center justify-between gap-2 rounded-(--radius) border border-border bg-surface-elevated px-3 py-2">
+                    <View class="flex-1 min-w-0 gap-0.5">
+                      <Text class="text-xs font-semibold text-foreground">{rp().name}</Text>
+                      <Text class="text-[11px] text-muted-foreground">
+                        {rp().behavior} · RULE-SET → {rp().target}
+                      </Text>
+                    </View>
+                    <StatusPill label={t("ruleProviders.badge")} tone="primary" />
+                  </View>
+                )}
+              </Each>
               <Each of={ctrl.enabledOverrides()} key={(o) => o.id}>
                 {(o) => (
                   <View class="flex-row items-center justify-between rounded-(--radius) border border-border bg-surface-elevated px-3 py-2">

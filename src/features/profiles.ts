@@ -2,8 +2,9 @@ import { computed, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
-  activeProfileId,
   customNodes,
+  customProviders,
+  mergePlanState,
   overrides,
   profiles,
   refreshMergePlan,
@@ -65,7 +66,6 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
       const res = await api.importProfileUrl(url, nameInput().trim() || undefined);
       animateLayout("ease");
       profiles.set(res.profiles);
-      activeProfileId.set(res.activeProfileId);
       showUrlModal.set(false);
       urlInput.set("");
       nameInput.set("");
@@ -90,7 +90,6 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
         );
         animateLayout("ease");
         profiles.set(res.profiles);
-        activeProfileId.set(res.activeProfileId);
         showToast(t("toast.localProfileCreated"), "success");
       } else {
         const res = await api.createOverride(
@@ -103,21 +102,6 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
         showToast(t("toast.overrideCreated"), "success");
       }
       showCreateModal.set(null);
-      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
-    } catch (err) {
-      showToast(String(err), "error");
-    } finally {
-      busy.set(null);
-    }
-  };
-
-  const handleActivateProfile = async (id: string) => {
-    busy.set(`act:${id}`);
-    try {
-      const res = await api.activateProfile(id);
-      profiles.set(res.profiles);
-      activeProfileId.set(res.activeProfileId);
-      showToast(t("toast.profileActivated"), "success");
       await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
@@ -145,11 +129,28 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
       const res = await api.deleteProfile(id);
       animateLayout("ease");
       profiles.set(res.profiles);
-      activeProfileId.set(res.activeProfileId);
       showToast(t("toast.profileDeleted"), "info");
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     }
+  };
+
+  const isProfileInMergePlan = (id: string): boolean => {
+    const resolved = mergePlanState()?.resolved;
+    if (resolved) {
+      if (
+        resolved.generalSource === id ||
+        resolved.proxiesSources.includes(id) ||
+        resolved.groupsSources.includes(id) ||
+        resolved.rulesSources.includes(id)
+      ) {
+        return true;
+      }
+    } else if (profiles()[0]?.id === id) {
+      return true;
+    }
+    return customProviders().some((p) => p.enabled && p.profileId === id);
   };
 
   const openEditor = async (kind: "profile" | "override", id: string, title: string) => {
@@ -238,20 +239,6 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     }
   };
 
-  const handleToggleMerge = async (id: string, enabled: boolean) => {
-    try {
-      const res = await api.toggleProfileMerge(id, enabled);
-      profiles.set(res.profiles);
-      showToast(
-        enabled ? t("customNodes.mergeEnabledToast") : t("customNodes.mergeDisabledToast"),
-        "success",
-      );
-      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
-    } catch (err) {
-      showToast(String(err), "error");
-    }
-  };
-
   const handleImportNodeUri = async () => {
     const uri = nodeUriInput().trim();
     if (!uri) return;
@@ -327,16 +314,15 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     editorLineCount,
     handleImportUrl,
     handleCreateSubmit,
-    handleActivateProfile,
     handleUpdateProfile,
     handleDeleteProfile,
+    isProfileInMergePlan,
     openEditor,
     openMergedPreview,
     closeEditor,
     saveEditor,
     handleToggleOverride,
     handleMoveOverride,
-    handleToggleMerge,
     handleImportNodeUri,
     handleToggleCustomNode,
     handleDeleteCustomNode,

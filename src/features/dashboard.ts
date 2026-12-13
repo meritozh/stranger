@@ -1,8 +1,11 @@
 import { computed, signal } from "nsh";
+import { t } from "nsh/i18n";
 import { extractProxyGroups } from "../api/native";
 import {
-  activeProfileId,
   coreStatus,
+  customProviders,
+  customRuleProviders,
+  mergePlanState,
   overrides,
   profiles,
   proxiesMap,
@@ -10,11 +13,19 @@ import {
   refreshTelemetry,
   telemetry,
 } from "../store/appStore";
+import type { ProfileMeta, SubscriptionInfo } from "../types";
 
 export interface ThroughputPoint {
   idx: number;
   downKb: number;
   upKb: number;
+}
+
+export interface SubscriptionUsageCard {
+  id: string;
+  name: string;
+  info: SubscriptionInfo;
+  pct: number;
 }
 
 export function createDashboardController() {
@@ -30,11 +41,66 @@ export function createDashboardController() {
     }
   };
 
-  const activeProfile = computed(() => {
-    const id = activeProfileId();
-    return profiles().find((p) => p.id === id) ?? profiles()[0] ?? null;
+  const referencedProfiles = computed<ProfileMeta[]>(() => {
+    const all = profiles();
+    if (all.length === 0) return [];
+    const byId = new Map(all.map((p) => [p.id, p]));
+    const resolved = mergePlanState()?.resolved;
+    if (!resolved) {
+      return [all[0]];
+    }
+    const orderedIds: string[] = [];
+    const pushId = (id: string | null | undefined) => {
+      if (id && byId.has(id) && !orderedIds.includes(id)) {
+        orderedIds.push(id);
+      }
+    };
+    pushId(resolved.generalSource);
+    for (const id of resolved.proxiesSources) pushId(id);
+    for (const id of resolved.groupsSources) pushId(id);
+    for (const id of resolved.rulesSources) pushId(id);
+    for (const cp of customProviders()) {
+      if (cp.enabled && cp.profileId) pushId(cp.profileId);
+    }
+    if (orderedIds.length === 0) {
+      return [all[0]];
+    }
+    return orderedIds
+      .map((id) => byId.get(id))
+      .filter((p): p is ProfileMeta => p !== undefined);
   });
 
+  const configLabel = computed(() => {
+    const refs = referencedProfiles();
+    if (refs.length === 0) return t("dashboard.noProfileSelected");
+    const resolved = mergePlanState()?.resolved;
+    const primary =
+      (resolved?.generalSource ? refs.find((p) => p.id === resolved.generalSource) : undefined) ??
+      refs[0];
+    if (refs.length > 1) {
+      return t("dashboard.mergedProfilesLabel", {
+        primary: primary.name,
+        count: refs.length,
+      });
+    }
+    return primary.name;
+  });
+
+  const subscriptionCards = computed<SubscriptionUsageCard[]>(() =>
+    referencedProfiles()
+      .filter((p): p is ProfileMeta & { subscriptionInfo: SubscriptionInfo } =>
+        Boolean(p.subscriptionInfo),
+      )
+      .map((p) => {
+        const info = p.subscriptionInfo;
+        const pct = info.total
+          ? Math.min(100, Math.round(((info.upload + info.download) / info.total) * 100))
+          : 0;
+        return { id: p.id, name: p.name, info, pct };
+      }),
+  );
+
+  const enabledRuleProviders = computed(() => customRuleProviders().filter((p) => p.enabled));
   const enabledOverrides = computed(() => overrides().filter((o) => o.enabled));
 
   const topGroups = computed(() =>
@@ -68,21 +134,15 @@ export function createDashboardController() {
     return Math.ceil(maxVal * 1.25);
   });
 
-  const subUsagePct = computed(() => {
-    const info = activeProfile()?.subscriptionInfo;
-    if (!info || !info.total) return null;
-    const used = info.upload + info.download;
-    return Math.min(100, Math.round((used / info.total) * 100));
-  });
-
   return {
     refreshing,
     handleRefresh,
-    activeProfile,
+    configLabel,
+    subscriptionCards,
+    enabledRuleProviders,
     enabledOverrides,
     topGroups,
     chartData,
     maxChartY,
-    subUsagePct,
   };
 }

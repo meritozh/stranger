@@ -77,7 +77,6 @@ common:
   close: Close
   save: Save
   delete: Delete
-  enable: Activate
   edit: Edit
   update: Update
   editYaml: Edit YAML
@@ -109,16 +108,15 @@ toast:
   ruleProviderUpdated: "Updated rule set: %{name}"
   updateFailed: "Update failed: %{err}"
   enterSubUrl: Please enter a subscription URL
-  subImported: Subscription imported and activated
+  subImported: Subscription imported. Select it in Merge Plan.
   localProfileCreated: Local profile created
-  overrideCreated: Override created and enabled
-  profileActivated: Active profile switched
+  overrideCreated: YAML rule patch created and enabled
   profileUpdated: Subscription updated
   profileDeleted: Profile deleted
   yamlSaved: YAML validated, saved, and reloaded
-  overrideEnabled: Override enabled
-  overrideDisabled: Override disabled
-  overrideDeleted: Override deleted
+  overrideEnabled: YAML rule patch enabled
+  overrideDisabled: YAML rule patch disabled
+  overrideDeleted: YAML rule patch deleted
   allConnsClosed: Closed all active connections
   closedHistoryCleared: Cleared closed history
   connClosed: Connection closed
@@ -131,8 +129,9 @@ dashboard:
   heroActive: Network Protected
   heroIdle: Proxy Stopped
   tunnelRunning: Tunnel Active
-  currentConfig: "Profile: %{profile} · Controller: %{url}"
-  currentProfileOnly: "Profile: %{profile}"
+  currentConfig: "Merge Plan: %{profile} · Controller: %{url}"
+  currentProfileOnly: "Merge Plan: %{profile}"
+  mergedProfilesLabel: "%{primary} + %{count} profiles"
   noProfileSelected: None
   startProxy: Start Proxy
   stopProxy: Stop Proxy
@@ -158,10 +157,10 @@ dashboard:
   allPolicies: All Policies
   groupsEmpty: Start the proxy to inspect active policy groups and selected nodes.
   groupNodesCount: "%{type} · %{count} nodes"
-  overridesGlance: Active Overrides
+  overridesGlance: Active Rules
   manageOverrides: Manage
-  overridesEmpty: No overrides enabled. Add custom rules or DNS layers in Profiles.
-  customOverrideDesc: Custom YAML override
+  overridesEmpty: No rule subscriptions or YAML rule patches enabled. Add them in Profiles → Rules.
+  customOverrideDesc: YAML rule patch
 
 proxies:
   searchPlaceholder: Search nodes or groups…
@@ -174,7 +173,7 @@ proxies:
   providerMeta: "%{count} nodes · %{vehicle}"
   emptyRunningTitle: No Policy Groups
   emptyStoppedTitle: Proxy Not Running
-  emptyRunningDesc: The active profile contains no policy groups. Import a subscription or edit YAML.
+  emptyRunningDesc: The current merge plan contains no policy groups. Import a subscription or configure Merge Plan.
   emptyStoppedDesc: Start the proxy core to load policy groups and test node latencies.
   reload: Reload
   startNow: Start Now
@@ -186,15 +185,17 @@ proxies:
 
 profiles:
   tabProfiles: "Profiles (%{count})"
-  tabOverrides: "Overrides (%{enabled}/%{total})"
+  tabOverrides: "Rules (%{enabled}/%{total})"
   mobileTabProfiles: Profiles
-  mobileTabNodes: Nodes
-  mobileTabOverrides: Overrides
+  mobileTabNodes: Proxy
+  mobileTabOverrides: Rules
   mobileTabCompose: Merge
   importSub: Import URL
   newLocalYaml: New Local YAML
-  newOverride: New Override
+  newOverride: New YAML Rule
   previewMerged: Preview Merged YAML
+  profilesHint: Profiles act as config sources and are not activated directly; choose which sections to use in Merge Plan.
+  inMergePlanBadge: In Merge Plan
   emptyTitle: No Profiles Yet
   emptyDesc: Import a subscription URL or create a local YAML profile to get started.
   importAction: Import URL
@@ -202,7 +203,9 @@ profiles:
   kindLocal: Local
   metaSummary: "%{nodes} nodes · %{groups} groups · %{rules} rules · Updated %{time}"
   updateSub: Update
-  overridesHint: Overrides layer on top of the active profile in order, supporting prepended/appended rules, DNS, hosts, and policy groups without being overwritten by subscription updates.
+  overridesHint: Subscribe to remote rule-providers (e.g. Loyalsoldier/clash-rules) or manage YAML rule patches here, then control priority in Merge Plan.
+  yamlRulesSectionTitle: "YAML Rule Patches (%{count})"
+  yamlRulesSectionSub: Supports prepend-rules / append-rules, DNS, or group patches without being overwritten by updates
   mergedTitle: "Merged Runtime Config (%{nodes} nodes · %{rules} rules)"
   readonlyPreview: Read-Only
   yamlLines: "YAML · %{lines} lines"
@@ -218,15 +221,15 @@ profiles:
   subUrlPlaceholder: https://example.com/subscribe?token=...
   remarkLabel: Name (Optional)
   remarkPlaceholder: Auto-detected from server or custom
-  importAndActivate: Import & Activate
-  createOverrideTitle: New Override
+  importConfirm: Import
+  createOverrideTitle: New YAML Rule Patch
   createProfileTitle: New Local Profile
   nameLabel: Name
   namePlaceholder: Name
   descLabel: Description (Optional)
-  descPlaceholder: Brief summary of this override
+  descPlaceholder: Brief summary of this rule patch
   defaultLocalName: Local Profile
-  defaultOverrideName: Custom Override
+  defaultOverrideName: Custom YAML Rule
 
 connections:
   byProcess: By Process
@@ -415,23 +418,19 @@ traffic:
   statsCleared: Traffic statistics cleared
 
 customNodes:
-  tabNodes: "Custom Nodes (%{count})"
-  importUri: Import Node URI
-  hint: Paste ss://, trojan://, vless://, vmess://, hysteria2://, hy2://, socks5://, or http:// links (multi-line supported) or single-node YAML. Enabled nodes merge automatically into the unified proxy pool.
-  emptyTitle: No Custom Nodes Yet
-  emptyDesc: Paste any share URI to add your own servers alongside remote subscriptions.
-  modalTitle: Import Custom Nodes
+  tabNodes: "Proxy (%{count})"
+  importUri: Add Proxy
+  hint: Add individual Proxy nodes via ss://, trojan://, vless://, vmess://, hysteria2://, hy2://, socks5://, or http:// links (multi-line supported) or single-node YAML. Enabled proxies merge automatically into the config.
+  emptyTitle: No Proxy Nodes Yet
+  emptyDesc: Paste any share URI or single-node YAML to add individual Proxy nodes.
+  modalTitle: Add Proxy
   modalSub: One proxy URI per line, or a single Clash proxy YAML snippet
   modalPlaceholder: "trojan://password@example.com:443?sni=example.com#MyNode\nhy2://password@jp.example.com:8443#Tokyo"
   importBtn: Parse & Add
-  addedToast: "Imported %{count} custom node(s)"
-  enabledToast: Custom node added to proxy pool
-  disabledToast: Custom node disabled
-  deletedToast: Custom node deleted
-  mergeToggle: Merge Nodes
-  mergeBadge: Merged
-  mergeEnabledToast: Merged subscription nodes into unified pool
-  mergeDisabledToast: Removed subscription from merged pool
+  addedToast: "Added %{count} Proxy node(s)"
+  enabledToast: Proxy enabled
+  disabledToast: Proxy disabled
+  deletedToast: Proxy deleted
 
 customRules:
   sectionTitle: "Custom Routing Rules (%{count})"
@@ -449,11 +448,13 @@ customRules:
   typeKeyword: Keyword
   typeProcess: Process
   typeIp: IP CIDR
+  typeRuleSet: Rule Set (RULE-SET)
   typeMatch: Catch-all (MATCH)
   payloadLabel: Match Value *
   payloadPlaceholderDomain: e.g. openai.com or apple.com
   payloadPlaceholderProcess: e.g. Cursor, Safari, or Telegram
   payloadPlaceholderIp: e.g. 192.168.0.0/16
+  payloadPlaceholderRuleSet: e.g. reject, gfw, or cncidr
   targetLabel: Outbound Target *
   targetSearchPlaceholder: Search policy groups or specific nodes…
   targetBuiltin: Built-in
@@ -472,7 +473,7 @@ customRules:
 mergePlan:
   tabCompose: Merge Plan
   summaryTitle: Section Merge Composition
-  summarySub: Choose per-section sources (subscriptions, local configs, custom nodes, custom rules, overrides) to control the exact YAML compiled for mihomo
+  summarySub: Choose per-section sources (subscriptions, local configs, Proxy, custom rules, Rules) to control the exact YAML compiled for mihomo
   badgeAuto: Auto Default
   badgeCustom: Custom Plan
   resetDefault: Reset Default
@@ -491,23 +492,53 @@ mergePlan:
   secGroupsSub: Assemble your own mihomo-native policy groups with regex filters or references, and disable unwanted subscription groups
   secRulesTitle: "4. Routing Rules (rules)"
   secRulesSub: Stack rule sources in priority order from top to bottom; MATCH catch-all rules stay at the bottom (multi-select & reorder)
-  secOverridesTitle: "5. YAML Overrides (overrides)"
-  secOverridesSub: Apply enabled YAML override patches on top after composing the sections above
-  sourceCustomNodes: Custom Nodes Pool
-  sourceCustomNodesDesc: "%{enabled} / %{total} custom nodes enabled"
+  secOverridesTitle: "5. YAML Rule Patches"
+  secOverridesSub: Apply enabled YAML rule patches on top after composing the sections above
+  sourceCustomNodes: Proxy
+  sourceCustomNodesDesc: "%{enabled} / %{total} Proxy nodes enabled"
   sourceCustomProviders: Custom Proxy Providers (proxy-providers)
   sourceCustomProvidersDesc: "%{enabled} / %{total} provider(s) enabled"
   sourceCustomGroups: Custom Policy Groups
   sourceCustomGroupsDesc: "%{enabled} / %{total} custom groups enabled"
   sourceCustomRules: Custom Routing Rules
   sourceCustomRulesDesc: "%{enabled} / %{total} visual rules enabled"
+  sourceCustomRuleProviders: Rule Provider Subscriptions
+  sourceCustomRuleProvidersDesc: "%{enabled} / %{total} rule provider(s) enabled"
   sourceProfileMeta: "%{nodes} nodes · %{groups} groups · %{rules} rules"
   kindRemote: Subscription
   kindLocal: Local
   kindCustom: Custom
   activePriority: "Priority #%{rank}"
-  overridesEnabledCount: "%{count} override(s) enabled"
-  overridesManageBtn: Manage Overrides
+  overridesEnabledCount: "%{count} YAML rule patch(es) enabled"
+  overridesManageBtn: Manage Rules
+ruleProviders:
+  sectionTitle: "Rule Provider Subscriptions (%{count})"
+  sectionSub: Subscribe to remote rule sets and compile into rule-providers + RULE-SET rules
+  subscribeBtn: Subscribe Rule Provider
+  importLoyalsoldier: Import Loyalsoldier Rules
+  emptyDesc: No rule-provider subscriptions yet. Subscribe to any rule-provider URL or import Loyalsoldier/clash-rules in one click.
+  badge: Rule Set
+  modalCreateTitle: Subscribe Rule Provider
+  modalEditTitle: Edit Rule Provider
+  modalSub: Compiles to mihomo-native rule-providers and inserts RULE-SET rules in list order
+  urlLabel: Rule Provider URL *
+  urlPlaceholder: https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/reject.txt
+  nameLabel: Rule Set Name (key) *
+  namePlaceholder: e.g. reject, gfw, cncidr
+  behaviorLabel: Behavior
+  formatLabel: Format
+  formatHint: Loyalsoldier/clash-rules .txt files use YAML payload format; keep yaml
+  noResolveLabel: Skip DNS Resolution (no-resolve)
+  noResolveDesc: Recommended for IP CIDR rule sets to avoid unnecessary DNS lookups
+  targetLabel: Target Policy *
+  targetPlaceholder: e.g. DIRECT, REJECT, or PROXY
+  intervalLabel: Refresh Interval (sec)
+  saveBtn: Save & Apply
+  savedToast: Rule provider saved and applied
+  enabledToast: Rule provider enabled
+  disabledToast: Rule provider disabled
+  deletedToast: Rule provider deleted and cache cleaned
+  presetImportedToast: "Imported %{count} Loyalsoldier rule provider(s)"
 customGroups:
   createBtn: New Policy Group
   modalCreateTitle: New Policy Group
@@ -556,7 +587,7 @@ customProviders:
   sourceKindLabel: Source Kind
   sourceHttp: Provider URL
   sourceProfile: Profile
-  sourceCustomNodes: Custom Nodes
+  sourceCustomNodes: Proxy
   urlLabel: Subscription URL *
   hideUrl: Hide
   showUrl: Show
@@ -565,9 +596,9 @@ customProviders:
   proxyLabel: Fetch Proxy
   profileLabel: Select Profile *
   noProfilesAvailable: No profiles available
-  customNodesLabel: Select Custom Nodes
-  noCustomNodesAvailable: No enabled custom nodes
-  customNodesHint: Leave all unselected to include every enabled custom node
+  customNodesLabel: Select Proxy Nodes
+  noCustomNodesAvailable: No enabled Proxy nodes
+  customNodesHint: Leave all unselected to include every enabled Proxy node
   overrideTitle: "mihomo override (dialer-proxy & prefix)"
   dialerProxyLabel: Dialer Proxy (dialer-proxy)
   dialerProxyPlaceholder: Optional, e.g. HK-Relay

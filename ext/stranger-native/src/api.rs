@@ -1,6 +1,6 @@
 use crate::{
-    config_merge, custom_groups, custom_nodes, custom_providers, custom_rules, log_store,
-    mihomo_client, models::*, storage, toolbox, traffic_stats,
+    config_merge, custom_groups, custom_nodes, custom_providers, custom_rule_providers,
+    custom_rules, log_store, mihomo_client, models::*, storage, toolbox, traffic_stats,
 };
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -127,16 +127,7 @@ fn spawn_restore_proxy_selections(settings: AppSettings) {
 }
 
 fn profile_affects_runtime(settings: &AppSettings, profile_id: &str) -> bool {
-    if settings.active_profile_id.as_deref() == Some(profile_id) {
-        return true;
-    }
     let profiles = storage::load_profiles();
-    if profiles
-        .iter()
-        .any(|p| p.id == profile_id && p.merge_nodes)
-    {
-        return true;
-    }
     let resolved = config_merge::resolve_merge_plan(settings, &profiles);
     if resolved.general_source.as_deref() == Some(profile_id)
         || resolved.proxies_sources.iter().any(|id| id == profile_id)
@@ -148,6 +139,20 @@ fn profile_affects_runtime(settings: &AppSettings, profile_id: &str) -> bool {
     custom_providers::load_providers().into_iter().any(|p| {
         p.enabled && p.profile_id.as_deref().map(str::trim) == Some(profile_id)
     })
+}
+
+fn ensure_rule_providers_in_explicit_plan(settings: &mut AppSettings) {
+    if let Some(ref mut sources) = settings.merge_plan.rules_sources {
+        if !sources.iter().any(|s| s == "custom_rule_providers") {
+            let insert_at = sources
+                .iter()
+                .position(|s| s == "custom_rules")
+                .map(|idx| idx + 1)
+                .unwrap_or(0);
+            sources.insert(insert_at, "custom_rule_providers".into());
+            let _ = storage::save_settings(settings);
+        }
+    }
 }
 
 fn build_merge_plan_response(settings: &AppSettings) -> Value {
@@ -488,7 +493,6 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let list = storage::load_profiles();
             json!({
                 "profiles": list,
-                "activeProfileId": settings.active_profile_id,
             })
         }
         "/profiles/import-url" => {
@@ -530,15 +534,14 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 node_count,
                 group_count,
                 rule_count,
-                merge_nodes: false,
             };
             let mut list = storage::load_profiles();
             list.push(meta.clone());
             storage::save_profiles(&list)?;
-            settings.active_profile_id = Some(id);
-            storage::save_settings(&settings)?;
-            let _ = apply_config_if_running(&settings);
-            json!({ "profile": meta, "profiles": list, "activeProfileId": settings.active_profile_id })
+            if profile_affects_runtime(&settings, &id) {
+                let _ = apply_config_if_running(&settings);
+            }
+            json!({ "profile": meta, "profiles": list })
         }
         "/profiles/import-local" => {
             let name = payload
@@ -564,15 +567,14 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 node_count,
                 group_count,
                 rule_count,
-                merge_nodes: false,
             };
             let mut list = storage::load_profiles();
             list.push(meta.clone());
             storage::save_profiles(&list)?;
-            settings.active_profile_id = Some(id);
-            storage::save_settings(&settings)?;
-            let _ = apply_config_if_running(&settings);
-            json!({ "profile": meta, "profiles": list, "activeProfileId": settings.active_profile_id })
+            if profile_affects_runtime(&settings, &id) {
+                let _ = apply_config_if_running(&settings);
+            }
+            json!({ "profile": meta, "profiles": list })
         }
         "/profiles/update" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
@@ -596,18 +598,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             if profile_affects_runtime(&settings, id) {
                 let _ = apply_config_if_running(&settings);
             }
-            json!({ "profiles": list, "activeProfileId": settings.active_profile_id })
-        }
-        "/profiles/activate" => {
-            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
-            let list = storage::load_profiles();
-            if !list.iter().any(|p| p.id == id) {
-                return Err("配置不存在".into());
-            }
-            settings.active_profile_id = Some(id.to_string());
-            storage::save_settings(&settings)?;
-            apply_config_if_running(&settings)?;
-            json!({ "profiles": list, "activeProfileId": settings.active_profile_id })
+            json!({ "profiles": list })
         }
         "/profiles/get-content" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
@@ -637,29 +628,45 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
         }
         "/profiles/delete" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let was_affecting = profile_affects_runtime(&settings, id);
             let mut list = storage::load_profiles();
             list.retain(|p| p.id != id);
             storage::remove_file_if_exists(&storage::profile_yaml_path(id));
             storage::save_profiles(&list)?;
-            if settings.active_profile_id.as_deref() == Some(id) {
-                settings.active_profile_id = list.first().map(|p| p.id.clone());
+
+            let mut plan_changed = false;
+            if settings.merge_plan.general_source.as_deref() == Some(id) {
+                settings.merge_plan.general_source = None;
+                plan_changed = true;
+            }
+            if let Some(ref mut src) = settings.merge_plan.proxies_sources {
+                let before = src.len();
+                src.retain(|s| s != id);
+                if src.len() != before {
+                    plan_changed = true;
+                }
+            }
+            if let Some(ref mut src) = settings.merge_plan.groups_sources {
+                let before = src.len();
+                src.retain(|s| s != id);
+                if src.len() != before {
+                    plan_changed = true;
+                }
+            }
+            if let Some(ref mut src) = settings.merge_plan.rules_sources {
+                let before = src.len();
+                src.retain(|s| s != id);
+                if src.len() != before {
+                    plan_changed = true;
+                }
+            }
+            if plan_changed {
                 storage::save_settings(&settings)?;
             }
-            json!({ "profiles": list, "activeProfileId": settings.active_profile_id })
-        }
-        "/profiles/toggle-merge" => {
-            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
-            let enabled = payload
-                .get("enabled")
-                .and_then(|v| v.as_bool())
-                .ok_or("缺少 enabled")?;
-            let mut list = storage::load_profiles();
-            if let Some(p) = list.iter_mut().find(|p| p.id == id) {
-                p.merge_nodes = enabled;
+            if was_affecting || plan_changed {
+                let _ = apply_config_if_running(&settings);
             }
-            storage::save_profiles(&list)?;
-            let _ = apply_config_if_running(&settings);
-            json!({ "profiles": list, "activeProfileId": settings.active_profile_id })
+            json!({ "profiles": list })
         }
 
         // ---- Custom User Nodes (Multi-Source Proxy Pool) ----
@@ -1063,6 +1070,211 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             custom_providers::cleanup_provider_cache(id);
             let _ = apply_config_if_running(&settings);
             json!({ "providers": list })
+        }
+
+        // ---- Custom Rule Providers (rule-providers) ----
+        "/custom-rule-providers/list" => json!({
+            "providers": custom_rule_providers::load_providers(),
+        }),
+        "/custom-rule-providers/save" => {
+            let id = payload
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let name = payload
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let url = payload
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let behavior = payload
+                .get("behavior")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("domain")
+                .to_string();
+            let format = payload
+                .get("format")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("yaml")
+                .to_string();
+            let target = payload
+                .get("target")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("DIRECT")
+                .to_string();
+            let no_resolve = payload
+                .get("noResolve")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+                && matches!(behavior.as_str(), "ipcidr" | "classical");
+            let interval = payload
+                .get("interval")
+                .and_then(|v| v.as_u64())
+                .filter(|v| *v > 0)
+                .unwrap_or(86400);
+            let enabled = payload.get("enabled").and_then(|v| v.as_bool());
+
+            let mut list = custom_rule_providers::load_providers();
+            let is_new = id.is_empty();
+            custom_rule_providers::validate_provider_input(
+                &name,
+                &url,
+                &behavior,
+                &format,
+                &target,
+                interval,
+                &list,
+                if is_new { None } else { Some(id.as_str()) },
+            )?;
+
+            let saved = if is_new {
+                let item = custom_rule_providers::CustomRuleProvider {
+                    id: storage::generate_id("rp"),
+                    name,
+                    url,
+                    behavior,
+                    format,
+                    target,
+                    no_resolve,
+                    interval,
+                    enabled: enabled.unwrap_or(true),
+                    created_at: storage::now_secs(),
+                };
+                list.push(item.clone());
+                item
+            } else if let Some(existing) = list.iter_mut().find(|p| p.id == id) {
+                if existing.url != url || existing.format != format || existing.behavior != behavior {
+                    custom_rule_providers::cleanup_provider_cache(&id);
+                }
+                existing.name = name;
+                existing.url = url;
+                existing.behavior = behavior;
+                existing.format = format;
+                existing.target = target;
+                existing.no_resolve = no_resolve;
+                existing.interval = interval;
+                if let Some(en) = enabled {
+                    existing.enabled = en;
+                }
+                existing.clone()
+            } else {
+                let item = custom_rule_providers::CustomRuleProvider {
+                    id,
+                    name,
+                    url,
+                    behavior,
+                    format,
+                    target,
+                    no_resolve,
+                    interval,
+                    enabled: enabled.unwrap_or(true),
+                    created_at: storage::now_secs(),
+                };
+                list.push(item.clone());
+                item
+            };
+
+            custom_rule_providers::save_providers(&list)?;
+            if is_new {
+                ensure_rule_providers_in_explicit_plan(&mut settings);
+            }
+            let _ = apply_config_if_running(&settings);
+            json!({
+                "provider": saved,
+                "providers": list,
+            })
+        }
+        "/custom-rule-providers/toggle" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let enabled = payload
+                .get("enabled")
+                .and_then(|v| v.as_bool())
+                .ok_or("缺少 enabled")?;
+            let mut list = custom_rule_providers::load_providers();
+            if let Some(p) = list.iter_mut().find(|p| p.id == id) {
+                p.enabled = enabled;
+            }
+            custom_rule_providers::save_providers(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "providers": list })
+        }
+        "/custom-rule-providers/move" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let dir = payload
+                .get("direction")
+                .and_then(|v| v.as_str())
+                .unwrap_or("up");
+            let mut list = custom_rule_providers::load_providers();
+            if let Some(idx) = list.iter().position(|p| p.id == id) {
+                let target = if dir == "up" && idx > 0 {
+                    Some(idx - 1)
+                } else if dir == "down" && idx + 1 < list.len() {
+                    Some(idx + 1)
+                } else {
+                    None
+                };
+                if let Some(t) = target {
+                    list.swap(idx, t);
+                    custom_rule_providers::save_providers(&list)?;
+                    let _ = apply_config_if_running(&settings);
+                }
+            }
+            json!({ "providers": list })
+        }
+        "/custom-rule-providers/delete" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let mut list = custom_rule_providers::load_providers();
+            list.retain(|p| p.id != id);
+            custom_rule_providers::save_providers(&list)?;
+            custom_rule_providers::cleanup_provider_cache(id);
+            let _ = apply_config_if_running(&settings);
+            json!({ "providers": list })
+        }
+        "/custom-rule-providers/import-preset" => {
+            let preset = payload
+                .get("preset")
+                .and_then(|v| v.as_str())
+                .unwrap_or("loyalsoldier")
+                .trim();
+            if preset != "loyalsoldier" {
+                return Err(format!("未知规则预设: {preset}"));
+            }
+            let proxy_target = payload
+                .get("proxyTarget")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("PROXY");
+            let presets = custom_rule_providers::loyalsoldier_presets(proxy_target);
+            let mut list = custom_rule_providers::load_providers();
+            let mut added = 0usize;
+            for item in presets {
+                let exists = list
+                    .iter()
+                    .any(|p| p.id == item.id || p.name.eq_ignore_ascii_case(&item.name));
+                if !exists {
+                    list.push(item);
+                    added += 1;
+                }
+            }
+            custom_rule_providers::save_providers(&list)?;
+            ensure_rule_providers_in_explicit_plan(&mut settings);
+            let _ = apply_config_if_running(&settings);
+            json!({ "providers": list, "added": added })
         }
 
         "/profiles/preview-merged" => {

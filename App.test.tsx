@@ -43,6 +43,9 @@ describe("Stranger App", () => {
     // Switch to Profiles tab and push full-screen YamlEditorPage (bottom tabs hidden while pushed)
     await app.press("配置");
     await app.waitFor("编辑 YAML");
+    await app.waitFor("已在编排中");
+    expect(app.shows("启用")).toBe(false);
+    expect(app.shows("聚合节点")).toBe(false);
     await app.press("编辑 YAML");
     await app.waitFor("保存");
     expect(app.shows("保存")).toBe(true);
@@ -51,19 +54,33 @@ describe("Stranger App", () => {
     await app.waitFor("订阅链接导入");
     expect(app.shows("首页")).toBe(true);
 
-    // Verify Custom Nodes & Merge Plan sub-tabs render cleanly (including Custom Providers & Policy Groups)
-    await app.press("节点");
-    await app.waitFor("还没有自建节点");
+    // Verify Proxy, Rules & Merge Plan sub-tabs render cleanly (including Rule Providers & Policy Groups)
+    await app.press("Proxy");
+    await app.waitFor("还没有 Proxy 节点");
+    await app.press("Rules");
+    await app.waitFor("一键导入 Loyalsoldier 规则");
+    expect(
+      Boolean(app.texts().find((s) => s.startsWith("YAML 规则补丁"))),
+    ).toBe(true);
+    await app.press("订阅 Rule Provider");
+    await app.waitFor("规则集 URL *");
+    await app.press("ipcidr");
+    await app.waitFor("跳过 DNS 解析 (no-resolve)");
+    await app.press("取消");
+    await app.waitFor("一键导入 Loyalsoldier 规则");
+
     await app.press("编排");
     await app.waitFor("内核配置合并编排");
+    await app.waitFor("Rule Provider 订阅");
+    await app.waitFor("5. YAML 规则补丁 (rules patch)");
     await app.waitFor("自定义代理集 (proxy-providers)");
     await app.press("新建代理集");
     await app.waitFor("新建代理集 (proxy-provider)");
     await app.waitFor("订阅 URL *");
     await app.press("配置文件");
     await app.waitFor("选择配置文件 *");
-    await app.press("自建节点");
-    await app.waitFor("暂无已启用的自建节点");
+    await app.press("label:新建代理集 (proxy-provider) >> text:Proxy");
+    await app.waitFor("暂无已启用的 Proxy 节点");
     await app.press("订阅链接");
     await app.waitFor("订阅 URL *");
     await app.press("取消");
@@ -95,6 +112,7 @@ describe("Stranger App", () => {
     await app.press("添加规则");
     await app.waitFor("新建分流规则");
     await app.press("label:匹配类型");
+    await app.waitFor("规则集 (RULE-SET)");
     await app.waitFor("全局兜底 (MATCH)");
     await app.press("全局兜底 (MATCH)");
     expect(app.shows("匹配内容 *")).toBe(false);
@@ -145,8 +163,22 @@ describe("Stranger App", () => {
 
     await app.press("配置管理");
     await app.waitFor("编辑 YAML");
+    await app.waitFor("已在编排中");
+    expect(app.shows("启用")).toBe(false);
+    expect(app.shows("聚合节点")).toBe(false);
+    const rulesTabLabel = app.texts().find((s) => /^Rules \(\d+\/\d+\)$/.test(s));
+    expect(Boolean(rulesTabLabel)).toBe(true);
+    await app.press(rulesTabLabel!);
+    await app.waitFor("一键导入 Loyalsoldier 规则");
+    await app.press("订阅 Rule Provider");
+    await app.waitFor("规则集 URL *");
+    await app.press("取消");
+    await app.waitFor("一键导入 Loyalsoldier 规则");
+
     await app.press("合并编排");
     await app.waitFor("自定义代理集 (proxy-providers)");
+    await app.waitFor("Rule Provider 订阅");
+    await app.waitFor("5. YAML 规则补丁 (rules patch)");
     await app.press("新建策略组");
     await app.waitFor("新建自定义策略组");
     await app.press("label:策略组类型");
@@ -160,8 +192,8 @@ describe("Stranger App", () => {
     await app.waitFor("订阅 URL *");
     await app.press("配置文件");
     await app.waitFor("选择配置文件 *");
-    await app.press("自建节点");
-    await app.waitFor("暂无已启用的自建节点");
+    await app.press("label:新建代理集 (proxy-provider) >> text:Proxy");
+    await app.waitFor("暂无已启用的 Proxy 节点");
     await app.press("订阅链接");
     await app.press("取消");
     await app.waitFor("4. 分流规则 (rules)");

@@ -138,12 +138,7 @@ pub fn resolve_merge_plan(
 ) -> crate::models::ResolvedMergePlan {
     let valid_ids: std::collections::HashSet<&str> =
         profiles.iter().map(|p| p.id.as_str()).collect();
-    let active_id = settings
-        .active_profile_id
-        .as_deref()
-        .filter(|id| valid_ids.contains(*id))
-        .or_else(|| profiles.first().map(|p| p.id.as_str()))
-        .map(|s| s.to_string());
+    let fallback_id = profiles.first().map(|p| p.id.clone());
 
     let plan = &settings.merge_plan;
     let is_custom = plan.general_source.is_some()
@@ -157,7 +152,7 @@ pub fn resolve_merge_plan(
         .as_deref()
         .filter(|id| valid_ids.contains(*id))
         .map(|s| s.to_string())
-        .or_else(|| active_id.clone());
+        .or_else(|| fallback_id.clone());
 
     let proxies_sources: Vec<String> = match &plan.proxies_sources {
         Some(list) => list
@@ -169,13 +164,8 @@ pub fn resolve_merge_plan(
             .collect(),
         None => {
             let mut out = Vec::new();
-            if let Some(ref aid) = active_id {
-                out.push(aid.clone());
-            }
-            for p in profiles {
-                if p.merge_nodes && Some(&p.id) != active_id.as_ref() {
-                    out.push(p.id.clone());
-                }
+            if let Some(ref fid) = fallback_id {
+                out.push(fid.clone());
             }
             out.push("custom_nodes".into());
             out.push("custom_providers".into());
@@ -191,8 +181,8 @@ pub fn resolve_merge_plan(
             .collect(),
         None => {
             let mut out = vec!["custom_groups".to_string()];
-            if let Some(ref aid) = active_id {
-                out.push(aid.clone());
+            if let Some(ref fid) = fallback_id {
+                out.push(fid.clone());
             }
             out
         }
@@ -201,13 +191,20 @@ pub fn resolve_merge_plan(
     let rules_sources: Vec<String> = match &plan.rules_sources {
         Some(list) => list
             .iter()
-            .filter(|id| *id == "custom_rules" || valid_ids.contains(id.as_str()))
+            .filter(|id| {
+                *id == "custom_rules"
+                    || *id == "custom_rule_providers"
+                    || valid_ids.contains(id.as_str())
+            })
             .cloned()
             .collect(),
         None => {
-            let mut out = vec!["custom_rules".to_string()];
-            if let Some(ref aid) = active_id {
-                out.push(aid.clone());
+            let mut out = vec![
+                "custom_rules".to_string(),
+                "custom_rule_providers".to_string(),
+            ];
+            if let Some(ref fid) = fallback_id {
+                out.push(fid.clone());
             }
             out
         }
@@ -871,6 +868,38 @@ fn load_profile_mapping(profile_id: &str) -> Option<Mapping> {
     }
 }
 
+pub fn build_rule_providers_source(
+    providers: &[crate::custom_rule_providers::CustomRuleProvider],
+) -> (Option<Mapping>, Vec<String>) {
+    let enabled: Vec<&crate::custom_rule_providers::CustomRuleProvider> = providers
+        .iter()
+        .filter(|p| {
+            p.enabled
+                && !p.name.trim().is_empty()
+                && !p.url.trim().is_empty()
+                && !p.target.trim().is_empty()
+        })
+        .collect();
+    if enabled.is_empty() {
+        return (None, Vec::new());
+    }
+    let mut rp_map = Mapping::new();
+    let mut lines = Vec::with_capacity(enabled.len());
+    for p in enabled {
+        rp_map.insert(
+            Value::String(p.name.trim().to_string()),
+            Value::Mapping(crate::custom_rule_providers::to_yaml_mapping(p)),
+        );
+        lines.push(crate::custom_rule_providers::to_rule_set_line(p));
+    }
+    let mut wrapper = Mapping::new();
+    wrapper.insert(
+        Value::String("rule-providers".into()),
+        Value::Mapping(rp_map),
+    );
+    (Some(wrapper), lines)
+}
+
 pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, String> {
     let (preview, _) = render_runtime_config_with_files(settings)?;
     Ok(preview)
@@ -1000,6 +1029,10 @@ pub fn render_runtime_config_with_files(
                 .map(|r| r.to_clash_rule_line())
                 .collect();
             rule_sources.push(("custom_rules", None, lines));
+        } else if src_id == "custom_rule_providers" {
+            let (rp_map, rp_lines) =
+                build_rule_providers_source(&crate::custom_rule_providers::load_providers());
+            rule_sources.push(("custom_rule_providers", rp_map, rp_lines));
         } else {
             rule_sources.push((src_id.as_str(), get_map(src_id), Vec::new()));
         }
@@ -1145,6 +1178,9 @@ pub fn write_runtime_config(settings: &AppSettings) -> Result<MergePreview, Stri
     let (preview, generated_files) = render_runtime_config_with_files(settings)?;
     if preview.yaml.contains("proxy-providers:") || !generated_files.is_empty() {
         let _ = std::fs::create_dir_all(storage::data_dir().join("providers"));
+    }
+    if preview.yaml.contains("rule-providers:") {
+        let _ = std::fs::create_dir_all(storage::data_dir().join("ruleset"));
     }
     for (rel_path, content) in generated_files {
         let p = Path::new(&rel_path);
@@ -2249,5 +2285,139 @@ proxy-providers:
             .map(|v| v.as_str().unwrap())
             .collect();
         assert_eq!(use_list, vec!["airport-hk", "airport-jp"]);
+    }
+
+    #[test]
+    fn resolve_merge_plan_uses_first_profile_fallback_and_explicit_plan() {
+        let profiles = vec![
+            crate::models::ProfileMeta {
+                id: "p1".into(),
+                name: "One".into(),
+                kind: "remote".into(),
+                url: None,
+                updated_at: 1,
+                subscription_info: None,
+                node_count: 1,
+                group_count: 1,
+                rule_count: 1,
+            },
+            crate::models::ProfileMeta {
+                id: "p2".into(),
+                name: "Two".into(),
+                kind: "local".into(),
+                url: None,
+                updated_at: 2,
+                subscription_info: None,
+                node_count: 2,
+                group_count: 2,
+                rule_count: 2,
+            },
+        ];
+
+        let default_settings = AppSettings::default();
+        let resolved_default = resolve_merge_plan(&default_settings, &profiles);
+        assert_eq!(resolved_default.general_source.as_deref(), Some("p1"));
+        assert_eq!(
+            resolved_default.proxies_sources,
+            vec!["p1", "custom_nodes", "custom_providers"]
+        );
+        assert_eq!(
+            resolved_default.groups_sources,
+            vec!["custom_groups", "p1"]
+        );
+        assert_eq!(
+            resolved_default.rules_sources,
+            vec!["custom_rules", "custom_rule_providers", "p1"]
+        );
+        assert!(!resolved_default.is_custom);
+
+        let mut explicit = AppSettings::default();
+        explicit.merge_plan.general_source = Some("p2".into());
+        explicit.merge_plan.proxies_sources = Some(vec!["p2".into(), "custom_nodes".into()]);
+        explicit.merge_plan.rules_sources =
+            Some(vec!["custom_rule_providers".into(), "p2".into(), "missing".into()]);
+        let resolved_explicit = resolve_merge_plan(&explicit, &profiles);
+        assert_eq!(resolved_explicit.general_source.as_deref(), Some("p2"));
+        assert_eq!(resolved_explicit.proxies_sources, vec!["p2", "custom_nodes"]);
+        assert_eq!(
+            resolved_explicit.rules_sources,
+            vec!["custom_rule_providers", "p2"]
+        );
+        assert!(resolved_explicit.is_custom);
+    }
+
+    #[test]
+    fn composes_custom_rule_providers_into_rule_providers_and_rules() {
+        let base_map = parse_map(
+            r#"
+proxies:
+  - name: HK-01
+    type: ss
+    server: hk.example.com
+    port: 443
+    cipher: aes-128-gcm
+    password: pass
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [HK-01]
+rules:
+  - DOMAIN-SUFFIX,example.com,PROXY
+  - MATCH,PROXY
+"#,
+        );
+
+        let mut presets = crate::custom_rule_providers::loyalsoldier_presets("PROXY");
+        for p in &mut presets {
+            if p.name != "reject" && p.name != "cncidr" {
+                p.enabled = false;
+            }
+        }
+        let (rp_map, rp_lines) = build_rule_providers_source(&presets);
+
+        let (root, _, _) = compose_sections(
+            Some(base_map.clone()),
+            vec![("Base".into(), Some(base_map.clone()))],
+            vec![],
+            &CustomProviderInputs::default(),
+            vec![("Base", Some(base_map.clone()), vec![])],
+            vec![
+                ("custom_rules", None, vec!["DOMAIN,custom.com,PROXY".into()]),
+                ("custom_rule_providers", rp_map, rp_lines),
+                ("base", Some(base_map), vec![]),
+            ],
+            vec![],
+        )
+        .unwrap();
+
+        let rps = root[Value::String("rule-providers".into())]
+            .as_mapping()
+            .unwrap();
+        assert_eq!(rps.len(), 2);
+        assert_eq!(
+            rps[Value::String("reject".into())]["format"],
+            Value::String("yaml".into())
+        );
+        assert_eq!(
+            rps[Value::String("cncidr".into())]["behavior"],
+            Value::String("ipcidr".into())
+        );
+
+        let rules: Vec<&str> = root[Value::String("rules".into())]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(
+            rules,
+            vec![
+                "DOMAIN,custom.com,PROXY",
+                "RULE-SET,reject,REJECT",
+                "RULE-SET,cncidr,DIRECT,no-resolve",
+                "DOMAIN-SUFFIX,example.com,PROXY",
+                "MATCH,PROXY",
+            ]
+        );
     }
 }

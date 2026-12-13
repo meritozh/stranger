@@ -46,8 +46,6 @@ pub struct AppSettings {
     #[serde(default = "default_test_url")]
     pub latency_test_url: String,
     #[serde(default)]
-    pub active_profile_id: Option<String>,
-    #[serde(default)]
     pub selected_proxies: std::collections::HashMap<String, String>,
     #[serde(default)]
     pub merge_plan: MergePlan,
@@ -92,7 +90,6 @@ impl Default for AppSettings {
             language: default_language(),
             core_repo: default_core_repo(),
             latency_test_url: default_test_url(),
-            active_profile_id: None,
             selected_proxies: std::collections::HashMap::new(),
             merge_plan: MergePlan::default(),
         }
@@ -184,22 +181,22 @@ impl Default for DnsOverrideConfig {
 #[serde(rename_all = "camelCase")]
 pub struct MergePlan {
     /// Profile ID supplying General / Base config (DNS, sniffer, tun, geodata, etc.).
-    /// None = follow active profile.
+    /// None = follow first available profile.
     #[serde(default)]
     pub general_source: Option<String>,
-    /// Ordered source IDs supplying `proxies` & `proxy-providers` (profile IDs + "custom_nodes").
-    /// None = auto (active profile + merge_nodes profiles + "custom_nodes").
+    /// Ordered source IDs supplying `proxies` & `proxy-providers` (profile IDs + "custom_nodes" + "custom_providers").
+    /// None = auto (first profile + "custom_nodes" + "custom_providers").
     #[serde(default)]
     pub proxies_sources: Option<Vec<String>>,
-    /// Ordered profile IDs supplying `proxy-groups`.
-    /// None = auto (active profile).
+    /// Ordered source IDs supplying `proxy-groups` ("custom_groups" + profile IDs).
+    /// None = auto (["custom_groups", first profile]).
     #[serde(default)]
     pub groups_sources: Option<Vec<String>>,
-    /// Ordered source IDs supplying `rules` & `rule-providers` ("custom_rules" + profile IDs).
-    /// None = auto (["custom_rules", active profile]).
+    /// Ordered source IDs supplying `rules` & `rule-providers` ("custom_rules" + "custom_rule_providers" + profile IDs).
+    /// None = auto (["custom_rules", "custom_rule_providers", first profile]).
     #[serde(default)]
     pub rules_sources: Option<Vec<String>>,
-    /// Whether enabled YAML overrides are applied on top of the composed config.
+    /// Whether enabled YAML overrides / rules patches are applied on top of the composed config.
     #[serde(default = "default_true")]
     pub apply_overrides: bool,
 }
@@ -252,8 +249,6 @@ pub struct ProfileMeta {
     pub group_count: usize,
     #[serde(default)]
     pub rule_count: usize,
-    #[serde(default)]
-    pub merge_nodes: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
