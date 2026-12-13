@@ -180,7 +180,7 @@ impl Default for DnsOverrideConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergePlan {
-    /// Profile ID supplying General / Base config (DNS, sniffer, tun, geodata, etc.).
+    /// Profile or Custom Base ID supplying Base / General config (DNS, sniffer, tun, geodata, etc.).
     /// None = follow first available profile.
     #[serde(default)]
     pub general_source: Option<String>,
@@ -192,11 +192,15 @@ pub struct MergePlan {
     /// None = auto (["custom_groups", first profile]).
     #[serde(default)]
     pub groups_sources: Option<Vec<String>>,
-    /// Ordered source IDs supplying `rules` & `rule-providers` ("custom_rules" + "custom_rule_providers" + profile IDs).
+    /// Ordered source IDs supplying `rule-providers` ("custom_rule_providers" + profile IDs).
+    /// None = auto (["custom_rule_providers", first profile], or derived from legacy `rules_sources`).
+    #[serde(default)]
+    pub rule_providers_sources: Option<Vec<String>>,
+    /// Ordered source IDs supplying `rules` ("custom_rules" + "custom_rule_providers" + profile IDs).
     /// None = auto (["custom_rules", "custom_rule_providers", first profile]).
     #[serde(default)]
     pub rules_sources: Option<Vec<String>>,
-    /// Whether enabled YAML overrides / rules patches are applied on top of the composed config.
+    /// Whether enabled YAML rule patches (overrides) are applied on top of the composed config.
     #[serde(default = "default_true")]
     pub apply_overrides: bool,
 }
@@ -207,6 +211,7 @@ impl Default for MergePlan {
             general_source: None,
             proxies_sources: None,
             groups_sources: None,
+            rule_providers_sources: None,
             rules_sources: None,
             apply_overrides: true,
         }
@@ -219,6 +224,7 @@ pub struct ResolvedMergePlan {
     pub general_source: Option<String>,
     pub proxies_sources: Vec<String>,
     pub groups_sources: Vec<String>,
+    pub rule_providers_sources: Vec<String>,
     pub rules_sources: Vec<String>,
     pub apply_overrides: bool,
     pub is_custom: bool,
@@ -247,6 +253,8 @@ pub struct ProfileMeta {
     pub node_count: usize,
     #[serde(default)]
     pub group_count: usize,
+    #[serde(default)]
+    pub rule_provider_count: usize,
     #[serde(default)]
     pub rule_count: usize,
 }
@@ -315,6 +323,8 @@ pub struct MergePreview {
     pub yaml: String,
     pub node_count: usize,
     pub group_count: usize,
+    #[serde(default)]
+    pub rule_provider_count: usize,
     pub rule_count: usize,
     pub applied_overrides: Vec<String>,
 }

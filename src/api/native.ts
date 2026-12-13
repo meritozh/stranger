@@ -4,6 +4,7 @@ import type {
   AppSettings,
   ConnectionsResponse,
   CoreStatus,
+  CustomBaseMeta,
   CustomNodeMeta,
   CustomProxyGroup,
   CustomProxyProvider,
@@ -101,6 +102,22 @@ export const api = {
     nativeCall<{ ok: boolean; profiles: ProfileMeta[] }>("/profiles/save-content", { id, content }),
   deleteProfile: (id: string) =>
     nativeCall<{ profiles: ProfileMeta[] }>("/profiles/delete", { id }),
+  listCustomBases: () => nativeCall<{ bases: CustomBaseMeta[] }>("/custom-bases/list"),
+  createCustomBase: (name: string, description: string, content: string) =>
+    nativeCall<{ base: CustomBaseMeta; bases: CustomBaseMeta[] }>("/custom-bases/create", {
+      name,
+      description,
+      content,
+    }),
+  getCustomBaseContent: (id: string) =>
+    nativeCall<{ id: string; content: string }>("/custom-bases/get-content", { id }),
+  saveCustomBaseContent: (id: string, content: string) =>
+    nativeCall<{ ok: boolean; bases: CustomBaseMeta[] }>("/custom-bases/save-content", {
+      id,
+      content,
+    }),
+  deleteCustomBase: (id: string) =>
+    nativeCall<{ bases: CustomBaseMeta[] }>("/custom-bases/delete", { id }),
   previewMergedConfig: () => nativeCall<MergePreview>("/profiles/preview-merged"),
   getMergePlan: () => nativeCall<MergePlanState>("/merge-plan/get"),
   saveMergePlan: (plan: MergePlan) =>

@@ -48,3 +48,6 @@ Stranger follows Apple's Human Interface Guidelines for macOS 27 and iOS 27:
 | Custom Proxy Provider Modal | Open / Close, Source Kind Switch & Secret Mask Toggle | `ModalDialog` (`fade` / `pageSheet`) + `SegmentedControl` native spring pill + `LayoutAnimation.easeInEaseOut()` (`base`) | Instant swap, no scale |
 | Custom Proxy Groups List & Toggles | Add, Delete, Reorder, Enable / Disable | `LayoutAnimation.easeInEaseOut()` (`base`) + `ToggleSwitch` native spring knob | Instant update |
 | Custom Proxy Group Modal | Open / Close & Member Mode / Type Switch | `ModalDialog` (`fade` / `pageSheet`) + `SelectField` native popup/sheet + `LayoutAnimation.easeInEaseOut()` (`base`) | Instant swap, no scale |
+| Config Page Section Strip | Switch between Profiles / Base / Proxy / Rule / Merge Plan | `SegmentedControl` native spring indicator pill (`base`) + `Haptics.selection()` | Instant jump |
+| Custom Base Configs List & Editor | Create, Delete, Open YAML Editor | `LayoutAnimation.easeInEaseOut()` (`base`) + `ModalDialog` (`fade` / `pageSheet`) / iOS `NavStack` push | Instant update |
+| 5-Section Merge Plan | Base single-select, section source toggles, Rule priority reorder, Reset Default | `transition-colors duration-150` (`instant`) + `ToggleSwitch` spring knob + `LayoutAnimation.easeInEaseOut()` (`base`) | Instant snap |

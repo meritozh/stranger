@@ -2,6 +2,7 @@ import { computed, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
 import {
+  customBases,
   customNodes,
   customProviders,
   mergePlanState,
@@ -14,14 +15,43 @@ import {
 } from "../store/appStore";
 import { animateLayout } from "../ui";
 
-export type ProfilesSubTab = "profiles" | "nodes" | "overrides" | "compose";
+export type ProfilesSubTab = "profiles" | "base" | "proxy" | "rule" | "compose";
 
 export interface YamlEditorTarget {
-  kind: "profile" | "override" | "preview";
+  kind: "profile" | "base" | "override" | "preview";
   id: string;
   title: string;
   readonly?: boolean;
 }
+
+const DEFAULT_LOCAL_PROFILE_YAML =
+  "proxies: []\nproxy-groups:\n  - name: PROXY\n    type: select\n    proxies:\n      - DIRECT\nrules:\n  - MATCH,PROXY\n";
+
+const DEFAULT_BASE_YAML = `dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+  fallback:
+    - https://1.1.1.1/dns-query
+    - https://dns.google/dns-query
+
+sniffer:
+  enable: true
+  sniff:
+    TLS:
+      ports: [443, 8443]
+    HTTP:
+      ports: [80, 8080-8880]
+`;
+
+const DEFAULT_OVERRIDE_YAML = "prepend-rules:\n  - DOMAIN-SUFFIX,example.com,PROXY\n";
 
 export interface ProfilesControllerOptions {
   onOpenEditor?: (target: YamlEditorTarget) => void;
@@ -39,10 +69,31 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
   const showNodeModal = signal(false);
   const nodeUriInput = signal("");
 
-  const showCreateModal = signal<"profile" | "override" | null>(null);
+  const showCreateModal = signal<"profile" | "base" | "override" | null>(null);
   const createName = signal("");
   const createDesc = signal("");
   const createYaml = signal("");
+
+  const openCreateProfileModal = () => {
+    createName.set("");
+    createDesc.set("");
+    createYaml.set(DEFAULT_LOCAL_PROFILE_YAML);
+    showCreateModal.set("profile");
+  };
+
+  const openCreateBaseModal = () => {
+    createName.set("");
+    createDesc.set("");
+    createYaml.set(DEFAULT_BASE_YAML);
+    showCreateModal.set("base");
+  };
+
+  const openCreateOverrideModal = () => {
+    createName.set("");
+    createDesc.set("");
+    createYaml.set(DEFAULT_OVERRIDE_YAML);
+    showCreateModal.set("override");
+  };
 
   const editorTarget = signal<YamlEditorTarget | null>(null);
   const editorText = signal("");
@@ -91,6 +142,15 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
         animateLayout("ease");
         profiles.set(res.profiles);
         showToast(t("toast.localProfileCreated"), "success");
+      } else if (kind === "base") {
+        const res = await api.createCustomBase(
+          createName().trim() || t("customBases.defaultName"),
+          createDesc().trim(),
+          createYaml(),
+        );
+        animateLayout("ease");
+        customBases.set(res.bases);
+        showToast(t("customBases.createdToast"), "success");
       } else {
         const res = await api.createOverride(
           createName().trim() || t("profiles.defaultOverrideName"),
@@ -136,6 +196,22 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     }
   };
 
+  const handleDeleteBase = async (id: string) => {
+    try {
+      const res = await api.deleteCustomBase(id);
+      animateLayout("ease");
+      customBases.set(res.bases);
+      showToast(t("customBases.deletedToast"), "info");
+      await Promise.all([refreshProxies(), refreshRules(), refreshMergePlan()]);
+    } catch (err) {
+      showToast(String(err), "error");
+    }
+  };
+
+  const isBaseInMergePlan = (id: string): boolean => {
+    return mergePlanState()?.resolved.generalSource === id;
+  };
+
   const isProfileInMergePlan = (id: string): boolean => {
     const resolved = mergePlanState()?.resolved;
     if (resolved) {
@@ -143,6 +219,7 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
         resolved.generalSource === id ||
         resolved.proxiesSources.includes(id) ||
         resolved.groupsSources.includes(id) ||
+        resolved.ruleProvidersSources.includes(id) ||
         resolved.rulesSources.includes(id)
       ) {
         return true;
@@ -153,12 +230,14 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     return customProviders().some((p) => p.enabled && p.profileId === id);
   };
 
-  const openEditor = async (kind: "profile" | "override", id: string, title: string) => {
+  const openEditor = async (kind: "profile" | "base" | "override", id: string, title: string) => {
     try {
       const res =
         kind === "profile"
           ? await api.getProfileContent(id)
-          : await api.getOverrideContent(id);
+          : kind === "base"
+            ? await api.getCustomBaseContent(id)
+            : await api.getOverrideContent(id);
       const next: YamlEditorTarget = { kind, id, title };
       editorText.set(res.content);
       editorSearch.set("");
@@ -203,6 +282,9 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
       if (target.kind === "profile") {
         const res = await api.saveProfileContent(target.id, editorText());
         profiles.set(res.profiles);
+      } else if (target.kind === "base") {
+        const res = await api.saveCustomBaseContent(target.id, editorText());
+        customBases.set(res.bases);
       } else {
         const res = await api.saveOverrideContent(target.id, editorText());
         overrides.set(res.overrides);
@@ -307,6 +389,9 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     createName,
     createDesc,
     createYaml,
+    openCreateProfileModal,
+    openCreateBaseModal,
+    openCreateOverrideModal,
     editorTarget,
     editorText,
     editorSearch,
@@ -316,6 +401,8 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     handleCreateSubmit,
     handleUpdateProfile,
     handleDeleteProfile,
+    handleDeleteBase,
+    isBaseInMergePlan,
     isProfileInMergePlan,
     openEditor,
     openMergedPreview,

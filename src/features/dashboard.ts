@@ -3,6 +3,7 @@ import { t } from "nsh/i18n";
 import { extractProxyGroups } from "../api/native";
 import {
   coreStatus,
+  customBases,
   customProviders,
   customRuleProviders,
   mergePlanState,
@@ -58,6 +59,7 @@ export function createDashboardController() {
     pushId(resolved.generalSource);
     for (const id of resolved.proxiesSources) pushId(id);
     for (const id of resolved.groupsSources) pushId(id);
+    for (const id of resolved.ruleProvidersSources) pushId(id);
     for (const id of resolved.rulesSources) pushId(id);
     for (const cp of customProviders()) {
       if (cp.enabled && cp.profileId) pushId(cp.profileId);
@@ -72,18 +74,22 @@ export function createDashboardController() {
 
   const configLabel = computed(() => {
     const refs = referencedProfiles();
-    if (refs.length === 0) return t("dashboard.noProfileSelected");
     const resolved = mergePlanState()?.resolved;
-    const primary =
-      (resolved?.generalSource ? refs.find((p) => p.id === resolved.generalSource) : undefined) ??
-      refs[0];
+    const generalBaseName = resolved?.generalSource
+      ? (profiles().find((p) => p.id === resolved.generalSource)?.name ??
+        customBases().find((b) => b.id === resolved.generalSource)?.name)
+      : undefined;
+    if (refs.length === 0) {
+      return generalBaseName ?? t("dashboard.noProfileSelected");
+    }
+    const primaryName = generalBaseName ?? refs[0].name;
     if (refs.length > 1) {
       return t("dashboard.mergedProfilesLabel", {
-        primary: primary.name,
+        primary: primaryName,
         count: refs.length,
       });
     }
-    return primary.name;
+    return primaryName;
   });
 
   const subscriptionCards = computed<SubscriptionUsageCard[]>(() =>

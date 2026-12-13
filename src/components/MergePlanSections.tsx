@@ -1,22 +1,17 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
-import { createCustomGroupsController } from "../features/customGroups";
-import {
-  createCustomProvidersController,
-  maskSensitiveUrl,
-} from "../features/customProviders";
 import { createMergePlanController } from "../features/mergePlan";
 import {
+  customBases,
   customGroups,
   customNodes,
   customProviders,
   customRuleProviders,
   customRules,
-  openQuickRuleModal,
+  overrides,
   profiles,
 } from "../store/appStore";
-import type { CustomProxyGroup, CustomProxyProvider } from "../types";
 import {
   ActionButton,
   Card,
@@ -25,59 +20,23 @@ import {
   StatusPill,
   ToggleSwitch,
 } from "../ui";
-import { CustomGroupModal } from "./CustomGroupModal";
-import { CustomProviderModal } from "./CustomProviderModal";
 
+/**
+ * Pure selection-only Merge Plan across the 5 mihomo configuration sections:
+ * 1. Base (`base`)
+ * 2. Proxy (`proxies` & `proxy-providers`)
+ * 3. Proxy Group (`proxy-groups`)
+ * 4. Rule Provider (`rule-providers`)
+ * 5. Rule (`rules` + YAML rule patches)
+ *
+ * Creation, editing, and deletion of all resources happen in their respective Config tabs.
+ */
 export function MergePlanSections(props: {
   layout: "desktop" | "mobile";
   onPreviewMerged: () => void;
-  onJumpOverrides: () => void;
 }) {
   const ctrl = createMergePlanController();
-  const providerCtrl = createCustomProvidersController();
-  const groupCtrl = createCustomGroupsController();
   const isDesktop = () => props.layout === "desktop";
-
-  const describeCustomProvider = (p: CustomProxyProvider): string => {
-    const parts: string[] = [];
-    if (p.sourceKind === "http") {
-      parts.push(`http · ${maskSensitiveUrl(p.url)}`);
-    } else if (p.sourceKind === "profile") {
-      const profName =
-        profiles().find((pr) => pr.id === p.profileId)?.name ?? p.profileId ?? "-";
-      parts.push(`${t("customProviders.sourceProfile")}: ${profName}`);
-    } else {
-      const countText =
-        p.customNodeIds.length > 0
-          ? String(p.customNodeIds.length)
-          : t("common.all");
-      parts.push(`${t("customProviders.sourceCustomNodes")} (${countText})`);
-    }
-    if (p.additionalPrefix.trim()) {
-      parts.push(`prefix: ${p.additionalPrefix.trim()}`);
-    }
-    return parts.join(" · ");
-  };
-
-  const describeCustomGroup = (g: CustomProxyGroup): string => {
-    const parts: string[] = [];
-    if (g.memberMode === "include_all_proxies") {
-      parts.push("include-all-proxies");
-    } else if (g.memberMode === "include_all") {
-      parts.push("include-all");
-    } else if (g.memberMode === "providers") {
-      parts.push(`use: ${g.useProviders.join(", ") || "-"}`);
-    } else {
-      parts.push(t("customGroups.manualCount", { count: g.proxies.length }));
-    }
-    if (g.memberMode !== "manual" && g.filter?.trim()) {
-      parts.push(`filter: ${g.filter.trim()}`);
-    }
-    if (g.memberMode !== "manual" && g.proxies.length > 0) {
-      parts.push(`+${g.proxies.length}`);
-    }
-    return parts.join(" · ");
-  };
 
   return (
     <View class="gap-4">
@@ -130,6 +89,13 @@ export function MergePlanSections(props: {
                   value={String(ctrl.summary().groupCount)}
                   compact
                 />
+              </View>
+              <View class="flex-row gap-2">
+                <SummaryBox
+                  label={t("mergePlan.statRuleProviders")}
+                  value={String(ctrl.summary().ruleProviderCount ?? 0)}
+                  compact
+                />
                 <SummaryBox
                   label={t("mergePlan.statRules")}
                   value={String(ctrl.summary().ruleCount)}
@@ -150,6 +116,10 @@ export function MergePlanSections(props: {
               value={String(ctrl.summary().groupCount)}
             />
             <SummaryBox
+              label={t("mergePlan.statRuleProviders")}
+              value={String(ctrl.summary().ruleProviderCount ?? 0)}
+            />
+            <SummaryBox
               label={t("mergePlan.statRules")}
               value={String(ctrl.summary().ruleCount)}
             />
@@ -157,7 +127,7 @@ export function MergePlanSections(props: {
         </If>
       </Card>
 
-      {/* Section 1: General Config (single-select) */}
+      {/* Section 1: Base (single-select from Profiles + Custom Bases) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("mergePlan.secGeneralTitle")}
@@ -168,68 +138,47 @@ export function MergePlanSections(props: {
             {(p) => {
               const selected = () => ctrl.resolved().generalSource === p().id;
               return (
-                <Button
+                <SingleSelectRow
+                  title={p().name}
+                  badge={
+                    p().kind === "remote"
+                      ? t("mergePlan.kindRemote")
+                      : t("mergePlan.kindLocal")
+                  }
+                  subtitle={t("mergePlan.sourceProfileMeta", {
+                    nodes: p().nodeCount,
+                    groups: p().groupCount,
+                    rules: p().ruleCount,
+                  })}
                   selected={selected()}
                   onPress={() => ctrl.selectGeneral(p().id)}
-                  class={`flex-row items-center justify-between gap-3 rounded-(--radius) border px-3.5 py-2.5 transition-colors duration-150 ${
-                    selected()
-                      ? "bg-primary/10 border-primary"
-                      : "bg-surface-elevated border-border hover:bg-accent"
-                  }`}
-                >
-                  <View class="flex-1 gap-0.5">
-                    <View class="flex-row items-center gap-2 flex-wrap">
-                      <Text
-                        class={`text-[13px] ${
-                          selected()
-                            ? "font-semibold text-primary"
-                            : "font-medium text-foreground"
-                        }`}
-                      >
-                        {p().name}
-                      </Text>
-                      <StatusPill
-                        label={
-                          p().kind === "remote"
-                            ? t("mergePlan.kindRemote")
-                            : t("mergePlan.kindLocal")
-                        }
-                        tone="neutral"
-                      />
-                    </View>
-                    <Text class="text-[11px] text-muted-foreground">
-                      {t("mergePlan.sourceProfileMeta", {
-                        nodes: p().nodeCount,
-                        groups: p().groupCount,
-                        rules: p().ruleCount,
-                      })}
-                    </Text>
-                  </View>
-                  <If when={selected()}>
-                    <StatusPill label={t("status.inUse")} tone="primary" />
-                  </If>
-                </Button>
+                />
+              );
+            }}
+          </Each>
+          <Each of={customBases()} key={(b) => b.id}>
+            {(b) => {
+              const selected = () => ctrl.resolved().generalSource === b().id;
+              return (
+                <SingleSelectRow
+                  title={b().name}
+                  badge={t("mergePlan.kindCustom")}
+                  badgeTone="primary"
+                  subtitle={b().description || t("customBases.defaultDesc")}
+                  selected={selected()}
+                  onPress={() => ctrl.selectGeneral(b().id)}
+                />
               );
             }}
           </Each>
         </View>
       </Card>
 
-      {/* Section 2: Proxies & Proxy Providers (multi-select aggregation) */}
+      {/* Section 2: Proxy (multi-select from Profiles + Custom Proxy Nodes + Custom Proxy Providers) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("mergePlan.secProxiesTitle")}
           subtitle={t("mergePlan.secProxiesSub")}
-          stackRightOnMobile
-          right={
-            <ActionButton
-              label={t("customProviders.createBtn")}
-              icon="plus"
-              variant="primary"
-              size="sm"
-              onPress={providerCtrl.openCreate}
-            />
-          }
         />
         <View class="gap-2">
           <Each of={profiles()} key={(p) => p.id}>
@@ -274,78 +223,16 @@ export function MergePlanSections(props: {
             })}
             checked={ctrl.resolved().proxiesSources.includes("custom_providers")}
             onChange={(v) => ctrl.toggleProxiesSource("custom_providers", v)}
+            previewNames={ctrl.enabledCustomProvidersList().map((cp) => cp.name)}
           />
-
-          <If when={customProviders().length > 0}>
-            <View class="gap-2 pl-2 border-l-2 border-primary/25">
-              <Each of={customProviders()} key={(cp) => cp.id}>
-                {(cp) => (
-                  <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
-                    <View class="flex-row items-center justify-between gap-3">
-                      <View class="flex-1 min-w-0 gap-0.5">
-                        <View class="flex-row items-center gap-2 flex-wrap">
-                          <Text class="text-[13px] font-semibold text-foreground">
-                            {cp().name}
-                          </Text>
-                          <StatusPill
-                            label={cp().sourceKind === "http" ? "http" : "file"}
-                            tone="neutral"
-                          />
-                          <If when={cp().dialerProxy.trim().length > 0}>
-                            <StatusPill
-                              label={`dialer: ${cp().dialerProxy.trim()}`}
-                              tone="primary"
-                            />
-                          </If>
-                        </View>
-                        <Text class="text-[11px] text-muted-foreground line-clamp-1">
-                          {describeCustomProvider(cp())}
-                        </Text>
-                      </View>
-                      <ToggleSwitch
-                        checked={cp().enabled}
-                        accessibilityLabel={cp().name}
-                        onChange={(v) => void providerCtrl.handleToggle(cp(), v)}
-                      />
-                    </View>
-                    <View class="flex-row items-center gap-2 flex-wrap">
-                      <ActionButton
-                        label={t("common.edit")}
-                        size="sm"
-                        onPress={() => providerCtrl.openEdit(cp())}
-                      />
-                      <ActionButton
-                        label={t("common.delete")}
-                        variant="danger"
-                        size="sm"
-                        onPress={() => void providerCtrl.handleDelete(cp())}
-                      />
-                    </View>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </If>
         </View>
       </Card>
 
-      <CustomProviderModal ctrl={providerCtrl} layout={props.layout} />
-
-      {/* Section 3: Policy Groups (self-assembled custom groups + optional profile groups) */}
+      {/* Section 3: Proxy Group (multi-select from Custom Proxy Groups + Profiles) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("mergePlan.secGroupsTitle")}
           subtitle={t("mergePlan.secGroupsSub")}
-          stackRightOnMobile
-          right={
-            <ActionButton
-              label={t("customGroups.createBtn")}
-              icon="plus"
-              variant="primary"
-              size="sm"
-              onPress={groupCtrl.openCreate}
-            />
-          }
         />
         <View class="gap-2">
           <SourceToggleRow
@@ -358,63 +245,8 @@ export function MergePlanSections(props: {
             })}
             checked={ctrl.resolved().groupsSources.includes("custom_groups")}
             onChange={(v) => ctrl.toggleGroupsSource("custom_groups", v)}
+            previewNames={ctrl.enabledCustomGroupsList().map((g) => g.name)}
           />
-
-          <If when={customGroups().length > 0}>
-            <View class="gap-2 pl-2 border-l-2 border-primary/25">
-              <Each of={customGroups()} key={(g) => g.id}>
-                {(g, idx) => (
-                  <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-2">
-                    <View class="flex-row items-center justify-between gap-3">
-                      <View class="flex-1 min-w-0 gap-0.5">
-                        <View class="flex-row items-center gap-2 flex-wrap">
-                          <Text class="text-[13px] font-semibold text-foreground">
-                            {g().name}
-                          </Text>
-                          <StatusPill label={g().groupType} tone="neutral" />
-                        </View>
-                        <Text class="text-[11px] text-muted-foreground line-clamp-1">
-                          {describeCustomGroup(g())}
-                        </Text>
-                      </View>
-                      <ToggleSwitch
-                        checked={g().enabled}
-                        accessibilityLabel={g().name}
-                        onChange={(v) => void groupCtrl.handleToggle(g().id, v)}
-                      />
-                    </View>
-                    <View class="flex-row items-center gap-2 flex-wrap">
-                      <ActionButton
-                        label={t("common.edit")}
-                        size="sm"
-                        onPress={() => groupCtrl.openEdit(g())}
-                      />
-                      <If when={idx() > 0}>
-                        <ActionButton
-                          label={t("common.moveUp")}
-                          size="sm"
-                          onPress={() => void groupCtrl.handleMove(g().id, "up")}
-                        />
-                      </If>
-                      <If when={idx() + 1 < customGroups().length}>
-                        <ActionButton
-                          label={t("common.moveDown")}
-                          size="sm"
-                          onPress={() => void groupCtrl.handleMove(g().id, "down")}
-                        />
-                      </If>
-                      <ActionButton
-                        label={t("common.delete")}
-                        variant="danger"
-                        size="sm"
-                        onPress={() => void groupCtrl.handleDelete(g().id)}
-                      />
-                    </View>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </If>
 
           <Each of={profiles()} key={(p) => p.id}>
             {(p) => (
@@ -438,28 +270,52 @@ export function MergePlanSections(props: {
         </View>
       </Card>
 
-      <CustomGroupModal ctrl={groupCtrl} layout={props.layout} />
+      {/* Section 4: Rule Provider (multi-select from Custom Rule Providers + Profiles) */}
+      <Card class="gap-3">
+        <SectionHeader
+          title={t("mergePlan.secRuleProvidersTitle")}
+          subtitle={t("mergePlan.secRuleProvidersSub")}
+        />
+        <View class="gap-2">
+          <SourceToggleRow
+            title={t("mergePlan.sourceCustomRuleProviders")}
+            badge={t("mergePlan.kindCustom")}
+            badgeTone="primary"
+            subtitle={t("mergePlan.sourceCustomRuleProvidersDesc", {
+              enabled: ctrl.enabledCustomRuleProviders(),
+              total: customRuleProviders().length,
+            })}
+            checked={ctrl.resolved().ruleProvidersSources.includes("custom_rule_providers")}
+            onChange={(v) => ctrl.toggleRuleProvidersSource("custom_rule_providers", v)}
+            previewNames={ctrl.enabledCustomRuleProvidersList().map((rp) => rp.name)}
+          />
 
-      {/* Section 4: Rules (multi-select + priority ordering) */}
+          <Each of={profiles()} key={(p) => p.id}>
+            {(p) => (
+              <SourceToggleRow
+                title={p().name}
+                badge={
+                  p().kind === "remote"
+                    ? t("mergePlan.kindRemote")
+                    : t("mergePlan.kindLocal")
+                }
+                subtitle={t("mergePlan.sourceProfileRuleProviderMeta", {
+                  ruleProviders: p().ruleProviderCount ?? 0,
+                  rules: p().ruleCount,
+                })}
+                checked={ctrl.resolved().ruleProvidersSources.includes(p().id)}
+                onChange={(v) => ctrl.toggleRuleProvidersSource(p().id, v)}
+              />
+            )}
+          </Each>
+        </View>
+      </Card>
+
+      {/* Section 5: Rule (multi-select + priority order + YAML rule patches toggle) */}
       <Card class="gap-3">
         <SectionHeader
           title={t("mergePlan.secRulesTitle")}
           subtitle={t("mergePlan.secRulesSub")}
-          stackRightOnMobile
-          right={
-            <ActionButton
-              label={t("customRules.addRule")}
-              icon="plus"
-              variant="primary"
-              size="sm"
-              onPress={() =>
-                openQuickRuleModal({
-                  ruleType: "DOMAIN-SUFFIX",
-                  payload: "",
-                })
-              }
-            />
-          }
         />
         <View class="gap-2">
           <Each of={ctrl.orderedRuleSources()} key={(item) => item.id}>
@@ -472,7 +328,7 @@ export function MergePlanSections(props: {
                 isCustomRules()
                   ? t("mergePlan.sourceCustomRules")
                   : isCustomRuleProviders()
-                    ? t("mergePlan.sourceCustomRuleProviders")
+                    ? t("mergePlan.sourceCustomRuleProviderRules")
                     : (prof()?.name ?? item().id);
               const badge = () =>
                 isCustom()
@@ -487,7 +343,7 @@ export function MergePlanSections(props: {
                       total: customRules().length,
                     })
                   : isCustomRuleProviders()
-                    ? t("mergePlan.sourceCustomRuleProvidersDesc", {
+                    ? t("mergePlan.sourceCustomRuleProviderRulesDesc", {
                         enabled: ctrl.enabledCustomRuleProviders(),
                         total: customRuleProviders().length,
                       })
@@ -549,45 +405,21 @@ export function MergePlanSections(props: {
             }}
           </Each>
         </View>
-      </Card>
-
-      {/* Section 5: YAML Overrides */}
-      <Card class="gap-3">
-        <View class="flex-row items-center justify-between gap-3">
-          <View class="flex-1 gap-0.5">
-            <Text class="text-[15px] font-semibold text-foreground">
-              {t("mergePlan.secOverridesTitle")}
-            </Text>
-            <Text class="text-xs text-muted-foreground">
-              {t("mergePlan.secOverridesSub")}
-            </Text>
-          </View>
-          <ToggleSwitch
-            checked={ctrl.resolved().applyOverrides}
-            accessibilityLabel={t("mergePlan.secOverridesTitle")}
-            onChange={(v) => ctrl.toggleApplyOverrides(v)}
-          />
-        </View>
 
         <Divider />
 
-        <View class="flex-row items-center justify-between gap-3 flex-wrap">
-          <View class="flex-row items-center gap-1.5 flex-wrap flex-1">
-            <Text class="text-xs text-muted-foreground">
-              {t("mergePlan.overridesEnabledCount", {
-                count: ctrl.enabledOverrides().length,
-              })}
-            </Text>
-            <Each of={ctrl.enabledOverrides()} key={(o) => o.id}>
-              {(o) => <StatusPill label={o().name} tone="primary" />}
-            </Each>
-          </View>
-          <ActionButton
-            label={t("mergePlan.overridesManageBtn")}
-            size="sm"
-            onPress={props.onJumpOverrides}
-          />
-        </View>
+        <SourceToggleRow
+          title={t("mergePlan.sourceYamlOverrides")}
+          badge={t("mergePlan.kindCustom")}
+          badgeTone="primary"
+          subtitle={t("mergePlan.sourceYamlOverridesDesc", {
+            enabled: ctrl.enabledOverrides().length,
+            total: overrides().length,
+          })}
+          checked={ctrl.resolved().applyOverrides}
+          onChange={(v) => ctrl.toggleApplyOverrides(v)}
+          previewNames={ctrl.enabledOverrides().map((o) => o.name)}
+        />
       </Card>
     </View>
   );
@@ -600,8 +432,8 @@ function SummaryBox(props: { label: string; value: string; wide?: boolean; compa
         props.compact
           ? "flex-1 min-w-0"
           : props.wide
-            ? "flex-1 min-w-[180px]"
-            : "min-w-[100px]"
+            ? "flex-1 min-w-[160px]"
+            : "min-w-[92px]"
       }`}
     >
       <Text class="line-clamp-1 text-[11px] text-muted-foreground">{props.label}</Text>
@@ -612,6 +444,44 @@ function SummaryBox(props: { label: string; value: string; wide?: boolean; compa
   );
 }
 
+function SingleSelectRow(props: {
+  title: string;
+  badge: string;
+  badgeTone?: "neutral" | "primary";
+  subtitle: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Button
+      selected={props.selected}
+      onPress={props.onPress}
+      class={`flex-row items-center justify-between gap-3 rounded-(--radius) border px-3.5 py-2.5 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ${
+        props.selected
+          ? "bg-primary/10 border-primary"
+          : "bg-surface-elevated border-border hover:bg-accent"
+      }`}
+    >
+      <View class="flex-1 gap-0.5">
+        <View class="flex-row items-center gap-2 flex-wrap">
+          <Text
+            class={`text-[13px] ${
+              props.selected ? "font-semibold text-primary" : "font-medium text-foreground"
+            }`}
+          >
+            {props.title}
+          </Text>
+          <StatusPill label={props.badge} tone={props.badgeTone ?? "neutral"} />
+        </View>
+        <Text class="text-[11px] text-muted-foreground">{props.subtitle}</Text>
+      </View>
+      <If when={props.selected}>
+        <StatusPill label={t("status.inUse")} tone="primary" />
+      </If>
+    </Button>
+  );
+}
+
 function SourceToggleRow(props: {
   title: string;
   badge: string;
@@ -619,21 +489,38 @@ function SourceToggleRow(props: {
   subtitle: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  previewNames?: string[];
 }) {
+  const cappedNames = () => (props.previewNames ?? []).slice(0, 6);
+  const overflowCount = () => Math.max(0, (props.previewNames ?? []).length - 6);
+
   return (
-    <View class="flex-row items-center justify-between gap-3 rounded-(--radius) border border-border bg-surface-elevated px-3.5 py-2.5">
-      <View class="flex-1 gap-0.5">
-        <View class="flex-row items-center gap-2 flex-wrap">
-          <Text class="text-[13px] font-medium text-foreground">{props.title}</Text>
-          <StatusPill label={props.badge} tone={props.badgeTone ?? "neutral"} />
+    <View class="rounded-(--radius) border border-border bg-surface-elevated px-3.5 py-2.5 gap-2">
+      <View class="flex-row items-center justify-between gap-3">
+        <View class="flex-1 gap-0.5">
+          <View class="flex-row items-center gap-2 flex-wrap">
+            <Text class="text-[13px] font-medium text-foreground">{props.title}</Text>
+            <StatusPill label={props.badge} tone={props.badgeTone ?? "neutral"} />
+          </View>
+          <Text class="text-[11px] text-muted-foreground">{props.subtitle}</Text>
         </View>
-        <Text class="text-[11px] text-muted-foreground">{props.subtitle}</Text>
+        <ToggleSwitch
+          checked={props.checked}
+          accessibilityLabel={props.title}
+          onChange={props.onChange}
+        />
       </View>
-      <ToggleSwitch
-        checked={props.checked}
-        accessibilityLabel={props.title}
-        onChange={props.onChange}
-      />
+
+      <If when={cappedNames().length > 0}>
+        <View class="flex-row items-center gap-1.5 flex-wrap">
+          <Each of={cappedNames()} key={(name) => name}>
+            {(name) => <StatusPill label={name()} tone={props.checked ? "primary" : "neutral"} />}
+          </Each>
+          <If when={overflowCount() > 0}>
+            <StatusPill label={`+${overflowCount()}`} tone="neutral" />
+          </If>
+        </View>
+      </If>
     </View>
   );
 }

@@ -1,7 +1,14 @@
 import { computed, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
-import { customRules, refreshRules, ruleProviders, rules, showToast } from "../store/appStore";
+import {
+  customRules,
+  refreshMergePlan,
+  refreshRules,
+  ruleProviders,
+  rules,
+  showToast,
+} from "../store/appStore";
 import type { RuleItem } from "../types";
 import { animateLayout } from "../ui";
 
@@ -74,7 +81,7 @@ export function createRulesController() {
     try {
       const res = await api.toggleCustomRule(id, enabled);
       customRules.set(res.rules);
-      await refreshRules();
+      await Promise.all([refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -85,7 +92,7 @@ export function createRulesController() {
       const res = await api.moveCustomRule(id, direction);
       animateLayout("ease");
       customRules.set(res.rules);
-      await refreshRules();
+      await Promise.all([refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     }
@@ -97,7 +104,7 @@ export function createRulesController() {
       animateLayout("ease");
       customRules.set(res.rules);
       showToast(t("customRules.deletedToast"), "info");
-      await refreshRules();
+      await Promise.all([refreshRules(), refreshMergePlan()]);
     } catch (err) {
       showToast(String(err), "error");
     }

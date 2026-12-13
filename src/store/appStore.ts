@@ -5,6 +5,7 @@ import type {
   AppSettings,
   ConnectionItem,
   CoreStatus,
+  CustomBaseMeta,
   CustomNodeMeta,
   CustomProxyGroup,
   CustomProxyProvider,
@@ -119,6 +120,7 @@ export const appSettings = signal<AppSettings>(DEFAULT_SETTINGS);
 export const telemetry = signal<TelemetrySnapshot>(DEFAULT_TELEMETRY);
 
 export const profiles = signal<ProfileMeta[]>([]);
+export const customBases = signal<CustomBaseMeta[]>([]);
 export const overrides = signal<OverrideMeta[]>([]);
 export const customNodes = signal<CustomNodeMeta[]>([]);
 export const customProviders = signal<CustomProxyProvider[]>([]);
@@ -208,20 +210,23 @@ export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
 
 export async function refreshStatusAndSettings() {
   try {
-    const [cfg, profRes, ovrRes, nodesRes, cpRes, cgRes, crRes, crpRes, mpRes] = await Promise.all([
-      api.getSettings(),
-      api.listProfiles(),
-      api.listOverrides(),
-      api.listCustomNodes(),
-      api.listCustomProviders().catch(() => null),
-      api.listCustomGroups().catch(() => null),
-      api.listCustomRules(),
-      api.listCustomRuleProviders().catch(() => null),
-      api.getMergePlan().catch(() => null),
-    ]);
+    const [cfg, profRes, basesRes, ovrRes, nodesRes, cpRes, cgRes, crRes, crpRes, mpRes] =
+      await Promise.all([
+        api.getSettings(),
+        api.listProfiles(),
+        api.listCustomBases().catch(() => null),
+        api.listOverrides(),
+        api.listCustomNodes(),
+        api.listCustomProviders().catch(() => null),
+        api.listCustomGroups().catch(() => null),
+        api.listCustomRules(),
+        api.listCustomRuleProviders().catch(() => null),
+        api.getMergePlan().catch(() => null),
+      ]);
     batch(() => {
       appSettings.set(cfg);
       profiles.set(profRes.profiles);
+      if (basesRes) customBases.set(basesRes.bases);
       overrides.set(ovrRes.overrides);
       customNodes.set(nodesRes.nodes);
       if (cpRes) customProviders.set(cpRes.providers);

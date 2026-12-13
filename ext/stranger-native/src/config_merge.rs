@@ -64,6 +64,16 @@ pub fn inspect_yaml_counts(yaml: &str) -> (usize, usize, usize) {
     (nodes, groups, rules)
 }
 
+pub fn inspect_rule_provider_count(yaml: &str) -> usize {
+    let Ok(Value::Mapping(map)) = serde_yaml::from_str::<Value>(yaml) else {
+        return 0;
+    };
+    map.get(Value::String("rule-providers".into()))
+        .and_then(|v| v.as_mapping())
+        .map(|m| m.len())
+        .unwrap_or(0)
+}
+
 pub fn validate_yaml(yaml: &str) -> Result<(usize, usize, usize), String> {
     let val: Value = serde_yaml::from_str(yaml).map_err(|e| format!("YAML 语法错误: {e}"))?;
     if !val.is_mapping() {
@@ -132,39 +142,59 @@ pub fn apply_override_yaml(base: &mut Mapping, override_yaml: &str) -> Result<()
     Ok(())
 }
 
+#[allow(dead_code)]
 pub fn resolve_merge_plan(
     settings: &AppSettings,
     profiles: &[crate::models::ProfileMeta],
 ) -> crate::models::ResolvedMergePlan {
-    let valid_ids: std::collections::HashSet<&str> =
+    resolve_merge_plan_with_bases(settings, profiles, &[])
+}
+
+pub fn resolve_merge_plan_with_bases(
+    settings: &AppSettings,
+    profiles: &[crate::models::ProfileMeta],
+    bases: &[crate::custom_bases::CustomBaseMeta],
+) -> crate::models::ResolvedMergePlan {
+    let valid_profile_ids: std::collections::HashSet<&str> =
         profiles.iter().map(|p| p.id.as_str()).collect();
-    let fallback_id = profiles.first().map(|p| p.id.clone());
+    let valid_base_ids: std::collections::HashSet<&str> = profiles
+        .iter()
+        .map(|p| p.id.as_str())
+        .chain(bases.iter().map(|b| b.id.as_str()))
+        .collect();
+    let fallback_profile_id = profiles.first().map(|p| p.id.clone());
+    let fallback_base_id = fallback_profile_id
+        .clone()
+        .or_else(|| bases.first().map(|b| b.id.clone()));
 
     let plan = &settings.merge_plan;
     let is_custom = plan.general_source.is_some()
         || plan.proxies_sources.is_some()
         || plan.groups_sources.is_some()
+        || plan.rule_providers_sources.is_some()
         || plan.rules_sources.is_some()
         || !plan.apply_overrides;
 
     let general_source = plan
         .general_source
         .as_deref()
-        .filter(|id| valid_ids.contains(*id))
+        .filter(|id| valid_base_ids.contains(*id))
         .map(|s| s.to_string())
-        .or_else(|| fallback_id.clone());
+        .or_else(|| fallback_base_id.clone());
 
     let proxies_sources: Vec<String> = match &plan.proxies_sources {
         Some(list) => list
             .iter()
             .filter(|id| {
-                *id == "custom_nodes" || *id == "custom_providers" || valid_ids.contains(id.as_str())
+                *id == "custom_nodes"
+                    || *id == "custom_providers"
+                    || valid_profile_ids.contains(id.as_str())
             })
             .cloned()
             .collect(),
         None => {
             let mut out = Vec::new();
-            if let Some(ref fid) = fallback_id {
+            if let Some(ref fid) = fallback_profile_id {
                 out.push(fid.clone());
             }
             out.push("custom_nodes".into());
@@ -176,15 +206,42 @@ pub fn resolve_merge_plan(
     let groups_sources: Vec<String> = match &plan.groups_sources {
         Some(list) => list
             .iter()
-            .filter(|id| *id == "custom_groups" || valid_ids.contains(id.as_str()))
+            .filter(|id| *id == "custom_groups" || valid_profile_ids.contains(id.as_str()))
             .cloned()
             .collect(),
         None => {
             let mut out = vec!["custom_groups".to_string()];
-            if let Some(ref fid) = fallback_id {
+            if let Some(ref fid) = fallback_profile_id {
                 out.push(fid.clone());
             }
             out
+        }
+    };
+
+    let rule_providers_sources: Vec<String> = match &plan.rule_providers_sources {
+        Some(list) => list
+            .iter()
+            .filter(|id| {
+                *id == "custom_rule_providers" || valid_profile_ids.contains(id.as_str())
+            })
+            .cloned()
+            .collect(),
+        None => {
+            if let Some(ref legacy_rules) = plan.rules_sources {
+                legacy_rules
+                    .iter()
+                    .filter(|id| {
+                        *id == "custom_rule_providers" || valid_profile_ids.contains(id.as_str())
+                    })
+                    .cloned()
+                    .collect()
+            } else {
+                let mut out = vec!["custom_rule_providers".to_string()];
+                if let Some(ref fid) = fallback_profile_id {
+                    out.push(fid.clone());
+                }
+                out
+            }
         }
     };
 
@@ -194,7 +251,7 @@ pub fn resolve_merge_plan(
             .filter(|id| {
                 *id == "custom_rules"
                     || *id == "custom_rule_providers"
-                    || valid_ids.contains(id.as_str())
+                    || valid_profile_ids.contains(id.as_str())
             })
             .cloned()
             .collect(),
@@ -203,7 +260,7 @@ pub fn resolve_merge_plan(
                 "custom_rules".to_string(),
                 "custom_rule_providers".to_string(),
             ];
-            if let Some(ref fid) = fallback_id {
+            if let Some(ref fid) = fallback_profile_id {
                 out.push(fid.clone());
             }
             out
@@ -214,6 +271,7 @@ pub fn resolve_merge_plan(
         general_source,
         proxies_sources,
         groups_sources,
+        rule_providers_sources,
         rules_sources,
         apply_overrides: plan.apply_overrides,
         is_custom,
@@ -324,12 +382,17 @@ pub fn compose_sections_from_maps(
         .into_iter()
         .map(|m| ("profile", Some(m), Vec::new()))
         .collect();
+    let rule_provider_sources: Vec<(&str, Option<Mapping>)> = rule_sources
+        .iter()
+        .map(|(src, map, _)| (*src, map.clone()))
+        .collect();
     let (root, applied, _) = compose_sections(
         general_map,
         proxy_sources,
         custom_node_maps,
         &CustomProviderInputs::default(),
         wrapped_groups,
+        rule_provider_sources,
         rule_sources,
         override_yamls,
     )?;
@@ -410,6 +473,7 @@ pub fn compose_sections(
     custom_node_maps: Vec<(String, Mapping)>,
     provider_inputs: &CustomProviderInputs,
     group_sources: Vec<(&str, Option<Mapping>, Vec<Mapping>)>,
+    rule_provider_sources: Vec<(&str, Option<Mapping>)>,
     rule_sources: Vec<(&str, Option<Mapping>, Vec<String>)>,
     override_yamls: Vec<(String, String)>,
 ) -> Result<(Mapping, Vec<String>, Vec<(String, String)>), String> {
@@ -800,11 +864,30 @@ pub fn compose_sections(
         Value::Sequence(merged_groups),
     );
 
-    // 4. Rules section: stack selected sources in priority order, MATCH at bottom
+    // 4. Rule-providers section: merge selected rule-provider sources (first source wins per key)
+    let mut merged_rule_providers = Mapping::new();
+    for (_src_id, maybe_map) in rule_provider_sources {
+        if let Some(rmap) = maybe_map {
+            if let Some(Value::Mapping(rprov)) = rmap.get(Value::String("rule-providers".into())) {
+                for (k, v) in rprov {
+                    if !merged_rule_providers.contains_key(k) {
+                        merged_rule_providers.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
+    }
+    if !merged_rule_providers.is_empty() {
+        root.insert(
+            Value::String("rule-providers".into()),
+            Value::Mapping(merged_rule_providers),
+        );
+    }
+
+    // 5. Rules section: stack selected sources in priority order, MATCH at bottom, then YAML rule patches
     let mut seen_rules: HashSet<String> = HashSet::new();
     let mut normal_rules: Vec<Value> = Vec::new();
     let mut match_rules: Vec<Value> = Vec::new();
-    let mut merged_rule_providers = Mapping::new();
 
     let mut push_rule = |raw: &str| {
         let t = raw.trim();
@@ -829,11 +912,6 @@ pub fn compose_sections(
                     push_rule(raw);
                 }
             }
-            if let Some(Value::Mapping(rprov)) = rmap.get(Value::String("rule-providers".into())) {
-                for (k, v) in rprov {
-                    merged_rule_providers.insert(k.clone(), v.clone());
-                }
-            }
         }
     }
     if let Some(last_match) = match_rules.into_iter().last() {
@@ -843,14 +921,7 @@ pub fn compose_sections(
         Value::String("rules".into()),
         Value::Sequence(normal_rules),
     );
-    if !merged_rule_providers.is_empty() {
-        root.insert(
-            Value::String("rule-providers".into()),
-            Value::Mapping(merged_rule_providers),
-        );
-    }
 
-    // 5. Overrides section
     let mut applied = Vec::new();
     for (name, yaml) in override_yamls {
         apply_override_yaml(&mut root, &yaml)?;
@@ -909,11 +980,12 @@ pub fn render_runtime_config_with_files(
     settings: &AppSettings,
 ) -> Result<(MergePreview, Vec<(String, String)>), String> {
     let profiles = storage::load_profiles();
-    if profiles.is_empty() {
+    let custom_bases = crate::custom_bases::load_bases();
+    if profiles.is_empty() && custom_bases.is_empty() {
         return Err("尚未添加配置文件".to_string());
     }
 
-    let resolved = resolve_merge_plan(settings, &profiles);
+    let resolved = resolve_merge_plan_with_bases(settings, &profiles, &custom_bases);
     let mut cache: std::collections::HashMap<String, Option<Mapping>> =
         std::collections::HashMap::new();
     let mut get_map = |id: &str| -> Option<Mapping> {
@@ -931,11 +1003,15 @@ pub fn render_runtime_config_with_files(
             .map(|p| p.name.clone())
             .unwrap_or_else(|| id.to_string())
     };
+    let is_custom_base = |id: &str| custom_bases.iter().any(|b| b.id == id);
 
-    let general_map = resolved
-        .general_source
-        .as_deref()
-        .and_then(|id| get_map(id));
+    let general_map = resolved.general_source.as_deref().and_then(|id| {
+        if is_custom_base(id) {
+            crate::custom_bases::load_base_mapping(id)
+        } else {
+            get_map(id)
+        }
+    });
 
     let mut proxy_sources = Vec::new();
     let mut include_custom_nodes = false;
@@ -1004,6 +1080,22 @@ pub fn render_runtime_config_with_files(
         }
     }
 
+    let all_custom_rule_providers = crate::custom_rule_providers::load_providers();
+    let (custom_rp_map, custom_rp_lines) = build_rule_providers_source(&all_custom_rule_providers);
+    let has_custom_rule_providers = resolved
+        .rule_providers_sources
+        .iter()
+        .any(|s| s == "custom_rule_providers");
+
+    let mut rule_provider_sources: Vec<(&str, Option<Mapping>)> = Vec::new();
+    for src_id in &resolved.rule_providers_sources {
+        if src_id == "custom_rule_providers" {
+            rule_provider_sources.push(("custom_rule_providers", custom_rp_map.clone()));
+        } else {
+            rule_provider_sources.push((src_id.as_str(), get_map(src_id)));
+        }
+    }
+
     let mut rule_sources: Vec<(&str, Option<Mapping>, Vec<String>)> = Vec::new();
     for src_id in &resolved.rules_sources {
         if src_id == "custom_rules" {
@@ -1030,9 +1122,9 @@ pub fn render_runtime_config_with_files(
                 .collect();
             rule_sources.push(("custom_rules", None, lines));
         } else if src_id == "custom_rule_providers" {
-            let (rp_map, rp_lines) =
-                build_rule_providers_source(&crate::custom_rule_providers::load_providers());
-            rule_sources.push(("custom_rule_providers", rp_map, rp_lines));
+            if has_custom_rule_providers {
+                rule_sources.push(("custom_rule_providers", None, custom_rp_lines.clone()));
+            }
         } else {
             rule_sources.push((src_id.as_str(), get_map(src_id), Vec::new()));
         }
@@ -1054,6 +1146,7 @@ pub fn render_runtime_config_with_files(
         custom_node_maps,
         &provider_inputs,
         group_sources,
+        rule_provider_sources,
         rule_sources,
         override_yamls,
     )?;
@@ -1161,12 +1254,14 @@ pub fn render_runtime_config_with_files(
     let yaml = serde_yaml::to_string(&Value::Mapping(root))
         .map_err(|e| format!("渲染最终配置失败: {e}"))?;
     let (node_count, group_count, rule_count) = inspect_yaml_counts(&yaml);
+    let rule_provider_count = inspect_rule_provider_count(&yaml);
 
     Ok((
         MergePreview {
             yaml,
             node_count,
             group_count,
+            rule_provider_count,
             rule_count,
             applied_overrides: applied,
         },
@@ -1931,6 +2026,7 @@ proxies:
                 custom_nodes: vec![("node_1".into(), "VLESS-REALITY".into(), custom_jp)],
             },
             vec![("sub_1", Some(third_party.clone()), Vec::new())],
+            vec![("sub_1", Some(third_party.clone()))],
             vec![("sub_1", Some(third_party), vec![])],
             vec![],
         )
@@ -2044,6 +2140,7 @@ rules:
                 custom_nodes: vec![],
             },
             vec![("custom_groups", None, custom_gmaps)],
+            vec![],
             vec![(
                 "custom_rules",
                 None,
@@ -2237,6 +2334,7 @@ proxy-providers:
             )],
             vec![],
             vec![],
+            vec![],
         )
         .unwrap();
 
@@ -2299,6 +2397,7 @@ proxy-providers:
                 subscription_info: None,
                 node_count: 1,
                 group_count: 1,
+                rule_provider_count: 0,
                 rule_count: 1,
             },
             crate::models::ProfileMeta {
@@ -2310,6 +2409,7 @@ proxy-providers:
                 subscription_info: None,
                 node_count: 2,
                 group_count: 2,
+                rule_provider_count: 1,
                 rule_count: 2,
             },
         ];
@@ -2381,9 +2481,10 @@ rules:
             vec![],
             &CustomProviderInputs::default(),
             vec![("Base", Some(base_map.clone()), vec![])],
+            vec![("custom_rule_providers", rp_map)],
             vec![
                 ("custom_rules", None, vec!["DOMAIN,custom.com,PROXY".into()]),
-                ("custom_rule_providers", rp_map, rp_lines),
+                ("custom_rule_providers", None, rp_lines),
                 ("base", Some(base_map), vec![]),
             ],
             vec![],
@@ -2419,5 +2520,92 @@ rules:
                 "MATCH,PROXY",
             ]
         );
+    }
+
+    #[test]
+    fn resolves_custom_base_and_independent_rule_provider_sources() {
+        let profiles = vec![
+            crate::models::ProfileMeta {
+                id: "p1".into(),
+                name: "One".into(),
+                kind: "remote".into(),
+                url: None,
+                updated_at: 1,
+                subscription_info: None,
+                node_count: 2,
+                group_count: 1,
+                rule_provider_count: 2,
+                rule_count: 5,
+            },
+        ];
+        let bases = vec![crate::custom_bases::CustomBaseMeta {
+            id: "base_dns".into(),
+            name: "Custom DNS Base".into(),
+            description: "My DNS".into(),
+            updated_at: 10,
+        }];
+
+        let mut settings = AppSettings::default();
+        settings.merge_plan.general_source = Some("base_dns".into());
+        settings.merge_plan.rule_providers_sources = Some(vec!["p1".into()]);
+        settings.merge_plan.rules_sources = Some(vec!["custom_rules".into()]);
+
+        let resolved = resolve_merge_plan_with_bases(&settings, &profiles, &bases);
+        assert_eq!(resolved.general_source.as_deref(), Some("base_dns"));
+        assert_eq!(resolved.rule_providers_sources, vec!["p1"]);
+        assert_eq!(resolved.rules_sources, vec!["custom_rules"]);
+        assert!(resolved.is_custom);
+
+        // Verify rule-providers from Profile A stay isolated from rules of Profile B
+        let prof_a = parse_map(
+            r#"
+rule-providers:
+  corp:
+    type: http
+    behavior: domain
+    url: https://example.com/corp.yaml
+    path: ./ruleset/corp.yaml
+rules:
+  - DOMAIN-SUFFIX,ignored-a.com,DIRECT
+"#,
+        );
+        let prof_b = parse_map(
+            r#"
+rule-providers:
+  unused_b:
+    type: http
+    behavior: domain
+    url: https://example.com/b.yaml
+    path: ./ruleset/b.yaml
+rules:
+  - RULE-SET,corp,PROXY
+  - MATCH,DIRECT
+"#,
+        );
+        let (root, _, _) = compose_sections(
+            None,
+            vec![],
+            vec![],
+            &CustomProviderInputs::default(),
+            vec![],
+            vec![("p_a", Some(prof_a))],
+            vec![("p_b", Some(prof_b), vec![])],
+            vec![],
+        )
+        .unwrap();
+
+        let rps = root[Value::String("rule-providers".into())]
+            .as_mapping()
+            .unwrap();
+        assert!(rps.contains_key(&Value::String("corp".into())));
+        assert!(!rps.contains_key(&Value::String("unused_b".into())));
+
+        let rules: Vec<&str> = root[Value::String("rules".into())]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        assert_eq!(rules, vec!["RULE-SET,corp,PROXY", "MATCH,DIRECT"]);
     }
 }

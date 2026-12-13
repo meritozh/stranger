@@ -84,6 +84,7 @@ pub fn ensure_initialized() {
         let starter_yaml = DEFAULT_STARTER_YAML;
         let _ = fs::write(profile_yaml_path(&default_id), starter_yaml);
         let (nodes, groups, rules) = crate::config_merge::inspect_yaml_counts(starter_yaml);
+        let rule_providers = crate::config_merge::inspect_rule_provider_count(starter_yaml);
         let meta = ProfileMeta {
             id: default_id,
             name: "Stranger 默认配置".into(),
@@ -93,6 +94,7 @@ pub fn ensure_initialized() {
             subscription_info: None,
             node_count: nodes,
             group_count: groups,
+            rule_provider_count: rule_providers,
             rule_count: rules,
         };
         let _ = save_profiles(&[meta]);
@@ -159,6 +161,7 @@ pub fn load_settings() -> AppSettings {
                     let is_default_plan = plan.general_source.is_none()
                         && plan.proxies_sources.is_none()
                         && plan.groups_sources.is_none()
+                        && plan.rule_providers_sources.is_none()
                         && plan.rules_sources.is_none();
                     if is_default_plan {
                         let profiles = load_profiles();
@@ -171,6 +174,8 @@ pub fn load_settings() -> AppSettings {
                             ]);
                             plan.groups_sources =
                                 Some(vec!["custom_groups".to_string(), legacy.clone()]);
+                            plan.rule_providers_sources =
+                                Some(vec!["custom_rule_providers".to_string(), legacy.clone()]);
                             plan.rules_sources = Some(vec![
                                 "custom_rules".to_string(),
                                 "custom_rule_providers".to_string(),
