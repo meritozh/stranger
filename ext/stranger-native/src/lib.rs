@@ -9,6 +9,7 @@ mod config_merge;
 mod custom_groups;
 mod custom_nodes;
 mod custom_providers;
+mod custom_rule_providers;
 mod custom_rules;
 mod log_store;
 mod mihomo_client;

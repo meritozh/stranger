@@ -24,7 +24,7 @@ pub fn data_dir() -> PathBuf {
     {
         if let Some(group_dir) = crate::apple_runtime::app_group_container() {
             let p = group_dir.join("Stranger");
-            if fs::create_dir_all(&p).is_ok() {
+            if fs::create_dir_all(&p).is_ok() && fs::read_dir(&p).is_ok() {
                 return p;
             }
         }
@@ -85,7 +85,7 @@ pub fn ensure_initialized() {
         let _ = fs::write(profile_yaml_path(&default_id), starter_yaml);
         let (nodes, groups, rules) = crate::config_merge::inspect_yaml_counts(starter_yaml);
         let meta = ProfileMeta {
-            id: default_id.clone(),
+            id: default_id,
             name: "Stranger 默认配置".into(),
             kind: "local".into(),
             url: None,
@@ -94,14 +94,8 @@ pub fn ensure_initialized() {
             node_count: nodes,
             group_count: groups,
             rule_count: rules,
-            merge_nodes: false,
         };
         let _ = save_profiles(&[meta]);
-        let mut settings = load_settings();
-        if settings.active_profile_id.is_none() {
-            settings.active_profile_id = Some(default_id);
-            let _ = save_settings(&settings);
-        }
     }
 
     if !overrides_index_path().exists() {
@@ -152,7 +146,41 @@ pub fn ensure_initialized() {
 pub fn load_settings() -> AppSettings {
     let path = settings_path();
     if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(parsed) = serde_json::from_str::<AppSettings>(&raw) {
+        if let Ok(mut parsed) = serde_json::from_str::<AppSettings>(&raw) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                if let Some(legacy_id) = val
+                    .get("activeProfileId")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let legacy = legacy_id.to_string();
+                    let plan = &mut parsed.merge_plan;
+                    let is_default_plan = plan.general_source.is_none()
+                        && plan.proxies_sources.is_none()
+                        && plan.groups_sources.is_none()
+                        && plan.rules_sources.is_none();
+                    if is_default_plan {
+                        let profiles = load_profiles();
+                        if profiles.iter().any(|p| p.id == legacy) {
+                            plan.general_source = Some(legacy.clone());
+                            plan.proxies_sources = Some(vec![
+                                legacy.clone(),
+                                "custom_nodes".to_string(),
+                                "custom_providers".to_string(),
+                            ]);
+                            plan.groups_sources =
+                                Some(vec!["custom_groups".to_string(), legacy.clone()]);
+                            plan.rules_sources = Some(vec![
+                                "custom_rules".to_string(),
+                                "custom_rule_providers".to_string(),
+                                legacy,
+                            ]);
+                        }
+                    }
+                    let _ = save_settings(&parsed);
+                }
+            }
             return parsed;
         }
     }

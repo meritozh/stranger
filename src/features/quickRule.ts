@@ -57,6 +57,7 @@ export function createQuickRuleController() {
       { value: "DOMAIN", label: t("customRules.typeDomain") },
       { value: "DOMAIN-KEYWORD", label: t("customRules.typeKeyword") },
       { value: "IP-CIDR", label: t("customRules.typeIp") },
+      { value: "RULE-SET", label: t("customRules.typeRuleSet") },
       { value: "MATCH", label: t("customRules.typeMatch") },
     ];
     if (supportsProcessRouting) {
@@ -87,6 +88,8 @@ export function createQuickRuleController() {
         return t("customRules.payloadPlaceholderProcess");
       case "IP-CIDR":
         return t("customRules.payloadPlaceholderIp");
+      case "RULE-SET":
+        return t("customRules.payloadPlaceholderRuleSet");
       default:
         return t("customRules.payloadPlaceholderDomain");
     }

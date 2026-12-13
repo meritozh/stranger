@@ -5,6 +5,7 @@ import {
   customGroups,
   customNodes,
   customProviders,
+  customRuleProviders,
   customRules,
   mergePlanState,
   overrides,
@@ -21,7 +22,7 @@ const EMPTY_RESOLVED: ResolvedMergePlan = {
   generalSource: null,
   proxiesSources: [],
   groupsSources: ["custom_groups"],
-  rulesSources: ["custom_rules"],
+  rulesSources: ["custom_rules", "custom_rule_providers"],
   applyOverrides: true,
   isCustom: false,
 };
@@ -52,11 +53,14 @@ export function createMergePlanController() {
   const enabledCustomProviders = computed(() => customProviders().filter((p) => p.enabled).length);
   const enabledCustomGroups = computed(() => customGroups().filter((g) => g.enabled).length);
   const enabledCustomRules = computed(() => customRules().filter((r) => r.enabled).length);
+  const enabledCustomRuleProviders = computed(
+    () => customRuleProviders().filter((p) => p.enabled).length,
+  );
   const enabledOverrides = computed(() => overrides().filter((o) => o.enabled));
 
   const orderedRuleSources = computed(() => {
     const activeOrder = resolved().rulesSources;
-    const allIds = ["custom_rules", ...profiles().map((p) => p.id)];
+    const allIds = ["custom_rules", "custom_rule_providers", ...profiles().map((p) => p.id)];
     const activeSet = new Set(activeOrder);
     const activeList = activeOrder.filter((id) => allIds.includes(id));
     const inactiveList = allIds.filter((id) => !activeSet.has(id));
@@ -128,7 +132,10 @@ export function createMergePlanController() {
     const idx = list.indexOf(sourceId);
     if (enabled && idx < 0) {
       if (sourceId === "custom_rules") list.unshift(sourceId);
-      else list.push(sourceId);
+      else if (sourceId === "custom_rule_providers") {
+        const crIdx = list.indexOf("custom_rules");
+        list.splice(crIdx >= 0 ? crIdx + 1 : 0, 0, sourceId);
+      } else list.push(sourceId);
     }
     if (!enabled && idx >= 0) list.splice(idx, 1);
     next.rulesSources = list;
@@ -181,6 +188,7 @@ export function createMergePlanController() {
     enabledCustomProviders,
     enabledCustomGroups,
     enabledCustomRules,
+    enabledCustomRuleProviders,
     enabledOverrides,
     orderedRuleSources,
     selectGeneral,

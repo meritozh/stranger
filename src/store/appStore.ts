@@ -9,6 +9,7 @@ import type {
   CustomProxyGroup,
   CustomProxyProvider,
   CustomRule,
+  CustomRuleProvider,
   DnsOverrideConfig,
   MergePlanState,
   QuickRuleDraft,
@@ -76,7 +77,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   language: "system",
   coreRepo: "meritozh/stranger-core",
   latencyTestUrl: "https://www.gstatic.com/generate_204",
-  activeProfileId: null,
 };
 
 const DEFAULT_TELEMETRY: TelemetrySnapshot = {
@@ -119,12 +119,12 @@ export const appSettings = signal<AppSettings>(DEFAULT_SETTINGS);
 export const telemetry = signal<TelemetrySnapshot>(DEFAULT_TELEMETRY);
 
 export const profiles = signal<ProfileMeta[]>([]);
-export const activeProfileId = signal<string | null>(null);
 export const overrides = signal<OverrideMeta[]>([]);
 export const customNodes = signal<CustomNodeMeta[]>([]);
 export const customProviders = signal<CustomProxyProvider[]>([]);
 export const customGroups = signal<CustomProxyGroup[]>([]);
 export const customRules = signal<CustomRule[]>([]);
+export const customRuleProviders = signal<CustomRuleProvider[]>([]);
 export const mergePlanState = signal<MergePlanState | null>(null);
 export const quickRuleDraft = signal<QuickRuleDraft | null>(null);
 
@@ -150,6 +150,15 @@ export async function refreshCustomProviders() {
   try {
     const res = await api.listCustomProviders();
     customProviders.set(res.providers);
+  } catch {
+    // Ignore transient failures
+  }
+}
+
+export async function refreshCustomRuleProviders() {
+  try {
+    const res = await api.listCustomRuleProviders();
+    customRuleProviders.set(res.providers);
   } catch {
     // Ignore transient failures
   }
@@ -199,7 +208,7 @@ export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
 
 export async function refreshStatusAndSettings() {
   try {
-    const [cfg, profRes, ovrRes, nodesRes, cpRes, cgRes, crRes, mpRes] = await Promise.all([
+    const [cfg, profRes, ovrRes, nodesRes, cpRes, cgRes, crRes, crpRes, mpRes] = await Promise.all([
       api.getSettings(),
       api.listProfiles(),
       api.listOverrides(),
@@ -207,17 +216,18 @@ export async function refreshStatusAndSettings() {
       api.listCustomProviders().catch(() => null),
       api.listCustomGroups().catch(() => null),
       api.listCustomRules(),
+      api.listCustomRuleProviders().catch(() => null),
       api.getMergePlan().catch(() => null),
     ]);
     batch(() => {
       appSettings.set(cfg);
       profiles.set(profRes.profiles);
-      activeProfileId.set(profRes.activeProfileId);
       overrides.set(ovrRes.overrides);
       customNodes.set(nodesRes.nodes);
       if (cpRes) customProviders.set(cpRes.providers);
       if (cgRes) customGroups.set(cgRes.groups);
       customRules.set(crRes.rules);
+      if (crpRes) customRuleProviders.set(crpRes.providers);
       if (mpRes) mergePlanState.set(mpRes);
     });
     setColorScheme(cfg.theme);

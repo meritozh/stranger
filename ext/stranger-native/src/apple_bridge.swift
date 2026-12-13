@@ -64,6 +64,10 @@ public func stranger_apple_group_container_path(
     _ buf: UnsafeMutablePointer<CChar>?,
     _ bufLen: Int32
 ) -> Int32 {
+    // Headless test runners have no app bundle identifier; skip the signed App Group container.
+    guard let bid = Bundle.main.bundleIdentifier, !bid.isEmpty else {
+        return -1
+    }
     guard let url = FileManager.default.containerURL(
         forSecurityApplicationGroupIdentifier: appGroupId()
     ) else {

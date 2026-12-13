@@ -84,7 +84,7 @@ export function ProfileModals(props: {
               <View class="flex-1">
                 <ActionButton
                   fullWidth
-                  label={t("profiles.importAndActivate")}
+                  label={t("profiles.importConfirm")}
                   variant="primary"
                   busy={props.ctrl.busy() === "import-url"}
                   onPress={() => void props.ctrl.handleImportUrl()}
@@ -99,7 +99,7 @@ export function ProfileModals(props: {
               onPress={() => props.ctrl.showUrlModal.set(false)}
             />
             <ActionButton
-              label={t("profiles.importAndActivate")}
+              label={t("profiles.importConfirm")}
               variant="primary"
               busy={props.ctrl.busy() === "import-url"}
               onPress={() => void props.ctrl.handleImportUrl()}
