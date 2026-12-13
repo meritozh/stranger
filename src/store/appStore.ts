@@ -1,4 +1,4 @@
-import { batch, setColorScheme, platform, signal } from "nsh";
+import { batch, cleanup, effect, platform, setColorScheme, signal } from "nsh";
 import { setLocale, t } from "nsh/i18n";
 import { api } from "../api/native";
 import type {
@@ -7,6 +7,7 @@ import type {
   CoreStatus,
   CustomNodeMeta,
   CustomRule,
+  DnsOverrideConfig,
   MergePlanState,
   QuickRuleDraft,
   LanguageChoice,
@@ -364,4 +365,54 @@ export function traySummaryText(): string {
         ? t("mode.direct")
         : t("mode.rule");
   return t("tray.summaryRunning", { mode: modeLabel });
+}
+
+
+export const RECOMMENDED_DNS: DnsOverrideConfig = {
+  enhancedMode: "fake-ip",
+  fakeIpRange: "198.18.0.1/16",
+  ipv6: false,
+  useHosts: true,
+  defaultNameserver: ["223.5.5.5", "119.29.29.29"],
+  nameserver: ["https://doh.pub/dns-query", "https://dns.alidns.com/dns-query"],
+  fallback: ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"],
+  fakeIpFilter: ["*.lan", "*.local", "+.msftconnecttest.com", "localhost.ptlogin2.qq.com"],
+};
+
+export function handleToolbarRefresh() {
+  void refreshStatusAndSettings();
+  if (coreStatus().running) {
+    const tab = activeTab();
+    if (tab === "proxies") void refreshProxies();
+    else if (tab === "connections") void refreshConnections(true);
+    else if (tab === "rules") void refreshRules();
+    else void refreshTelemetry();
+  }
+}
+
+export function useAppLifecycle() {
+  effect(() => {
+    void refreshStatusAndSettings().then(() => {
+      if (coreStatus().running) {
+        void Promise.all([refreshProxies(), refreshRules(), refreshConnections()]);
+      }
+    });
+
+    const timer = setInterval(() => {
+      void refreshTelemetry();
+      const tab = activeTab();
+      if (coreStatus().running && tab === "connections") {
+        void refreshConnections();
+      }
+    }, 1500);
+
+    cleanup(() => clearInterval(timer));
+  });
+
+  effect(() => {
+    const tab = activeTab();
+    if (tab === "proxies") void refreshProxies();
+    if (tab === "rules") void refreshRules();
+    if (tab === "connections" && coreStatus().running) void refreshConnections();
+  });
 }

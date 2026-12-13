@@ -1,0 +1,192 @@
+import { Scroll, Text, View } from "nsh";
+import { Button } from "nsh/base";
+import { t } from "nsh/i18n";
+import { ProxyNodeCard } from "../../components/ProxyNodeCard";
+import { ProxyProvidersCard } from "../../components/ProxyProvidersCard";
+import {
+  createProxiesController,
+  type ProxySortBy,
+  type ProxyViewStyle,
+} from "../../features/proxies";
+import {
+  busyAction,
+  coreStatus,
+  proxiesSource,
+  refreshProxies,
+  testGroupNodesDelay,
+  toggleCoreRunning,
+} from "../../store/appStore";
+import {
+  ActionButton,
+  animateLayout,
+  Card,
+  EmptyState,
+  Icon,
+  SegmentedControl,
+  SelectField,
+  StatusPill,
+  TextField,
+} from "../../ui";
+
+export function ProxiesPage() {
+  const ctrl = createProxiesController();
+
+  return (
+    <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+      <Card class="p-3.5 gap-3">
+        <View class="gap-3">
+          <View class="flex-row items-center gap-2 flex-wrap">
+            <TextField
+              search
+              value={ctrl.search()}
+              onChange={(v) => ctrl.search.set(v)}
+              placeholder={t("proxies.searchPlaceholder")}
+              class="flex-1 min-w-[200px]"
+            />
+            <StatusPill
+              label={
+                proxiesSource() === "live"
+                  ? t("proxies.sourceLive")
+                  : t("proxies.sourceConfig")
+              }
+              tone={proxiesSource() === "live" ? "success" : "primary"}
+            />
+            <ActionButton
+              label={t("common.refresh")}
+              icon="refresh"
+              size="sm"
+              onPress={() => void refreshProxies()}
+            />
+          </View>
+          <View class="flex-row items-center justify-between gap-3 flex-wrap">
+            <SelectField<ProxySortBy>
+              compact
+              options={[
+                { value: "default", label: t("proxies.sortDefault") },
+                { value: "latency", label: t("proxies.sortLatency") },
+                { value: "name", label: t("proxies.sortName") },
+              ]}
+              value={ctrl.sortBy}
+              onChange={(v) => ctrl.sortBy.set(v)}
+              widthClass="w-36"
+            />
+            <SegmentedControl<ProxyViewStyle>
+              compact
+              options={[
+                { value: "grid", label: t("proxies.viewGrid") },
+                { value: "list", label: t("proxies.viewList") },
+              ]}
+              value={ctrl.viewStyle}
+              onChange={(v) => {
+                animateLayout("ease");
+                ctrl.viewStyle.set(v);
+              }}
+            />
+          </View>
+        </View>
+      </Card>
+
+      <ProxyProvidersCard
+        providers={ctrl.providerList}
+        updatingName={ctrl.updatingProvider}
+        onUpdateProvider={(name) => void ctrl.handleUpdateProvider(name)}
+      />
+
+      <If
+        when={ctrl.groups().length > 0}
+        else={
+          <EmptyState
+            icon="network"
+            title={
+              coreStatus().running
+                ? t("proxies.emptyRunningTitle")
+                : t("proxies.emptyStoppedTitle")
+            }
+            description={
+              coreStatus().running
+                ? t("proxies.emptyRunningDesc")
+                : t("proxies.emptyStoppedDesc")
+            }
+            actionLabel={
+              coreStatus().running ? t("proxies.reload") : t("proxies.startNow")
+            }
+            onAction={() =>
+              coreStatus().running ? void refreshProxies() : void toggleCoreRunning()
+            }
+          />
+        }
+      >
+        <View class="gap-4">
+          <Each of={ctrl.groups()} key={(g) => g.name}>
+            {(group) => {
+              const isCollapsed = () => Boolean(ctrl.collapsed()[group().name]);
+              const nodes = () => ctrl.filteredNodes(group().all);
+              const testing = () => busyAction() === `delay:${group().name}`;
+
+              return (
+                <Card class="p-4 gap-3">
+                  <View class="flex-row items-center justify-between gap-2">
+                    <Button
+                      onPress={() => ctrl.toggleCollapse(group().name)}
+                      class="flex-1 flex-row items-center gap-2.5 py-0.5"
+                    >
+                      <Icon
+                        name={isCollapsed() ? "chevronRight" : "chevronDown"}
+                        size={14}
+                        tone="muted"
+                      />
+                      <View class="flex-1 gap-0.5">
+                        <View class="flex-row items-center gap-2 flex-wrap">
+                          <Text class="text-[14px] font-semibold text-foreground">
+                            {group().name}
+                          </Text>
+                          <StatusPill label={group().type} tone="neutral" />
+                          <If when={group().now}>
+                            <StatusPill label={group().now} tone="primary" />
+                          </If>
+                        </View>
+                        <Text class="text-xs text-muted-foreground">
+                          {t("proxies.nodeCount", { count: nodes().length })}
+                        </Text>
+                      </View>
+                    </Button>
+                    <ActionButton
+                      label={t("proxies.testSpeed")}
+                      icon="bolt"
+                      size="sm"
+                      disabled={proxiesSource() !== "live"}
+                      busy={testing()}
+                      onPress={() => void testGroupNodesDelay(group().name)}
+                    />
+                  </View>
+
+                  <If when={!isCollapsed()}>
+                    <View
+                      class={
+                        ctrl.viewStyle() === "grid" ? "flex-row flex-wrap gap-2.5" : "gap-2"
+                      }
+                    >
+                      <Each of={nodes()} key={(n) => n}>
+                        {(nodeName) => (
+                          <ProxyNodeCard
+                            groupName={group().name}
+                            nodeName={nodeName}
+                            currentNow={() => group().now}
+                            selectable={group().selectable}
+                            getDelay={ctrl.getDelay}
+                            gridRow={ctrl.viewStyle() === "grid"}
+                            layout="desktop"
+                          />
+                        )}
+                      </Each>
+                    </View>
+                  </If>
+                </Card>
+              );
+            }}
+          </Each>
+        </View>
+      </If>
+    </Scroll>
+  );
+}

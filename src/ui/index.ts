@@ -1,7 +1,6 @@
 export { ActionButton, GLASS_INTERACTIVE, GLASS_REGULAR, IconButton, ToolbarStatusButton } from "./Button";
 export type { ButtonSize, ButtonVariant } from "./Button";
 export { BottomSheet, ModalDialog } from "./Dialog";
-export { QuickRuleModal } from "./QuickRuleModal";
 export {
   closeTableContextMenu,
   openTableContextMenu,
