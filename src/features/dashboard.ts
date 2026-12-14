@@ -1,17 +1,18 @@
 import { computed, signal } from "nsh";
 import { t } from "nsh/i18n";
-import { extractProxyGroups } from "../api/native";
+import { extractProxyGroups, formatTimeAgo } from "../api/native";
 import {
   activeProfileId,
   coreStatus,
   overrides,
   profiles,
   proxiesMap,
+  proxyProviders,
   refreshStatusAndSettings,
   refreshTelemetry,
   telemetry,
 } from "../store/appStore";
-import type { ProfileMeta, SubscriptionInfo } from "../types";
+import type { ProfileMeta, ProxyProviderItem, SubscriptionInfo } from "../types";
 
 export interface ThroughputPoint {
   idx: number;
@@ -22,8 +23,35 @@ export interface ThroughputPoint {
 export interface SubscriptionUsageCard {
   id: string;
   name: string;
-  info: SubscriptionInfo;
+  badge?: string;
+  info: SubscriptionInfo | null;
   pct: number;
+  meta?: string;
+}
+
+export function normalizeProviderSubInfo(
+  raw: ProxyProviderItem["subscriptionInfo"],
+): SubscriptionInfo | null {
+  if (!raw) return null;
+  const upload = raw.Upload ?? raw.upload ?? 0;
+  const download = raw.Download ?? raw.download ?? 0;
+  const total = raw.Total ?? raw.total ?? 0;
+  const expire = raw.Expire ?? raw.expire ?? 0;
+  if (upload <= 0 && download <= 0 && total <= 0 && expire <= 0) return null;
+  return { upload, download, total, expire };
+}
+
+function providerUpdatedEpoch(p: ProxyProviderItem): number {
+  if (typeof p.updatedAtEpoch === "number" && p.updatedAtEpoch > 0) {
+    return p.updatedAtEpoch;
+  }
+  if (p.updatedAt) {
+    const ms = Date.parse(p.updatedAt);
+    if (Number.isFinite(ms) && ms > 0) {
+      return Math.floor(ms / 1000);
+    }
+  }
+  return 0;
 }
 
 export function createDashboardController() {
@@ -52,22 +80,47 @@ export function createDashboardController() {
   });
 
   const subscriptionCards = computed<SubscriptionUsageCard[]>(() => {
+    const cards: SubscriptionUsageCard[] = [];
     const all = profiles();
     const active = activeProfile();
     const ordered = active
       ? [active, ...all.filter((p) => p.id !== active.id)]
       : all;
-    return ordered
-      .filter((p): p is ProfileMeta & { subscriptionInfo: SubscriptionInfo } =>
-        Boolean(p.subscriptionInfo),
-      )
-      .map((p) => {
-        const info = p.subscriptionInfo;
-        const pct = info.total
+
+    for (const p of ordered) {
+      if (!p.subscriptionInfo) continue;
+      const info = p.subscriptionInfo;
+      const pct = info.total
+        ? Math.min(100, Math.round(((info.upload + info.download) / info.total) * 100))
+        : 0;
+      cards.push({ id: p.id, name: p.name, info, pct });
+    }
+
+    for (const prov of Object.values(proxyProviders())) {
+      const vehicle = (prov.vehicleType ?? "HTTP").toUpperCase();
+      if (vehicle !== "HTTP") continue;
+      const info = normalizeProviderSubInfo(prov.subscriptionInfo);
+      const pct =
+        info && info.total > 0
           ? Math.min(100, Math.round(((info.upload + info.download) / info.total) * 100))
           : 0;
-        return { id: p.id, name: p.name, info, pct };
+      const nodeCount = prov.proxies?.length ?? 0;
+      const epoch = providerUpdatedEpoch(prov);
+      const meta = t("dashboard.providerStatusMeta", {
+        count: nodeCount,
+        time: formatTimeAgo(epoch),
       });
+      cards.push({
+        id: `provider:${prov.name}`,
+        name: prov.name,
+        badge: t("dashboard.providerBadge"),
+        info,
+        pct,
+        meta,
+      });
+    }
+
+    return cards;
   });
 
   const enabledOverrides = computed(() => overrides().filter((o) => o.enabled));

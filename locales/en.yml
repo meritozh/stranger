@@ -139,6 +139,10 @@ dashboard:
   stopProxy: Stop Proxy
   outboundMode: Outbound Mode
   subUsage: "Used %{used} / %{total}"
+  subUsedOnly: "Used: %{used}"
+  subNoQuota: "HTTP Proxy Provider"
+  providerBadge: Provider
+  providerStatusMeta: "%{count} nodes · Updated %{time}"
   expireAt: "Expires %{date}"
   subProgressA11y: Subscription data usage
   metricDownload: Download

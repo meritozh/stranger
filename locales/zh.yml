@@ -139,6 +139,10 @@ dashboard:
   stopProxy: 停止代理
   outboundMode: 出站模式
   subUsage: "订阅已用 %{used} / %{total}"
+  subUsedOnly: "已用流量：%{used}"
+  subNoQuota: "HTTP 代理集订阅"
+  providerBadge: 代理集订阅
+  providerStatusMeta: "%{count} 节点 · 更新于 %{time}"
   expireAt: "到期 %{date}"
   subProgressA11y: 订阅流量使用进度
   metricDownload: 实时下载

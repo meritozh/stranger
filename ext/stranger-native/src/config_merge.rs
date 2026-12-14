@@ -671,6 +671,7 @@ pub fn parse_static_proxies_from_yaml(
     }
 
     let mut providers_obj = JMap::new();
+    let saved_provider_meta = storage::load_provider_meta();
     let mut provider_node_names: HashMap<String, Vec<String>> = HashMap::new();
     let mut all_provider_node_names: Vec<String> = Vec::new();
     let mut all_provider_seen: HashSet<String> = HashSet::new();
@@ -724,14 +725,37 @@ pub fn parse_static_proxies_from_yaml(
                 }
             }
             provider_node_names.insert(name.to_string(), prov_names);
-            providers_obj.insert(
-                name.to_string(),
-                json!({
-                    "name": name,
-                    "vehicleType": vehicle.to_uppercase(),
-                    "proxies": prov_proxies_json,
-                }),
-            );
+            let mut prov_json = json!({
+                "name": name,
+                "vehicleType": vehicle.to_uppercase(),
+                "proxies": prov_proxies_json,
+            });
+            if let Some(meta) = saved_provider_meta.get(name) {
+                if let Some(ref si) = meta.subscription_info {
+                    prov_json["subscriptionInfo"] = json!({
+                        "Upload": si.upload,
+                        "Download": si.download,
+                        "Total": si.total,
+                        "Expire": si.expire,
+                    });
+                }
+                if meta.updated_at > 0 {
+                    prov_json["updatedAtEpoch"] = json!(meta.updated_at);
+                }
+            }
+            if prov_json.get("updatedAtEpoch").is_none() {
+                if let Some(p_rel) = path_rel {
+                    if let Ok(abs) = resolve_safe_provider_path(p_rel) {
+                        if let Ok(Ok(dur)) = std::fs::metadata(abs)
+                            .and_then(|m| m.modified())
+                            .map(|t| t.duration_since(std::time::UNIX_EPOCH))
+                        {
+                            prov_json["updatedAtEpoch"] = json!(dur.as_secs());
+                        }
+                    }
+                }
+            }
+            providers_obj.insert(name.to_string(), prov_json);
         }
     }
 

@@ -122,7 +122,7 @@ export function DashboardPage() {
             <View class="gap-2">
               <Each of={ctrl.subscriptionCards()} key={(c) => c.id}>
                 {(c) => (
-                  <SubscriptionUsageBar label={c().name} info={c().info} pct={c().pct} />
+                  <SubscriptionUsageBar label={c().name} badge={c().badge} info={c().info} pct={c().pct} meta={c().meta} />
                 )}
               </Each>
             </View>

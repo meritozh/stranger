@@ -79,6 +79,10 @@ fn fetch_provider_direct(
         .call()
         .map_err(|e| format!("拉取 {name} 失败: {e}"))?;
 
+    let sub_info = resp
+        .header("subscription-userinfo")
+        .and_then(storage::parse_subscription_userinfo);
+
     let mut bytes = Vec::new();
     resp.into_reader()
         .take(32 * 1024 * 1024)
@@ -97,11 +101,24 @@ fn fetch_provider_direct(
     std::fs::write(&abs, &bytes)
         .map_err(|e| format!("写入缓存文件 {} 失败: {e}", abs.display()))?;
 
+    if section == "proxy-providers" {
+        let mut meta_map = storage::load_provider_meta();
+        meta_map.insert(
+            name.to_string(),
+            ProviderSubMeta {
+                subscription_info: sub_info.clone(),
+                updated_at: storage::now_secs(),
+            },
+        );
+        let _ = storage::save_provider_meta(&meta_map);
+    }
+
     Ok(json!({
         "ok": true,
         "source": "direct",
         "path": path_rel,
         "bytes": bytes.len(),
+        "subscriptionInfo": sub_info,
     }))
 }
 
@@ -386,10 +403,94 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                         }
                     }
                 }
+                let mut providers_val = providers
+                    .get("providers")
+                    .cloned()
+                    .unwrap_or_else(|| json!({}));
+                if let Some(pobj) = providers_val.as_object_mut() {
+                    let mut meta_map = storage::load_provider_meta();
+                    let mut meta_dirty = false;
+                    for (pname, pval) in pobj.iter_mut() {
+                        let Some(pmap) = pval.as_object_mut() else {
+                            continue;
+                        };
+                        if let Some(si_obj) = pmap
+                            .get("subscriptionInfo")
+                            .and_then(|v| v.as_object())
+                        {
+                            let up = si_obj
+                                .get("Upload")
+                                .or_else(|| si_obj.get("upload"))
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
+                            let down = si_obj
+                                .get("Download")
+                                .or_else(|| si_obj.get("download"))
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
+                            let total = si_obj
+                                .get("Total")
+                                .or_else(|| si_obj.get("total"))
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
+                            let expire = si_obj
+                                .get("Expire")
+                                .or_else(|| si_obj.get("expire"))
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
+                            if up > 0 || down > 0 || total > 0 || expire > 0 {
+                                let next_si = SubscriptionInfo {
+                                    upload: up,
+                                    download: down,
+                                    total,
+                                    expire,
+                                };
+                                let changed = meta_map
+                                    .get(pname)
+                                    .and_then(|m| m.subscription_info.as_ref())
+                                    .map(|old| {
+                                        old.upload != next_si.upload
+                                            || old.download != next_si.download
+                                            || old.total != next_si.total
+                                            || old.expire != next_si.expire
+                                    })
+                                    .unwrap_or(true);
+                                if changed {
+                                    meta_map.insert(
+                                        pname.clone(),
+                                        ProviderSubMeta {
+                                            subscription_info: Some(next_si),
+                                            updated_at: storage::now_secs(),
+                                        },
+                                    );
+                                    meta_dirty = true;
+                                }
+                            }
+                        } else if let Some(saved) = meta_map.get(pname) {
+                            if let Some(ref si) = saved.subscription_info {
+                                pmap.insert(
+                                    "subscriptionInfo".into(),
+                                    json!({
+                                        "Upload": si.upload,
+                                        "Download": si.download,
+                                        "Total": si.total,
+                                        "Expire": si.expire,
+                                    }),
+                                );
+                            }
+                            if saved.updated_at > 0 && !pmap.contains_key("updatedAtEpoch") {
+                                pmap.insert("updatedAtEpoch".into(), json!(saved.updated_at));
+                            }
+                        }
+                    }
+                    if meta_dirty {
+                        let _ = storage::save_provider_meta(&meta_map);
+                    }
+                }
                 json!({
                     "source": "live",
                     "proxies": proxies_val,
-                    "providers": providers.get("providers").cloned().unwrap_or_else(|| json!({})),
+                    "providers": providers_val,
                 })
             } else {
                 config_merge::parse_static_proxies(&settings)?

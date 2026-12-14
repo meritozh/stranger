@@ -1,4 +1,4 @@
-use crate::models::{AppSettings, OverrideMeta, ProfileMeta, SubscriptionInfo};
+use crate::models::{AppSettings, OverrideMeta, ProfileMeta, ProviderSubMeta, SubscriptionInfo};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -269,6 +269,24 @@ pub fn sanitize_id(id: &str) -> String {
     id.chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
         .collect()
+}
+
+pub fn provider_meta_path() -> PathBuf {
+    data_dir().join("provider_meta.json")
+}
+
+pub fn load_provider_meta() -> std::collections::HashMap<String, ProviderSubMeta> {
+    fs::read_to_string(provider_meta_path())
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_provider_meta(
+    map: &std::collections::HashMap<String, ProviderSubMeta>,
+) -> Result<(), String> {
+    let raw = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
+    fs::write(provider_meta_path(), raw).map_err(|e| e.to_string())
 }
 
 pub fn remove_file_if_exists(path: &Path) {

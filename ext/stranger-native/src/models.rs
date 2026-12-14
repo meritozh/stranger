@@ -186,6 +186,15 @@ pub struct SubscriptionInfo {
     pub expire: u64,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderSubMeta {
+    #[serde(default)]
+    pub subscription_info: Option<SubscriptionInfo>,
+    #[serde(default)]
+    pub updated_at: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProfileMeta {

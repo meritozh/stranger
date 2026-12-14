@@ -150,12 +150,17 @@ export interface ProxyProviderItem {
   name: string;
   vehicleType?: string;
   updatedAt?: string;
+  updatedAtEpoch?: number;
   proxies?: RawProxyNode[];
   subscriptionInfo?: {
     Upload?: number;
     Download?: number;
     Total?: number;
     Expire?: number;
+    upload?: number;
+    download?: number;
+    total?: number;
+    expire?: number;
   };
 }
 
