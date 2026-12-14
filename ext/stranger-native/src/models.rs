@@ -196,8 +196,8 @@ pub struct MergePlan {
     /// None = auto (["custom_rule_providers", first profile], or derived from legacy `rules_sources`).
     #[serde(default)]
     pub rule_providers_sources: Option<Vec<String>>,
-    /// Ordered source IDs supplying `rules` ("custom_rules" + "custom_rule_providers" + profile IDs).
-    /// None = auto (["custom_rules", "custom_rule_providers", first profile]).
+    /// Ordered source IDs supplying `rules` ("custom_rules" + profile IDs).
+    /// None = auto (["custom_rules", first profile]).
     #[serde(default)]
     pub rules_sources: Option<Vec<String>>,
     /// Whether enabled YAML rule patches (overrides) are applied on top of the composed config.

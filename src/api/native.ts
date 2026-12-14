@@ -27,6 +27,7 @@ import type {
   RuleProviderBehavior,
   RuleProviderFormat,
   RuleProviderItem,
+  RuleProviderType,
   SiteProbeItem,
   TelemetrySnapshot,
   TrafficStatsReport,
@@ -165,12 +166,19 @@ export const api = {
 
   listCustomRules: () => nativeCall<{ rules: CustomRule[] }>("/custom-rules/list"),
   createCustomRule: (params: {
-    ruleType: CustomRuleType;
+    id?: string;
+    ruleType: string;
     payload: string;
     target: string;
+    noResolve?: boolean;
     note?: string;
   }) =>
-    nativeCall<{ rule: CustomRule; rules: CustomRule[] }>("/custom-rules/create", params),
+    nativeCall<{ rule: CustomRule; rules: CustomRule[] }>("/custom-rules/save", params),
+  importCustomRulesYaml: (yaml: string, mode: "append" | "replace" = "append") =>
+    nativeCall<{ rules: CustomRule[]; added: number }>("/custom-rules/import-yaml", {
+      yaml,
+      mode,
+    }),
   toggleCustomRule: (id: string, enabled: boolean) =>
     nativeCall<{ rules: CustomRule[] }>("/custom-rules/toggle", { id, enabled }),
   moveCustomRule: (id: string, direction: "up" | "down") =>
@@ -183,11 +191,11 @@ export const api = {
   saveCustomRuleProvider: (params: {
     id?: string;
     name: string;
+    providerType: RuleProviderType;
     url: string;
+    path: string;
     behavior: RuleProviderBehavior;
     format: RuleProviderFormat;
-    target: string;
-    noResolve: boolean;
     interval: number;
     enabled?: boolean;
   }) =>
@@ -195,23 +203,18 @@ export const api = {
       "/custom-rule-providers/save",
       params,
     ),
+  importCustomRuleProvidersYaml: (yaml: string, mode: "merge" | "replace" = "merge") =>
+    nativeCall<{ providers: CustomRuleProvider[]; added: number; updated: number }>(
+      "/custom-rule-providers/import-yaml",
+      { yaml, mode },
+    ),
   toggleCustomRuleProvider: (id: string, enabled: boolean) =>
     nativeCall<{ providers: CustomRuleProvider[] }>("/custom-rule-providers/toggle", {
       id,
       enabled,
     }),
-  moveCustomRuleProvider: (id: string, direction: "up" | "down") =>
-    nativeCall<{ providers: CustomRuleProvider[] }>("/custom-rule-providers/move", {
-      id,
-      direction,
-    }),
   deleteCustomRuleProvider: (id: string) =>
     nativeCall<{ providers: CustomRuleProvider[] }>("/custom-rule-providers/delete", { id }),
-  importRuleProviderPreset: (preset = "loyalsoldier", proxyTarget = "PROXY") =>
-    nativeCall<{ providers: CustomRuleProvider[]; added: number }>(
-      "/custom-rule-providers/import-preset",
-      { preset, proxyTarget },
-    ),
 
   listOverrides: () => nativeCall<{ overrides: OverrideMeta[] }>("/overrides/list"),
   createOverride: (name: string, description: string, content: string) =>

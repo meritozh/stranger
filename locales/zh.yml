@@ -208,7 +208,7 @@ profiles:
   kindLocal: 本地配置
   metaSummary: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则 · 更新于 %{time}"
   updateSub: 更新订阅
-  overridesHint: 在此订阅远程 Rule Provider（如 Loyalsoldier/clash-rules），并添加自定义分流规则或 YAML 规则补丁，随后在「合并编排」中分别选择启用与排序。
+  overridesHint: 在此管理 Rule Provider 规则集定义（仅定义规则源，不含出站策略），并在下方编写分流规则（如 RULE-SET、DOMAIN、MATCH）或 YAML 规则补丁，随后在「合并编排」中按需启用与排序。
   yamlRulesSectionTitle: "YAML 规则补丁 (%{count})"
   yamlRulesSectionSub: 支持 prepend-rules / append-rules、DNS 或策略组补丁，更新远程订阅时不会丢失
   mergedTitle: "合成运行配置 (%{nodes} 节点 · %{rules} 规则)"
@@ -456,28 +456,44 @@ customNodes:
 
 customRules:
   sectionTitle: "自定义分流规则 (%{count})"
-  sectionSub: 优先级最高，可将指定进程或主机定向至任意策略组、具体节点、直连或拦截
-  sectionSubHostOnly: 优先级最高，可将指定域名或 IP 定向至任意策略组、具体节点、直连或拦截
+  sectionSub: 支持 RULE-SET、DOMAIN、IP-CIDR、PROCESS-NAME、MATCH 等分流规则，支持逐条配置或 YAML 批量录入
+  sectionSubHostOnly: 支持 RULE-SET、DOMAIN、IP-CIDR、MATCH 等分流规则，支持逐条配置或 YAML 批量录入
   addRule: 添加规则
-  emptyHint: 暂无自定义规则。点击「添加规则」，或在「流量统计 / 实时连接」中选中任意主机或进程一键创建。
-  emptyHintHostOnly: 暂无自定义规则。点击「添加规则」，或在「流量统计 / 实时连接」中选中任意主机一键创建。
+  batchYamlBtn: YAML 批量录入
+  emptyHint: 暂无自定义规则。点击「添加规则」或「YAML 批量录入」，或在「流量统计 / 实时连接」中一键创建。
+  emptyHintHostOnly: 暂无自定义规则。点击「添加规则」或「YAML 批量录入」，或在「流量统计 / 实时连接」中一键创建。
   unsupportedOnDevice: iOS 不支持
   modalTitle: 新建分流规则
-  modalSub: 规则将插入到最高优先级并自动热重载，无需手动编辑 YAML
+  modalEditTitle: 编辑分流规则
+  modalSub: 支持逐条填写（可引用上方已定义的 Rule Provider）或直接粘贴 rules YAML，保存后自动映射为可视化规则列表
+  modeForm: 逐条填写
+  modeYaml: YAML 批量
+  yamlModeAppend: 追加规则
+  yamlModeReplace: 覆盖全部
+  loadCurrentYaml: 加载当前规则
+  yamlHintTitle: 支持标准 Clash / mihomo rules 写法
+  yamlHintDesc: "可粘贴带 rules: 头的 YAML 列表，或每行一条规则（如 RULE-SET,private,DIRECT），保存后按顺序映射为可视化卡片。"
+  yamlSaveBtn: 解析并保存规则
+  yamlImportedToast: "已导入 %{count} 条分流规则"
+  savedToast: 规则已更新并生效
   typeLabel: 匹配类型
-  typeDomainSuffix: 域名后缀
-  typeDomain: 精确域名
-  typeKeyword: 关键词
-  typeProcess: 进程名
-  typeIp: IP 网段
+  typeDomainSuffix: 域名后缀 (DOMAIN-SUFFIX)
+  typeDomain: 精确域名 (DOMAIN)
+  typeKeyword: 关键词 (DOMAIN-KEYWORD)
+  typeProcess: 进程名 (PROCESS-NAME)
+  typeIp: IP 网段 (IP-CIDR)
   typeRuleSet: 规则集 (RULE-SET)
   typeMatch: 全局兜底 (MATCH)
   payloadLabel: 匹配内容 *
-  payloadPlaceholderDomain: 例如 openai.com 或 apple.com
+  payloadPlaceholderDomain: 例如 clash.razord.top 或 apple.com
   payloadPlaceholderProcess: 例如 Cursor、Safari 或 Telegram
   payloadPlaceholderIp: 例如 192.168.0.0/16
-  payloadPlaceholderRuleSet: 例如 reject、gfw 或 cncidr
-  targetLabel: 出站目标 *
+  payloadPlaceholderRuleSet: 例如 reject、private、gfw 或 telegramcidr
+  pickRuleProvider: 已定义的 Rule Provider（点选填入）
+  noResolveLabel: 跳过 DNS 解析 (no-resolve)
+  noResolveDesc: 对 IP 网段或 IP 类规则集可开启，避免触发额外 DNS 查询
+  targetLabel: 出站目标 (Target Policy) *
+  targetPlaceholder: 例如 DIRECT、REJECT、PROXY 或策略组名
   targetSearchPlaceholder: 搜索策略组或具体节点…
   targetBuiltin: 内置动作
   targetGroups: 策略组
@@ -528,9 +544,7 @@ mergePlan:
   sourceCustomRules: 自定义分流规则
   sourceCustomRulesDesc: "%{enabled} / %{total} 条已启用可视化规则"
   sourceCustomRuleProviders: 自定义 Rule Provider
-  sourceCustomRuleProvidersDesc: "%{enabled} / %{total} 个已启用规则集订阅"
-  sourceCustomRuleProviderRules: Rule Provider 关联规则 (RULE-SET)
-  sourceCustomRuleProviderRulesDesc: "由 %{enabled} / %{total} 个已启用 Rule Provider 自动生成的 RULE-SET 规则"
+  sourceCustomRuleProvidersDesc: "%{enabled} / %{total} 个已启用规则集定义"
   sourceYamlOverrides: YAML 规则补丁
   sourceYamlOverridesDesc: "%{enabled} / %{total} 条已启用 YAML 规则补丁（在规则合并后叠加生效）"
   sourceProfileMeta: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则"
@@ -542,35 +556,43 @@ mergePlan:
   overridesEnabledCount: "当前已启用 %{count} 条 YAML 规则补丁"
   overridesManageBtn: 管理 Rules
 ruleProviders:
-  hint: 在此订阅远程 Rule Provider（如 Loyalsoldier/clash-rules）并维护其出站策略与顺序，随后在「合并编排 → Rule Provider」中选择启用。
-  sectionTitle: "Rule Provider 订阅 (%{count})"
-  sectionSub: 订阅远程规则集并自动生成 rule-providers 与 RULE-SET 分流规则
-  subscribeBtn: 订阅 Rule Provider
-  importLoyalsoldier: 一键导入 Loyalsoldier 规则
-  emptyTitle: 还没有 Rule Provider 订阅
-  emptyDesc: 点击上方按钮订阅任意 rule-provider 链接，或一键导入 Loyalsoldier/clash-rules。
+  hint: 在此定义 rule-providers 规则集来源（不含出站策略），出站策略请在下方分流规则中通过 RULE-SET 指定。
+  sectionTitle: "Rule Providers (%{count})"
+  sectionSub: 仅定义 mihomo rule-providers 规则集来源（支持逐条添加或 YAML 一次录入多个），不包含 Target Policy
+  addBtn: 添加 Rule Provider
+  batchYamlBtn: YAML 批量录入
+  emptyTitle: 还没有 Rule Provider
+  emptyDesc: 点击「添加 Rule Provider」逐条填入，或点击「YAML 批量录入」一次粘贴多个 rule-providers 定义，保存后将自动映射为可视化卡片。
   badge: 规则集
-  modalCreateTitle: 订阅 Rule Provider
+  modalCreateTitle: 添加 Rule Provider
   modalEditTitle: 编辑 Rule Provider
-  modalSub: 编译为 mihomo 原生 rule-providers 并按列表顺序插入 RULE-SET 规则
+  modalSub: 仅录入 rule-providers 规则集定义；具体出站目标请在下方 Rule 中用 RULE-SET 指定
+  modeForm: 逐条填写
+  modeYaml: YAML 批量
+  yamlModeMerge: 合并追加
+  yamlModeReplace: 覆盖全部
+  loadCurrentYaml: 加载当前配置
+  yamlHintTitle: 支持一次粘贴多个 rule-providers 定义
+  yamlHintDesc: "支持带 rule-providers: 顶层键或直接键值对映射，保存后自动映射为可视化卡片。"
+  yamlSaveBtn: 解析并保存
+  yamlImportedToast: "已解析 Rule Provider：新增 %{added} 个，更新 %{updated} 个"
+  typeLabel: 类型 (type)
   urlLabel: 规则集 URL *
-  urlPlaceholder: https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/reject.txt
+  urlPlaceholder: https://example.com/ruleset/reject.txt
+  pathLabel: 缓存路径 path（可选）
+  pathRequiredLabel: 本地路径 path *
+  pathPlaceholder: 例如 ./ruleset/reject.yaml
   nameLabel: 规则集名称 (key) *
-  namePlaceholder: 例如 reject、gfw、cncidr
+  namePlaceholder: 例如 reject、icloud、apple、google
   behaviorLabel: 匹配类型 (behavior)
   formatLabel: 文件格式 (format)
-  formatHint: Loyalsoldier/clash-rules 的 .txt 为 YAML payload 格式，请保持 yaml
-  noResolveLabel: 跳过 DNS 解析 (no-resolve)
-  noResolveDesc: 对 IP 规则集推荐开启，避免触发额外 DNS 查询
-  targetLabel: 命中后出站目标 *
-  targetPlaceholder: 例如 DIRECT、REJECT 或 PROXY
+  formatHint: 标准 Clash YAML payload 规则文件（含 .txt/.yaml）请保持 yaml，二进制规则集请选择 mrs
   intervalLabel: 刷新间隔（秒）
   saveBtn: 保存并生效
   savedToast: Rule Provider 已保存并生效
   enabledToast: 已启用规则集
   disabledToast: 已停用规则集
   deletedToast: 已删除规则集并清理缓存
-  presetImportedToast: "已导入 %{count} 条 Loyalsoldier 规则集"
 customGroups:
   sectionTitle: "自定义 Proxy Group (%{count})"
   sectionSub: 自由组装 mihomo 原生 proxy-groups（支持正则筛选、引用 proxy-provider 或手动指定成员）

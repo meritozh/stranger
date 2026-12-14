@@ -825,7 +825,13 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
         "/custom-rules/list" => {
             json!({ "rules": custom_rules::load_rules() })
         }
-        "/custom-rules/create" => {
+        "/custom-rules/create" | "/custom-rules/save" => {
+            let id = payload
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
             let rule_type = payload
                 .get("ruleType")
                 .and_then(|v| v.as_str())
@@ -846,9 +852,9 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     .filter(|s| !s.is_empty())
                     .ok_or({
                         #[cfg(target_os = "ios")]
-                        { "请输入匹配内容（域名 / IP）" }
+                        { "请输入匹配内容（域名 / IP / 规则集）" }
                         #[cfg(not(target_os = "ios"))]
-                        { "请输入匹配内容（域名 / 进程名 / IP）" }
+                        { "请输入匹配内容（域名 / 进程名 / IP / 规则集）" }
                     })?
             };
             let target = payload
@@ -857,6 +863,16 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty())
                 .ok_or("请选择出站目标（直连 / 拦截 / 策略组 / 具体节点）")?;
+            let no_resolve = payload
+                .get("noResolve")
+                .and_then(|v| v.as_bool())
+                .or_else(|| {
+                    if matches!(rule_type.as_str(), "IP-CIDR" | "IP-CIDR6") {
+                        Some(true)
+                    } else {
+                        Some(false)
+                    }
+                });
             let note = payload
                 .get("note")
                 .and_then(|v| v.as_str())
@@ -865,23 +881,79 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .to_string();
 
             let mut list = custom_rules::load_rules();
-            for r in &mut list {
-                r.order += 1;
-            }
-            let item = custom_rules::CustomRule {
-                id: storage::generate_id("rule"),
-                enabled: true,
-                order: 0,
-                rule_type,
-                payload: r_payload.to_string(),
-                target: target.to_string(),
-                note,
-                updated_at: storage::now_secs(),
+            let saved = if !id.is_empty() {
+                if let Some(existing) = list.iter_mut().find(|r| r.id == id) {
+                    existing.rule_type = rule_type;
+                    existing.payload = r_payload.to_string();
+                    existing.target = target.to_string();
+                    existing.no_resolve = no_resolve;
+                    existing.note = note;
+                    existing.updated_at = storage::now_secs();
+                    existing.clone()
+                } else {
+                    let order = list.len() as i32;
+                    let item = custom_rules::CustomRule {
+                        id,
+                        enabled: true,
+                        order,
+                        rule_type,
+                        payload: r_payload.to_string(),
+                        target: target.to_string(),
+                        no_resolve,
+                        note,
+                        updated_at: storage::now_secs(),
+                    };
+                    list.push(item.clone());
+                    item
+                }
+            } else {
+                for r in &mut list {
+                    r.order += 1;
+                }
+                let item = custom_rules::CustomRule {
+                    id: storage::generate_id("rule"),
+                    enabled: true,
+                    order: 0,
+                    rule_type,
+                    payload: r_payload.to_string(),
+                    target: target.to_string(),
+                    no_resolve,
+                    note,
+                    updated_at: storage::now_secs(),
+                };
+                list.insert(0, item.clone());
+                item
             };
-            list.insert(0, item.clone());
             custom_rules::save_rules(&list)?;
             let _ = apply_config_if_running(&settings);
-            json!({ "rule": item, "rules": list })
+            json!({ "rule": saved, "rules": list })
+        }
+        "/custom-rules/import-yaml" => {
+            let yaml = payload
+                .get("yaml")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let mode = payload
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("append")
+                .trim()
+                .to_ascii_lowercase();
+            let parsed = custom_rules::parse_rules_yaml(yaml)?;
+            let added = parsed.len();
+            let mut list = if mode == "replace" {
+                parsed
+            } else {
+                let mut existing = custom_rules::load_rules();
+                existing.extend(parsed);
+                existing
+            };
+            for (i, r) in list.iter_mut().enumerate() {
+                r.order = i as i32;
+            }
+            custom_rules::save_rules(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({ "rules": list, "added": added })
         }
         "/custom-rules/toggle" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
@@ -1166,8 +1238,20 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .unwrap_or("")
                 .trim()
                 .to_string();
+            let provider_type = payload
+                .get("providerType")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_ascii_lowercase())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "http".to_string());
             let url = payload
                 .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let path = payload
+                .get("path")
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .trim()
@@ -1186,18 +1270,6 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or("yaml")
                 .to_string();
-            let target = payload
-                .get("target")
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("DIRECT")
-                .to_string();
-            let no_resolve = payload
-                .get("noResolve")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false)
-                && matches!(behavior.as_str(), "ipcidr" | "classical");
             let interval = payload
                 .get("interval")
                 .and_then(|v| v.as_u64())
@@ -1209,10 +1281,11 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let is_new = id.is_empty();
             custom_rule_providers::validate_provider_input(
                 &name,
+                &provider_type,
                 &url,
+                &path,
                 &behavior,
                 &format,
-                &target,
                 interval,
                 &list,
                 if is_new { None } else { Some(id.as_str()) },
@@ -1222,11 +1295,11 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 let item = custom_rule_providers::CustomRuleProvider {
                     id: storage::generate_id("rp"),
                     name,
+                    provider_type,
                     url,
+                    path,
                     behavior,
                     format,
-                    target,
-                    no_resolve,
                     interval,
                     enabled: enabled.unwrap_or(true),
                     created_at: storage::now_secs(),
@@ -1234,15 +1307,20 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 list.push(item.clone());
                 item
             } else if let Some(existing) = list.iter_mut().find(|p| p.id == id) {
-                if existing.url != url || existing.format != format || existing.behavior != behavior {
-                    custom_rule_providers::cleanup_provider_cache(&id);
+                if existing.provider_type != provider_type
+                    || existing.url != url
+                    || existing.path != path
+                    || existing.format != format
+                    || existing.behavior != behavior
+                {
+                    custom_rule_providers::cleanup_provider_cache(existing);
                 }
                 existing.name = name;
+                existing.provider_type = provider_type;
                 existing.url = url;
+                existing.path = path;
                 existing.behavior = behavior;
                 existing.format = format;
-                existing.target = target;
-                existing.no_resolve = no_resolve;
                 existing.interval = interval;
                 if let Some(en) = enabled {
                     existing.enabled = en;
@@ -1252,11 +1330,11 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 let item = custom_rule_providers::CustomRuleProvider {
                     id,
                     name,
+                    provider_type,
                     url,
+                    path,
                     behavior,
                     format,
-                    target,
-                    no_resolve,
                     interval,
                     enabled: enabled.unwrap_or(true),
                     created_at: storage::now_secs(),
@@ -1270,6 +1348,85 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             json!({
                 "provider": saved,
                 "providers": list,
+            })
+        }
+        "/custom-rule-providers/import-yaml" => {
+            let yaml = payload
+                .get("yaml")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let mode = payload
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("merge")
+                .trim()
+                .to_ascii_lowercase();
+            let parsed = custom_rule_providers::parse_rule_providers_yaml(yaml)?;
+            let mut list = custom_rule_providers::load_providers();
+            let mut added = 0usize;
+            let mut updated = 0usize;
+
+            if mode == "replace" {
+                let mut next_list = Vec::with_capacity(parsed.len());
+                for mut item in parsed {
+                    if let Some(old) = list.iter().find(|p| p.name.eq_ignore_ascii_case(&item.name)) {
+                        if old.provider_type != item.provider_type
+                            || old.url != item.url
+                            || old.path != item.path
+                            || old.format != item.format
+                            || old.behavior != item.behavior
+                        {
+                            custom_rule_providers::cleanup_provider_cache(old);
+                        }
+                        item.id = old.id.clone();
+                        item.enabled = old.enabled;
+                        updated += 1;
+                    } else {
+                        added += 1;
+                    }
+                    next_list.push(item);
+                }
+                for old in &list {
+                    if !next_list.iter().any(|p| p.name.eq_ignore_ascii_case(&old.name)) {
+                        custom_rule_providers::cleanup_provider_cache(old);
+                    }
+                }
+                list = next_list;
+            } else {
+                for item in parsed {
+                    if let Some(existing) = list
+                        .iter_mut()
+                        .find(|p| p.name.eq_ignore_ascii_case(&item.name))
+                    {
+                        if existing.provider_type != item.provider_type
+                            || existing.url != item.url
+                            || existing.path != item.path
+                            || existing.format != item.format
+                            || existing.behavior != item.behavior
+                        {
+                            custom_rule_providers::cleanup_provider_cache(existing);
+                        }
+                        existing.name = item.name;
+                        existing.provider_type = item.provider_type;
+                        existing.url = item.url;
+                        existing.path = item.path;
+                        existing.behavior = item.behavior;
+                        existing.format = item.format;
+                        existing.interval = item.interval;
+                        updated += 1;
+                    } else {
+                        list.push(item);
+                        added += 1;
+                    }
+                }
+            }
+
+            custom_rule_providers::save_providers(&list)?;
+            let _ = apply_config_if_running(&settings);
+            json!({
+                "providers": list,
+                "added": added,
+                "updated": updated,
             })
         }
         "/custom-rule-providers/toggle" => {
@@ -1286,68 +1443,16 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let _ = apply_config_if_running(&settings);
             json!({ "providers": list })
         }
-        "/custom-rule-providers/move" => {
-            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
-            let dir = payload
-                .get("direction")
-                .and_then(|v| v.as_str())
-                .unwrap_or("up");
-            let mut list = custom_rule_providers::load_providers();
-            if let Some(idx) = list.iter().position(|p| p.id == id) {
-                let target = if dir == "up" && idx > 0 {
-                    Some(idx - 1)
-                } else if dir == "down" && idx + 1 < list.len() {
-                    Some(idx + 1)
-                } else {
-                    None
-                };
-                if let Some(t) = target {
-                    list.swap(idx, t);
-                    custom_rule_providers::save_providers(&list)?;
-                    let _ = apply_config_if_running(&settings);
-                }
-            }
-            json!({ "providers": list })
-        }
         "/custom-rule-providers/delete" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
             let mut list = custom_rule_providers::load_providers();
+            if let Some(removed) = list.iter().find(|p| p.id == id).cloned() {
+                custom_rule_providers::cleanup_provider_cache(&removed);
+            }
             list.retain(|p| p.id != id);
             custom_rule_providers::save_providers(&list)?;
-            custom_rule_providers::cleanup_provider_cache(id);
             let _ = apply_config_if_running(&settings);
             json!({ "providers": list })
-        }
-        "/custom-rule-providers/import-preset" => {
-            let preset = payload
-                .get("preset")
-                .and_then(|v| v.as_str())
-                .unwrap_or("loyalsoldier")
-                .trim();
-            if preset != "loyalsoldier" {
-                return Err(format!("未知规则预设: {preset}"));
-            }
-            let proxy_target = payload
-                .get("proxyTarget")
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("PROXY");
-            let presets = custom_rule_providers::loyalsoldier_presets(proxy_target);
-            let mut list = custom_rule_providers::load_providers();
-            let mut added = 0usize;
-            for item in presets {
-                let exists = list
-                    .iter()
-                    .any(|p| p.id == item.id || p.name.eq_ignore_ascii_case(&item.name));
-                if !exists {
-                    list.push(item);
-                    added += 1;
-                }
-            }
-            custom_rule_providers::save_providers(&list)?;
-            let _ = apply_config_if_running(&settings);
-            json!({ "providers": list, "added": added })
         }
 
         "/profiles/preview-merged" => {

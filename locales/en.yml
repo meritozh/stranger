@@ -208,7 +208,7 @@ profiles:
   kindLocal: Local
   metaSummary: "%{nodes} nodes · %{groups} groups · %{rules} rules · Updated %{time}"
   updateSub: Update
-  overridesHint: Subscribe to remote Rule Providers (e.g. Loyalsoldier/clash-rules) and manage custom routing rules or YAML rule patches here, then select and order them in Merge Plan.
+  overridesHint: Define Rule Providers (rule-providers only, without target policies) above and write routing rules (e.g. RULE-SET, DOMAIN, MATCH) or YAML rule patches below, then enable and order them in Merge Plan.
   yamlRulesSectionTitle: "YAML Rule Patches (%{count})"
   yamlRulesSectionSub: Supports prepend-rules / append-rules, DNS, or group patches without being overwritten by updates
   mergedTitle: "Merged Runtime Config (%{nodes} nodes · %{rules} rules)"
@@ -456,28 +456,44 @@ customNodes:
 
 customRules:
   sectionTitle: "Custom Routing Rules (%{count})"
-  sectionSub: Highest priority — route any process or host to a policy group, specific node, Direct, or Reject
-  sectionSubHostOnly: Highest priority — route any domain or IP to a policy group, specific node, Direct, or Reject
+  sectionSub: Supports RULE-SET, DOMAIN, IP-CIDR, PROCESS-NAME, MATCH, and batch YAML entry
+  sectionSubHostOnly: Supports RULE-SET, DOMAIN, IP-CIDR, MATCH, and batch YAML entry
   addRule: Add Rule
-  emptyHint: No custom rules yet. Click Add Rule or create one directly from Traffic or Connections.
-  emptyHintHostOnly: No custom rules yet. Tap Add Rule or create one directly from Traffic or Connections.
+  batchYamlBtn: Batch YAML
+  emptyHint: No custom rules yet. Click Add Rule or Batch YAML, or create one directly from Traffic or Connections.
+  emptyHintHostOnly: No custom rules yet. Tap Add Rule or Batch YAML, or create one directly from Traffic or Connections.
   unsupportedOnDevice: Unsupported on iOS
   modalTitle: New Routing Rule
-  modalSub: Inserted at top priority and hot-reloaded automatically without editing YAML
+  modalEditTitle: Edit Routing Rule
+  modalSub: Add a single rule (referencing Rule Providers defined above) or paste a rules YAML block to map into visual cards
+  modeForm: Single Form
+  modeYaml: Batch YAML
+  yamlModeAppend: Append
+  yamlModeReplace: Replace All
+  loadCurrentYaml: Load Current
+  yamlHintTitle: Supports standard Clash / mihomo rules syntax
+  yamlHintDesc: "Paste a YAML block with a rules: list or one rule per line (e.g. RULE-SET,private,DIRECT). Saved entries map to visual cards in order."
+  yamlSaveBtn: Parse & Save Rules
+  yamlImportedToast: "Imported %{count} routing rule(s)"
+  savedToast: Rule updated and applied
   typeLabel: Match Type
-  typeDomainSuffix: Domain Suffix
-  typeDomain: Exact Domain
-  typeKeyword: Keyword
-  typeProcess: Process
-  typeIp: IP CIDR
+  typeDomainSuffix: Domain Suffix (DOMAIN-SUFFIX)
+  typeDomain: Exact Domain (DOMAIN)
+  typeKeyword: Keyword (DOMAIN-KEYWORD)
+  typeProcess: Process (PROCESS-NAME)
+  typeIp: IP CIDR (IP-CIDR)
   typeRuleSet: Rule Set (RULE-SET)
   typeMatch: Catch-all (MATCH)
   payloadLabel: Match Value *
-  payloadPlaceholderDomain: e.g. openai.com or apple.com
+  payloadPlaceholderDomain: e.g. clash.razord.top or apple.com
   payloadPlaceholderProcess: e.g. Cursor, Safari, or Telegram
   payloadPlaceholderIp: e.g. 192.168.0.0/16
-  payloadPlaceholderRuleSet: e.g. reject, gfw, or cncidr
-  targetLabel: Outbound Target *
+  payloadPlaceholderRuleSet: e.g. reject, private, gfw, or telegramcidr
+  pickRuleProvider: Defined Rule Providers (tap to fill)
+  noResolveLabel: Skip DNS Resolution (no-resolve)
+  noResolveDesc: Optional for IP CIDR or IP-based rule sets to avoid extra DNS lookups
+  targetLabel: Target Policy *
+  targetPlaceholder: e.g. DIRECT, REJECT, PROXY, or group name
   targetSearchPlaceholder: Search policy groups or specific nodes…
   targetBuiltin: Built-in
   targetGroups: Policy Groups
@@ -529,8 +545,6 @@ mergePlan:
   sourceCustomRulesDesc: "%{enabled} / %{total} visual rule(s) enabled"
   sourceCustomRuleProviders: Custom Rule Providers
   sourceCustomRuleProvidersDesc: "%{enabled} / %{total} rule provider(s) enabled"
-  sourceCustomRuleProviderRules: Rule Provider RULE-SET Rules
-  sourceCustomRuleProviderRulesDesc: "Auto-generated RULE-SET rules from %{enabled} / %{total} enabled Rule Provider(s)"
   sourceYamlOverrides: YAML Rule Patches
   sourceYamlOverridesDesc: "%{enabled} / %{total} YAML rule patch(es) enabled (applied after merging)"
   sourceProfileMeta: "%{nodes} nodes · %{groups} groups · %{rules} rules"
@@ -542,35 +556,43 @@ mergePlan:
   overridesEnabledCount: "%{count} YAML rule patch(es) enabled"
   overridesManageBtn: Manage Rules
 ruleProviders:
-  hint: Subscribe to remote Rule Providers (e.g. Loyalsoldier/clash-rules) and manage their targets and order here, then enable them in Merge Plan → Rule Provider.
-  sectionTitle: "Rule Provider Subscriptions (%{count})"
-  sectionSub: Subscribe to remote rule sets and compile into rule-providers + RULE-SET rules
-  subscribeBtn: Subscribe Rule Provider
-  importLoyalsoldier: Import Loyalsoldier Rules
-  emptyTitle: No Rule Provider Subscriptions
-  emptyDesc: Subscribe to any rule-provider URL above, or import Loyalsoldier/clash-rules in one click.
+  hint: Define rule-providers sources here without target policies; assign targets in Rules below via RULE-SET.
+  sectionTitle: "Rule Providers (%{count})"
+  sectionSub: Define mihomo rule-providers only (single form or batch YAML) — target policies belong in Rules below
+  addBtn: Add Rule Provider
+  batchYamlBtn: Batch YAML
+  emptyTitle: No Rule Providers Yet
+  emptyDesc: Click Add Rule Provider to add one by one, or Batch YAML to paste multiple rule-providers at once and map them into visual cards.
   badge: Rule Set
-  modalCreateTitle: Subscribe Rule Provider
+  modalCreateTitle: Add Rule Provider
   modalEditTitle: Edit Rule Provider
-  modalSub: Compiles to mihomo-native rule-providers and inserts RULE-SET rules in list order
+  modalSub: Defines rule-providers entries only; assign Target Policies in Rules below via RULE-SET
+  modeForm: Single Form
+  modeYaml: Batch YAML
+  yamlModeMerge: Merge / Upsert
+  yamlModeReplace: Replace All
+  loadCurrentYaml: Load Current
+  yamlHintTitle: Paste one or multiple rule-providers entries
+  yamlHintDesc: "Accepts a top-level rule-providers: mapping or bare entries. Saved items map automatically to visual cards."
+  yamlSaveBtn: Parse & Save
+  yamlImportedToast: "Parsed Rule Providers: %{added} added, %{updated} updated"
+  typeLabel: Type (type)
   urlLabel: Rule Provider URL *
-  urlPlaceholder: https://cdn.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/reject.txt
+  urlPlaceholder: https://example.com/ruleset/reject.txt
+  pathLabel: Cache Path (Optional)
+  pathRequiredLabel: Local Path *
+  pathPlaceholder: e.g. ./ruleset/reject.yaml
   nameLabel: Rule Set Name (key) *
-  namePlaceholder: e.g. reject, gfw, cncidr
+  namePlaceholder: e.g. reject, icloud, apple, google
   behaviorLabel: Behavior
   formatLabel: Format
-  formatHint: Loyalsoldier/clash-rules .txt files use YAML payload format; keep yaml
-  noResolveLabel: Skip DNS Resolution (no-resolve)
-  noResolveDesc: Recommended for IP CIDR rule sets to avoid unnecessary DNS lookups
-  targetLabel: Target Policy *
-  targetPlaceholder: e.g. DIRECT, REJECT, or PROXY
+  formatHint: Keep yaml for standard Clash YAML payload files (.txt/.yaml); choose mrs for binary rule sets
   intervalLabel: Refresh Interval (sec)
   saveBtn: Save & Apply
   savedToast: Rule provider saved and applied
   enabledToast: Rule provider enabled
   disabledToast: Rule provider disabled
   deletedToast: Rule provider deleted and cache cleaned
-  presetImportedToast: "Imported %{count} Loyalsoldier rule provider(s)"
 customGroups:
   sectionTitle: "Custom Proxy Groups (%{count})"
   sectionSub: Assemble mihomo-native proxy-groups with regex filters, provider references, or explicit members

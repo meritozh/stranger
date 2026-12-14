@@ -602,17 +602,16 @@ export function ConfigWorkspace(props: {
             right={
               <View class="flex-row items-center gap-2 flex-wrap">
                 <ActionButton
-                  label={t("ruleProviders.subscribeBtn")}
+                  label={t("ruleProviders.addBtn")}
                   icon="plus"
                   variant="primary"
                   size="sm"
-                  onPress={() => rpCtrl.openCreate()}
+                  onPress={() => rpCtrl.openCreate("form")}
                 />
                 <ActionButton
-                  label={t("ruleProviders.importLoyalsoldier")}
+                  label={t("ruleProviders.batchYamlBtn")}
                   size="sm"
-                  busy={rpCtrl.busy() === "preset"}
-                  onPress={() => void rpCtrl.handleImportLoyalsoldier()}
+                  onPress={() => rpCtrl.openCreate("yaml")}
                 />
               </View>
             }
@@ -627,7 +626,7 @@ export function ConfigWorkspace(props: {
           >
             <View class="gap-2.5">
               <Each of={customRuleProviders()} key={(rp) => rp.id}>
-                {(rp, idx) => (
+                {(rp) => (
                   <View class="rounded-(--radius) border border-border bg-surface-elevated px-3.5 py-3 gap-2.5">
                     <View class="flex-row items-center justify-between gap-3">
                       <View class="flex-1 min-w-0 gap-1">
@@ -635,19 +634,27 @@ export function ConfigWorkspace(props: {
                           <Text class="text-[13px] font-semibold text-foreground">
                             {rp().name}
                           </Text>
+                          <StatusPill label={rp().providerType || "http"} tone="neutral" />
                           <StatusPill label={rp().behavior} tone="neutral" />
                           <StatusPill label={rp().format} tone="neutral" />
-                          <StatusPill label={rp().target} tone="primary" />
-                          <If when={rp().noResolve && rp().behavior !== "domain"}>
-                            <StatusPill label="no-resolve" tone="neutral" />
+                          <If when={(rp().providerType || "http") === "http"}>
+                            <StatusPill label={`${rp().interval || 86400}s`} tone="neutral" />
                           </If>
                           <If when={rp().enabled}>
                             <StatusPill label={t("status.enabled")} tone="success" />
                           </If>
                         </View>
                         <Text class="line-clamp-1 text-[11px] text-muted-foreground">
-                          {rp().url}
+                          {(rp().providerType || "http") === "http" ? rp().url : rp().path}
                         </Text>
+                        <If when={(rp().providerType || "http") === "http" && Boolean(rp().path?.trim())}>
+                          <Text
+                            class="line-clamp-1 text-[11px] text-muted-foreground"
+                            style={{ fontFamily: "Menlo" }}
+                          >
+                            {rp().path}
+                          </Text>
+                        </If>
                       </View>
                       <ToggleSwitch
                         checked={rp().enabled}
@@ -662,20 +669,6 @@ export function ConfigWorkspace(props: {
                         size="sm"
                         onPress={() => rpCtrl.openEdit(rp())}
                       />
-                      <If when={idx() > 0}>
-                        <ActionButton
-                          label={t("common.moveUp")}
-                          size="sm"
-                          onPress={() => void rpCtrl.handleMove(rp().id, "up")}
-                        />
-                      </If>
-                      <If when={idx() + 1 < customRuleProviders().length}>
-                        <ActionButton
-                          label={t("common.moveDown")}
-                          size="sm"
-                          onPress={() => void rpCtrl.handleMove(rp().id, "down")}
-                        />
-                      </If>
                       <ActionButton
                         label={t("common.delete")}
                         variant="danger"

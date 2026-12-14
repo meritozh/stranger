@@ -92,17 +92,25 @@ describe("Stranger App", () => {
     await app.waitFor("自定义 Proxy Group (0)");
 
     await app.press("Rule");
-    await app.waitFor("一键导入 Loyalsoldier 规则");
+    await app.waitFor("Rule Providers (0)");
     await app.waitFor("自定义分流规则 (0)");
+    expect(app.shows("一键导入 Loyalsoldier 规则")).toBe(false);
     expect(
       Boolean(app.texts().find((s) => s.startsWith("YAML 规则补丁"))),
     ).toBe(true);
-    await app.press("订阅 Rule Provider");
+    await app.press("添加 Rule Provider");
     await app.waitFor("规则集 URL *");
-    await app.press("ipcidr");
-    await app.waitFor("跳过 DNS 解析 (no-resolve)");
+    await app.waitFor("缓存路径 path（可选）");
+    expect(app.shows("命中后出站目标 *")).toBe(false);
+    expect(app.shows("跳过 DNS 解析 (no-resolve)")).toBe(false);
+    await app.press("YAML 批量");
+    await app.waitFor("支持一次粘贴多个 rule-providers 定义");
+    await app.press("逐条填写");
+    await app.waitFor("规则集 URL *");
+    await app.press("file");
+    await app.waitFor("本地路径 path *");
     await app.press("取消");
-    await app.waitFor("一键导入 Loyalsoldier 规则");
+    await app.waitFor("Rule Providers (0)");
 
     // Verify Merge Plan is pure selection across all 5 sections with zero add controls
     await app.press("编排");
@@ -112,11 +120,12 @@ describe("Stranger App", () => {
     await app.waitFor("3. Proxy Group");
     await app.waitFor("4. Rule Provider");
     await app.waitFor("5. Rule");
+    expect(app.shows("Rule Provider 关联规则 (RULE-SET)")).toBe(false);
     expect(app.shows("新建代理集")).toBe(false);
     expect(app.shows("新建策略组")).toBe(false);
     expect(app.shows("添加规则")).toBe(false);
     expect(app.shows("新建 Base 配置")).toBe(false);
-    expect(app.shows("订阅 Rule Provider")).toBe(false);
+    expect(app.shows("添加 Rule Provider")).toBe(false);
     expect(app.shows("添加 Proxy")).toBe(false);
 
     // Verify Traffic & Rules via More hub, back pops stack, plus QuickRuleModal (including MATCH)
@@ -214,12 +223,24 @@ describe("Stranger App", () => {
     await app.press("取消");
 
     await app.press("Rule");
-    await app.waitFor("一键导入 Loyalsoldier 规则");
+    await app.waitFor("Rule Providers (0)");
     await app.waitFor("自定义分流规则 (0)");
-    await app.press("订阅 Rule Provider");
+    expect(app.shows("一键导入 Loyalsoldier 规则")).toBe(false);
+    await app.press("添加 Rule Provider");
     await app.waitFor("规则集 URL *");
+    expect(app.shows("命中后出站目标 *")).toBe(false);
+    expect(app.shows("跳过 DNS 解析 (no-resolve)")).toBe(false);
+    await app.press("YAML 批量");
+    await app.waitFor("支持一次粘贴多个 rule-providers 定义");
     await app.press("取消");
-    await app.waitFor("一键导入 Loyalsoldier 规则");
+    await app.waitFor("Rule Providers (0)");
+
+    await app.press("添加规则");
+    await app.waitFor("新建分流规则");
+    await app.waitFor("出站目标 (Target Policy) *");
+    await app.press("YAML 批量");
+    await app.waitFor("支持标准 Clash / mihomo rules 写法");
+    await app.press("取消");
 
     await app.press("合并编排");
     await app.waitFor("1. Base");
@@ -227,11 +248,12 @@ describe("Stranger App", () => {
     await app.waitFor("3. Proxy Group");
     await app.waitFor("4. Rule Provider");
     await app.waitFor("5. Rule");
+    expect(app.shows("Rule Provider 关联规则 (RULE-SET)")).toBe(false);
     expect(app.shows("新建代理集")).toBe(false);
     expect(app.shows("新建策略组")).toBe(false);
     expect(app.shows("添加规则")).toBe(false);
     expect(app.shows("新建 Base 配置")).toBe(false);
-    expect(app.shows("订阅 Rule Provider")).toBe(false);
+    expect(app.shows("添加 Rule Provider")).toBe(false);
     expect(app.shows("添加 Proxy")).toBe(false);
 
     await app.press("设置");

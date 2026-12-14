@@ -1,25 +1,57 @@
 import { platform, Scroll, Text, View } from "nsh";
-import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
-import type { createCustomRuleProvidersController } from "../features/customRuleProviders";
-import type { RuleProviderBehavior, RuleProviderFormat } from "../types";
+import type {
+  createCustomRuleProvidersController,
+  RuleProviderInputMode,
+  RuleProviderYamlMode,
+} from "../features/customRuleProviders";
+import { customRuleProviders } from "../store/appStore";
+import type {
+  RuleProviderBehavior,
+  RuleProviderFormat,
+  RuleProviderType,
+} from "../types";
 import {
   ActionButton,
   animateLayout,
+  CodeEditor,
   ModalDialog,
   SectionHeader,
   SegmentedControl,
   TextField,
-  ToggleRow,
 } from "../ui";
 
 type CustomRuleProvidersController = ReturnType<typeof createCustomRuleProvidersController>;
+
+const YAML_EXAMPLE_HINT = `rule-providers:
+  reject:
+    type: http
+    behavior: domain
+    url: "https://example.com/reject.txt"
+    path: ./ruleset/reject.yaml
+    interval: 86400`;
 
 export function CustomRuleProviderModal(props: {
   ctrl: CustomRuleProvidersController;
   layout: "desktop" | "mobile";
 }) {
   const isDesktop = () => props.layout === "desktop";
+  const isYamlMode = () => !props.ctrl.editingId() && props.ctrl.inputMode() === "yaml";
+
+  const modeOptions = (): Array<{ value: RuleProviderInputMode; label: string }> => [
+    { value: "form", label: t("ruleProviders.modeForm") },
+    { value: "yaml", label: t("ruleProviders.modeYaml") },
+  ];
+
+  const yamlModeOptions = (): Array<{ value: RuleProviderYamlMode; label: string }> => [
+    { value: "merge", label: t("ruleProviders.yamlModeMerge") },
+    { value: "replace", label: t("ruleProviders.yamlModeReplace") },
+  ];
+
+  const typeOptions: Array<{ value: RuleProviderType; label: string }> = [
+    { value: "http", label: "http" },
+    { value: "file", label: "file" },
+  ];
 
   const behaviorOptions: Array<{ value: RuleProviderBehavior; label: string }> = [
     { value: "domain", label: "domain" },
@@ -33,28 +65,49 @@ export function CustomRuleProviderModal(props: {
     { value: "mrs", label: "mrs" },
   ];
 
-  const targetChoices = () => {
-    const out = ["DIRECT", "REJECT"];
-    for (const name of props.ctrl.targetSuggestions()) {
-      if (!out.includes(name)) out.push(name);
-    }
-    return out;
-  };
-
   const formContent = (
     <View class="gap-3.5">
-      <TextField
-        label={t("ruleProviders.urlLabel")}
-        value={props.ctrl.urlText()}
-        onChange={(v) => props.ctrl.handleUrlChange(v)}
-        placeholder={t("ruleProviders.urlPlaceholder")}
-      />
+      <View class="gap-1.5">
+        <Text class="text-xs font-medium text-foreground">
+          {t("ruleProviders.typeLabel")}
+        </Text>
+        <SegmentedControl<RuleProviderType>
+          options={typeOptions}
+          value={props.ctrl.providerType}
+          onChange={(v) => {
+            animateLayout("ease");
+            props.ctrl.providerType.set(v);
+          }}
+          fullWidth
+        />
+      </View>
 
       <TextField
         label={t("ruleProviders.nameLabel")}
         value={props.ctrl.nameText()}
         onChange={(v) => props.ctrl.handleNameChange(v)}
         placeholder={t("ruleProviders.namePlaceholder")}
+      />
+
+      <If when={props.ctrl.providerType() === "http"}>
+        <TextField
+          label={t("ruleProviders.urlLabel")}
+          value={props.ctrl.urlText()}
+          onChange={(v) => props.ctrl.handleUrlChange(v)}
+          placeholder={t("ruleProviders.urlPlaceholder")}
+          keyboardType="url"
+        />
+      </If>
+
+      <TextField
+        label={
+          props.ctrl.providerType() === "file"
+            ? t("ruleProviders.pathRequiredLabel")
+            : t("ruleProviders.pathLabel")
+        }
+        value={props.ctrl.pathText()}
+        onChange={(v) => props.ctrl.handlePathChange(v)}
+        placeholder={t("ruleProviders.pathPlaceholder")}
       />
 
       <View class="gap-1.5">
@@ -64,15 +117,7 @@ export function CustomRuleProviderModal(props: {
         <SegmentedControl<RuleProviderBehavior>
           options={behaviorOptions}
           value={props.ctrl.behavior}
-          onChange={(v) => {
-            animateLayout("ease");
-            props.ctrl.behavior.set(v);
-            if (!props.ctrl.editingId()) {
-              props.ctrl.noResolve.set(v === "ipcidr");
-            } else if (v === "domain") {
-              props.ctrl.noResolve.set(false);
-            }
-          }}
+          onChange={(v) => props.ctrl.behavior.set(v)}
           fullWidth
         />
       </View>
@@ -84,7 +129,7 @@ export function CustomRuleProviderModal(props: {
         <SegmentedControl<RuleProviderFormat>
           options={formatOptions}
           value={props.ctrl.format}
-          onChange={(v) => props.ctrl.format.set(v)}
+          onChange={(v) => props.ctrl.handleFormatChange(v)}
           fullWidth
         />
         <Text class="text-[11px] text-muted-foreground">
@@ -92,42 +137,57 @@ export function CustomRuleProviderModal(props: {
         </Text>
       </View>
 
-      <If when={props.ctrl.behavior() !== "domain"}>
-        <ToggleRow
-          title={t("ruleProviders.noResolveLabel")}
-          description={t("ruleProviders.noResolveDesc")}
-          checked={props.ctrl.noResolve()}
-          onChange={(v) => props.ctrl.noResolve.set(v)}
+      <If when={props.ctrl.providerType() === "http"}>
+        <TextField
+          label={t("ruleProviders.intervalLabel")}
+          value={props.ctrl.intervalText()}
+          onChange={(v) => props.ctrl.intervalText.set(v)}
+          placeholder="86400"
+          keyboardType="numeric"
         />
       </If>
+    </View>
+  );
 
-      <View class="gap-2">
-        <TextField
-          label={t("ruleProviders.targetLabel")}
-          value={props.ctrl.targetText()}
-          onChange={(v) => props.ctrl.targetText.set(v)}
-          placeholder={t("ruleProviders.targetPlaceholder")}
+  const yamlContent = (
+    <View class="gap-3">
+      <View class="flex-row items-center justify-between gap-2 flex-wrap">
+        <SegmentedControl<RuleProviderYamlMode>
+          compact
+          options={yamlModeOptions()}
+          value={props.ctrl.yamlMode}
+          onChange={(v) => props.ctrl.yamlMode.set(v)}
         />
-        <View class="flex-row flex-wrap gap-1.5">
-          <Each of={targetChoices()} key={(item) => item}>
-            {(item) => (
-              <SelectableChip
-                label={item()}
-                selected={props.ctrl.targetText().trim() === item()}
-                desktop={isDesktop()}
-                onPress={() => props.ctrl.targetText.set(item())}
-              />
-            )}
-          </Each>
-        </View>
+        <If when={customRuleProviders().length > 0}>
+          <ActionButton
+            label={t("ruleProviders.loadCurrentYaml")}
+            size="sm"
+            onPress={() => props.ctrl.handleLoadCurrentYaml()}
+          />
+        </If>
       </View>
 
-      <TextField
-        label={t("ruleProviders.intervalLabel")}
-        value={props.ctrl.intervalText()}
-        onChange={(v) => props.ctrl.intervalText.set(v)}
-        placeholder="86400"
+      <CodeEditor
+        value={props.ctrl.yamlText()}
+        onChange={(v) => props.ctrl.yamlText.set(v)}
+        language="yaml"
+        class={isDesktop() ? "h-64" : "h-56"}
       />
+
+      <View class="rounded-(--radius) border border-border bg-surface-elevated px-3 py-2.5 gap-1">
+        <Text class="text-[11px] font-medium text-foreground">
+          {t("ruleProviders.yamlHintTitle")}
+        </Text>
+        <Text class="text-[11px] text-muted-foreground">
+          {t("ruleProviders.yamlHintDesc")}
+        </Text>
+        <Text
+          class="text-[11px] text-muted-foreground pt-1"
+          style={{ fontFamily: "Menlo" }}
+        >
+          {YAML_EXAMPLE_HINT}
+        </Text>
+      </View>
     </View>
   );
 
@@ -135,7 +195,7 @@ export function CustomRuleProviderModal(props: {
     <ModalDialog
       open={props.ctrl.showModal()}
       onClose={() => props.ctrl.showModal.set(false)}
-      maxWidthClass="max-w-xl"
+      maxWidthClass={isYamlMode() ? "max-w-2xl" : "max-w-xl"}
       accessibilityLabel={
         props.ctrl.editingId()
           ? t("ruleProviders.modalEditTitle")
@@ -151,13 +211,27 @@ export function CustomRuleProviderModal(props: {
         subtitle={t("ruleProviders.modalSub")}
       />
 
+      <If when={!props.ctrl.editingId()}>
+        <SegmentedControl<RuleProviderInputMode>
+          options={modeOptions()}
+          value={props.ctrl.inputMode}
+          onChange={(v) => {
+            animateLayout("ease");
+            props.ctrl.inputMode.set(v);
+          }}
+          fullWidth
+        />
+      </If>
+
       <Scroll
         class={isDesktop() ? "" : "flex-1 min-h-0"}
         keyboardDismissMode="on-drag"
         style={isDesktop() ? { maxHeight: platform.desktop ? 480 : undefined } : undefined}
         contentClass="gap-3.5 pb-[env(keyboard-inset-height)]"
       >
-        {formContent}
+        <If when={isYamlMode()} else={formContent}>
+          {yamlContent}
+        </If>
       </Scroll>
 
       <If
@@ -174,9 +248,13 @@ export function CustomRuleProviderModal(props: {
             <View class="flex-1">
               <ActionButton
                 fullWidth
-                label={t("ruleProviders.saveBtn")}
+                label={
+                  isYamlMode()
+                    ? t("ruleProviders.yamlSaveBtn")
+                    : t("ruleProviders.saveBtn")
+                }
                 variant="primary"
-                busy={props.ctrl.busy() === "save"}
+                busy={props.ctrl.busy()}
                 onPress={() => void props.ctrl.handleSave()}
               />
             </View>
@@ -189,44 +267,17 @@ export function CustomRuleProviderModal(props: {
             onPress={() => props.ctrl.showModal.set(false)}
           />
           <ActionButton
-            label={t("ruleProviders.saveBtn")}
+            label={
+              isYamlMode()
+                ? t("ruleProviders.yamlSaveBtn")
+                : t("ruleProviders.saveBtn")
+            }
             variant="primary"
-            busy={props.ctrl.busy() === "save"}
+            busy={props.ctrl.busy()}
             onPress={() => void props.ctrl.handleSave()}
           />
         </View>
       </If>
     </ModalDialog>
-  );
-}
-
-function SelectableChip(props: {
-  label: string;
-  selected: boolean;
-  desktop: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Button
-      selected={props.selected}
-      onPress={props.onPress}
-      class={`max-w-[240px] ${
-        props.desktop
-          ? "rounded-lg px-2.5 py-1"
-          : "min-h-[36px] justify-center rounded-(--radius) px-3 py-1.5"
-      } border transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ${
-        props.selected
-          ? "bg-primary border-primary"
-          : "bg-surface-elevated border-border hover:bg-accent"
-      }`}
-    >
-      <Text
-        class={`text-xs line-clamp-1 ${
-          props.selected ? "font-semibold text-primary-foreground" : "text-foreground"
-        }`}
-      >
-        {props.label}
-      </Text>
-    </Button>
   );
 }

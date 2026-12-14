@@ -320,16 +320,10 @@ export function MergePlanSections(props: {
         <View class="gap-2">
           <Each of={ctrl.orderedRuleSources()} key={(item) => item.id}>
             {(item) => {
-              const isCustomRules = () => item().id === "custom_rules";
-              const isCustomRuleProviders = () => item().id === "custom_rule_providers";
-              const isCustom = () => isCustomRules() || isCustomRuleProviders();
+              const isCustom = () => item().id === "custom_rules";
               const prof = () => profiles().find((p) => p.id === item().id);
               const title = () =>
-                isCustomRules()
-                  ? t("mergePlan.sourceCustomRules")
-                  : isCustomRuleProviders()
-                    ? t("mergePlan.sourceCustomRuleProviderRules")
-                    : (prof()?.name ?? item().id);
+                isCustom() ? t("mergePlan.sourceCustomRules") : (prof()?.name ?? item().id);
               const badge = () =>
                 isCustom()
                   ? t("mergePlan.kindCustom")
@@ -337,21 +331,16 @@ export function MergePlanSections(props: {
                     ? t("mergePlan.kindRemote")
                     : t("mergePlan.kindLocal");
               const subtitle = () =>
-                isCustomRules()
+                isCustom()
                   ? t("mergePlan.sourceCustomRulesDesc", {
                       enabled: ctrl.enabledCustomRules(),
                       total: customRules().length,
                     })
-                  : isCustomRuleProviders()
-                    ? t("mergePlan.sourceCustomRuleProviderRulesDesc", {
-                        enabled: ctrl.enabledCustomRuleProviders(),
-                        total: customRuleProviders().length,
-                      })
-                    : t("mergePlan.sourceProfileMeta", {
-                        nodes: prof()?.nodeCount ?? 0,
-                        groups: prof()?.groupCount ?? 0,
-                        rules: prof()?.ruleCount ?? 0,
-                      });
+                  : t("mergePlan.sourceProfileMeta", {
+                      nodes: prof()?.nodeCount ?? 0,
+                      groups: prof()?.groupCount ?? 0,
+                      rules: prof()?.ruleCount ?? 0,
+                    });
               const activeCount = () => ctrl.resolved().rulesSources.length;
 
               return (

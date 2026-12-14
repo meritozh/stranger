@@ -204,7 +204,7 @@ export function DashboardPage() {
                     <View class="flex-1 min-w-0 gap-0.5">
                       <Text class="text-xs font-semibold text-foreground">{rp().name}</Text>
                       <Text class="text-[11px] text-muted-foreground">
-                        {rp().behavior} · RULE-SET → {rp().target}
+                        {rp().providerType || "http"} · {rp().behavior} · {rp().format}
                       </Text>
                     </View>
                     <StatusPill label={t("ruleProviders.badge")} tone="primary" />

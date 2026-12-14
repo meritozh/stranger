@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
+import { ruleEffectiveNoResolve } from "../features/quickRule";
 import { ruleProxyTone, type createRulesController } from "../features/rules";
 import { customRules, isProcessRuleType, openQuickRuleModal, supportsProcessRouting } from "../store/appStore";
 import { ActionButton, Card, SectionHeader, StatusPill, ToggleSwitch } from "../ui";
@@ -16,19 +17,34 @@ export function CustomRulesCard(props: { ctrl: RulesController }) {
             ? t("customRules.sectionSub")
             : t("customRules.sectionSubHostOnly")
         }
+        stackRightOnMobile
         right={
-          <ActionButton
-            label={t("customRules.addRule")}
-            icon="plus"
-            variant="primary"
-            size="sm"
-            onPress={() =>
-              openQuickRuleModal({
-                ruleType: "DOMAIN-SUFFIX",
-                payload: "",
-              })
-            }
-          />
+          <View class="flex-row items-center gap-2 flex-wrap">
+            <ActionButton
+              label={t("customRules.addRule")}
+              icon="plus"
+              variant="primary"
+              size="sm"
+              onPress={() =>
+                openQuickRuleModal({
+                  mode: "form",
+                  ruleType: "RULE-SET",
+                  payload: "",
+                })
+              }
+            />
+            <ActionButton
+              label={t("customRules.batchYamlBtn")}
+              size="sm"
+              onPress={() =>
+                openQuickRuleModal({
+                  mode: "yaml",
+                  ruleType: "RULE-SET",
+                  payload: "",
+                })
+              }
+            />
+          </View>
         }
       />
 
@@ -54,9 +70,14 @@ export function CustomRulesCard(props: { ctrl: RulesController }) {
                       <View class="flex-row items-center gap-2 flex-wrap">
                         <StatusPill label={r().ruleType} tone="neutral" />
                         <Text class="text-xs font-semibold text-foreground">
-                          {r().ruleType === "MATCH" ? t("rules.globalFallback") : r().payload}
+                          {r().ruleType.toUpperCase() === "MATCH"
+                            ? t("rules.globalFallback")
+                            : r().payload}
                         </Text>
                         <StatusPill label={r().target} tone={ruleProxyTone(r().target)} />
+                        <If when={r().ruleType.toUpperCase() !== "MATCH" && ruleEffectiveNoResolve(r())}>
+                          <StatusPill label="no-resolve" tone="neutral" />
+                        </If>
                         <If when={isUnsupported()}>
                           <StatusPill label={t("customRules.unsupportedOnDevice")} tone="warning" />
                         </If>
@@ -68,12 +89,27 @@ export function CustomRulesCard(props: { ctrl: RulesController }) {
                     <ToggleSwitch
                       checked={r().enabled}
                       disabled={isUnsupported()}
-                      accessibilityLabel={r().payload}
+                      accessibilityLabel={r().payload || r().ruleType}
                       onChange={(checked) => void props.ctrl.handleToggleCustomRule(r().id, checked)}
                     />
                   </View>
 
                   <View class="flex-row items-center gap-2 flex-wrap">
+                    <ActionButton
+                      label={t("common.edit")}
+                      size="sm"
+                      onPress={() =>
+                        openQuickRuleModal({
+                          id: r().id,
+                          mode: "form",
+                          ruleType: r().ruleType,
+                          payload: r().payload,
+                          target: r().target,
+                          noResolve: ruleEffectiveNoResolve(r()),
+                          note: r().note,
+                        })
+                      }
+                    />
                     <If when={idx() > 0}>
                       <ActionButton
                         label={t("common.moveUp")}

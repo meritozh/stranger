@@ -105,12 +105,15 @@ export interface CustomNodeMeta {
 }
 
 export type CustomRuleType =
+  | "RULE-SET"
   | "DOMAIN-SUFFIX"
   | "DOMAIN"
   | "DOMAIN-KEYWORD"
   | "PROCESS-NAME"
   | "IP-CIDR"
-  | "RULE-SET"
+  | "IP-CIDR6"
+  | "GEOIP"
+  | "GEOSITE"
   | "MATCH";
 
 export type CustomGroupType = "select" | "url-test" | "fallback" | "load-balance";
@@ -141,33 +144,38 @@ export interface CustomRule {
   id: string;
   enabled: boolean;
   order: number;
-  ruleType: CustomRuleType;
+  ruleType: string;
   payload: string;
   target: string;
+  noResolve?: boolean | null;
   note: string;
   updatedAt: number;
 }
 
+export type RuleProviderType = "http" | "file";
 export type RuleProviderBehavior = "domain" | "ipcidr" | "classical";
 export type RuleProviderFormat = "yaml" | "text" | "mrs";
 
 export interface CustomRuleProvider {
   id: string;
   name: string;
+  providerType: RuleProviderType;
   url: string;
+  path: string;
   behavior: RuleProviderBehavior;
   format: RuleProviderFormat;
-  target: string;
-  noResolve: boolean;
   interval: number;
   enabled: boolean;
   createdAt: number;
 }
 
 export interface QuickRuleDraft {
-  ruleType: CustomRuleType;
+  id?: string;
+  mode?: "form" | "yaml";
+  ruleType: string;
   payload: string;
   target?: string;
+  noResolve?: boolean;
   note?: string;
 }
 
