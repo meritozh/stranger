@@ -15,7 +15,6 @@ import {
   connections,
   connectionsPaused,
   connectionsTotals,
-  openQuickRuleModal,
   showToast,
   supportsProcessRouting,
 } from "../../store/appStore";
@@ -101,96 +100,14 @@ export function ConnectionsPage() {
               const isSel = () => ctrl.selectedGroupKey() === facet().name;
               const buildSidebarMenu = (): ContextMenuEntry[] => {
                 const name = facet().name;
-                if (ctrl.groupMode() === "process") {
-                  return [
-                    {
-                      type: "item",
-                      id: "rule-proc",
-                      label: t("contextMenu.addRuleProcess"),
-                      icon: "plus",
-                      onSelect: () =>
-                        openQuickRuleModal({ ruleType: "PROCESS-NAME", payload: name }),
-                    },
-                    { type: "separator", id: "sep-1" },
-                    {
-                      type: "item",
-                      id: "direct-proc",
-                      label: t("contextMenu.quickDirect"),
-                      onSelect: () =>
-                        openQuickRuleModal({
-                          ruleType: "PROCESS-NAME",
-                          payload: name,
-                          target: "DIRECT",
-                        }),
-                    },
-                    {
-                      type: "item",
-                      id: "reject-proc",
-                      label: t("contextMenu.quickReject"),
-                      onSelect: () =>
-                        openQuickRuleModal({
-                          ruleType: "PROCESS-NAME",
-                          payload: name,
-                          target: "REJECT",
-                        }),
-                    },
-                    { type: "separator", id: "sep-2" },
-                    {
-                      type: "item",
-                      id: "copy-proc",
-                      label: t("contextMenu.copyProcess"),
-                      onSelect: () => {
-                        void Clipboard.writeText(name);
-                        showToast(t("contextMenu.copied", { value: name }), "info");
-                      },
-                    },
-                  ];
-                }
                 return [
                   {
                     type: "item",
-                    id: "rule-suffix",
-                    label: t("contextMenu.addRuleDomainSuffix"),
-                    icon: "plus",
-                    onSelect: () =>
-                      openQuickRuleModal({ ruleType: "DOMAIN-SUFFIX", payload: name }),
-                  },
-                  {
-                    type: "item",
-                    id: "rule-exact",
-                    label: t("contextMenu.addRuleDomain"),
-                    icon: "plus",
-                    onSelect: () =>
-                      openQuickRuleModal({ ruleType: "DOMAIN", payload: name }),
-                  },
-                  { type: "separator", id: "sep-1" },
-                  {
-                    type: "item",
-                    id: "direct-host",
-                    label: t("contextMenu.quickDirect"),
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "DOMAIN-SUFFIX",
-                        payload: name,
-                        target: "DIRECT",
-                      }),
-                  },
-                  {
-                    type: "item",
-                    id: "reject-host",
-                    label: t("contextMenu.quickReject"),
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "DOMAIN-SUFFIX",
-                        payload: name,
-                        target: "REJECT",
-                      }),
-                  },
-                  { type: "separator", id: "sep-2" },
-                  {
-                    type: "item",
-                    id: "copy-host",
-                    label: t("contextMenu.copyHost"),
+                    id: ctrl.groupMode() === "process" ? "copy-proc" : "copy-host",
+                    label:
+                      ctrl.groupMode() === "process"
+                        ? t("contextMenu.copyProcess")
+                        : t("contextMenu.copyHost"),
                     onSelect: () => {
                       void Clipboard.writeText(name);
                       showToast(t("contextMenu.copied", { value: name }), "info");
@@ -336,58 +253,6 @@ export function ConnectionsPage() {
               const menuItems: ContextMenuEntry[] = [
                 {
                   type: "item",
-                  id: "rule-host-suffix",
-                  label: t("contextMenu.addRuleDomainSuffix"),
-                  icon: "plus",
-                  onSelect: () =>
-                    openQuickRuleModal({ ruleType: "DOMAIN-SUFFIX", payload: host }),
-                },
-                {
-                  type: "item",
-                  id: "rule-host-exact",
-                  label: t("contextMenu.addRuleDomain"),
-                  icon: "plus",
-                  onSelect: () =>
-                    openQuickRuleModal({ ruleType: "DOMAIN", payload: host }),
-                },
-              ];
-              if (supportsProcessRouting && proc) {
-                menuItems.push({
-                  type: "item",
-                  id: "rule-proc",
-                  label: t("contextMenu.addRuleProcess"),
-                  icon: "plus",
-                  onSelect: () =>
-                    openQuickRuleModal({ ruleType: "PROCESS-NAME", payload: proc }),
-                });
-              }
-              menuItems.push(
-                { type: "separator", id: "sep-quick" },
-                {
-                  type: "item",
-                  id: "quick-direct",
-                  label: t("contextMenu.quickDirect"),
-                  onSelect: () =>
-                    openQuickRuleModal({
-                      ruleType: "DOMAIN-SUFFIX",
-                      payload: host,
-                      target: "DIRECT",
-                    }),
-                },
-                {
-                  type: "item",
-                  id: "quick-reject",
-                  label: t("contextMenu.quickReject"),
-                  onSelect: () =>
-                    openQuickRuleModal({
-                      ruleType: "DOMAIN-SUFFIX",
-                      payload: host,
-                      target: "REJECT",
-                    }),
-                },
-                { type: "separator", id: "sep-copy" },
-                {
-                  type: "item",
                   id: "copy-host",
                   label: t("contextMenu.copyHost"),
                   onSelect: () => {
@@ -395,7 +260,7 @@ export function ConnectionsPage() {
                     showToast(t("contextMenu.copied", { value: host }), "info");
                   },
                 },
-              );
+              ];
               if (conn.status === "active") {
                 menuItems.push(
                   { type: "separator", id: "sep-close" },
@@ -484,29 +349,14 @@ export function ConnectionsPage() {
 
                 <View class="flex-row items-center gap-2 flex-wrap">
                   <ActionButton
-                    label={t("customRules.ruleForHost")}
-                    icon="plus"
+                    label={t("contextMenu.copyHost")}
                     size="sm"
-                    onPress={() =>
-                      openQuickRuleModal({
-                        ruleType: "DOMAIN-SUFFIX",
-                        payload: hostDisplayName(conn()),
-                      })
-                    }
+                    onPress={() => {
+                      const h = hostDisplayName(conn());
+                      void Clipboard.writeText(h);
+                      showToast(t("contextMenu.copied", { value: h }), "info");
+                    }}
                   />
-                  <If when={supportsProcessRouting && Boolean(conn().metadata.process)}>
-                    <ActionButton
-                      label={t("customRules.ruleForProcess")}
-                      icon="plus"
-                      size="sm"
-                      onPress={() =>
-                        openQuickRuleModal({
-                          ruleType: "PROCESS-NAME",
-                          payload: processDisplayName(conn()),
-                        })
-                      }
-                    />
-                  </If>
                   <If when={conn().status === "active"}>
                     <ActionButton
                       label={t("connections.closeOne")}

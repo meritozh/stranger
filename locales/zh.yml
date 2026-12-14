@@ -108,15 +108,16 @@ toast:
   ruleProviderUpdated: "已更新规则集：%{name}"
   updateFailed: "更新失败：%{err}"
   enterSubUrl: 请输入订阅链接
-  subImported: 订阅导入成功，可在「合并编排」中选择使用
+  subImported: 订阅导入成功
+  profileActivated: 已切换当前配置文件
   localProfileCreated: 已创建本地配置
-  overrideCreated: 已创建 YAML 规则补丁并启用
+  overrideCreated: 已创建自定义 YAML 补丁并启用
   profileUpdated: 订阅已更新
   profileDeleted: 已删除配置
   yamlSaved: YAML 已校验保存并热重载
-  overrideEnabled: YAML 规则补丁已启用
-  overrideDisabled: YAML 规则补丁已停用
-  overrideDeleted: 已删除 YAML 规则补丁
+  overrideEnabled: 自定义 YAML 补丁已启用
+  overrideDisabled: 自定义 YAML 补丁已停用
+  overrideDeleted: 已删除自定义 YAML 补丁
   allConnsClosed: 已断开全部活跃连接
   closedHistoryCleared: 已清空历史记录
   connClosed: 已断开该连接
@@ -129,8 +130,8 @@ dashboard:
   heroActive: 已接管系统网络
   heroIdle: 代理未启动
   tunnelRunning: 隧道运行中
-  currentConfig: "当前编排：%{profile} · 控制器：%{url}"
-  currentProfileOnly: "当前编排：%{profile}"
+  currentConfig: "当前配置：%{profile} · 控制器：%{url}"
+  currentProfileOnly: "当前配置：%{profile}"
   mergedProfilesLabel: "%{primary} 等 %{count} 份配置"
   noProfileSelected: 未选择配置
   startProxy: 启动代理
@@ -185,22 +186,16 @@ proxies:
 
 profiles:
   tabProfiles: "配置文件 (%{count})"
-  tabBase: Base
-  tabProxy: Proxy
-  tabProxyGroup: Proxy Group
-  tabRuleProvider: Rule Provider
-  tabRule: Rule
-  tabOverrides: "Rules (%{enabled}/%{total})"
+  tabYaml: "自定义 YAML (%{enabled}/%{total})"
   mobileTabProfiles: 配置
-  mobileTabNodes: Proxy
-  mobileTabOverrides: Rules
-  mobileTabCompose: 编排
+  mobileTabYaml: 自定义 YAML
   importSub: 订阅链接导入
   newLocalYaml: 新建本地 YAML
-  newOverride: 新建 YAML 规则补丁
+  newOverride: 新建 YAML 补丁
   previewMerged: 预览最终合成 YAML
-  profilesHint: 每个配置文件都提供一份完整的 mihomo 配置（包含 Base、Proxy、Proxy Group、Rule Provider、Rule）；请在「合并编排」中按需选择启用各部分来源。
-  inMergePlanBadge: 已在编排中
+  profilesHint: 导入一个或多个订阅链接或本地 YAML 配置，并选择其中一份作为当前基础配置；节点、策略组、规则与流量用量将自动可视化展示。
+  activeBadge: 当前启用
+  useProfile: 设为当前
   emptyTitle: 还没有配置文件
   emptyDesc: 粘贴订阅链接或新建本地 YAML 配置即可开始使用。
   importAction: 导入订阅
@@ -208,9 +203,11 @@ profiles:
   kindLocal: 本地配置
   metaSummary: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则 · 更新于 %{time}"
   updateSub: 更新订阅
-  overridesHint: 在此管理 Rule Provider 规则集定义（仅定义规则源，不含出站策略），并在下方编写分流规则（如 RULE-SET、DOMAIN、MATCH）或 YAML 规则补丁，随后在「合并编排」中按需启用与排序。
-  yamlRulesSectionTitle: "YAML 规则补丁 (%{count})"
-  yamlRulesSectionSub: 支持 prepend-rules / append-rules、DNS 或策略组补丁，更新远程订阅时不会丢失
+  overridesHint: 所有自定义扩展——包括新增代理节点 (prepend-proxies)、代理集与中继链式代理 (proxy-providers / override.dialer-proxy)、策略组 (prepend-proxy-groups)、规则集 (rule-providers)、分流规则 (prepend-rules / append-rules / rules) 与 DNS——均在此通过 YAML 补丁按顺序叠加到当前配置，订阅更新时不会丢失。
+  yamlRulesSectionTitle: "自定义 YAML 补丁 (%{count})"
+  yamlRulesSectionSub: 按从上到下顺序合并到当前配置文件，自动映射到策略组与规则可视化页面
+  yamlEmptyTitle: 还没有自定义 YAML 补丁
+  yamlEmptyDesc: 点击上方按钮创建 YAML 补丁，用于统一配置代理集 (dialer-proxy)、策略组、规则集与分流规则。
   mergedTitle: "合成运行配置 (%{nodes} 节点 · %{rules} 规则)"
   readonlyPreview: 只读预览
   yamlLines: "YAML · %{lines} 行"
@@ -227,14 +224,15 @@ profiles:
   remarkLabel: 备注名称（可选）
   remarkPlaceholder: 自动识别订阅名称或自定义
   importConfirm: 导入配置
-  createOverrideTitle: 新建 YAML 规则补丁
+  createOverrideTitle: 新建自定义 YAML 补丁
+  createOverrideSub: 支持 proxy-providers、prepend-proxy-groups、rule-providers、prepend-rules / rules、dns 等标准 mihomo 配置
   createProfileTitle: 新建本地配置文件
   nameLabel: 名称
   namePlaceholder: 名称
   descLabel: 说明（可选）
-  descPlaceholder: 简短描述此规则补丁的用途
+  descPlaceholder: 简短描述此 YAML 补丁的用途
   defaultLocalName: 本地配置
-  defaultOverrideName: 自定义 YAML 规则
+  defaultOverrideName: 自定义 YAML 补丁
 
 connections:
   byProcess: 按进程
@@ -422,257 +420,6 @@ traffic:
   ruleCopied: "已复制规则：%{rule}"
   statsCleared: 已清空流量统计
 
-customBases:
-  createBtn: 新建 Base 配置
-  createModalTitle: 新建 Base 配置
-  createModalSub: 定义 DNS、嗅探、GeoData 等基础 YAML 参数，保存后可在「合并编排 → Base」中选择使用
-  namePlaceholder: 例如 Fake-IP DNS 基础配置
-  descPlaceholder: 简短描述此 Base 配置的用途
-  defaultName: 自定义 Base
-  defaultDesc: 自定义 Base YAML 配置
-  hint: 在此添加独立的 Base 基础配置（DNS、sniffer、geodata-mode 等），随后在「合并编排 → Base」中选择使用哪份 Base 或配置文件。
-  emptyTitle: 还没有自定义 Base 配置
-  emptyDesc: 默认使用配置文件自带的基础配置；你也可以在此新建独立的 Base YAML，并在合并编排中随时切换。
-  updatedAt: "更新于 %{time}"
-  createdToast: 已创建 Base 配置，可在「合并编排 → Base」中选择使用
-  deletedToast: 已删除 Base 配置
-
-customNodes:
-  tabNodes: "Proxy (%{count})"
-  sectionTitle: "Proxy 节点 (%{count})"
-  sectionSub: 单独导入的节点，支持 URI 分享链接或单节点 YAML
-  importUri: 添加 Proxy
-  hint: 在此管理 Proxy（单节点与自定义 Proxy Provider）以及自定义 Proxy Group 策略组，随后在「合并编排」中分别选择启用。
-  emptyTitle: 还没有 Proxy 节点
-  emptyDesc: 粘贴任意协议的节点分享链接或单节点 YAML 即可单独添加 Proxy 节点。
-  modalTitle: 添加 Proxy
-  modalSub: 每行一条 Proxy 链接，或粘贴单节点 Clash YAML 配置
-  modalPlaceholder: "trojan://password@example.com:443?sni=example.com#我的节点\nhy2://password@jp.example.com:8443#东京自建"
-  importBtn: 解析并添加
-  addedToast: "已添加 %{count} 个 Proxy"
-  enabledToast: Proxy 节点已启用
-  disabledToast: Proxy 节点已停用
-  deletedToast: 已删除 Proxy 节点
-
-customRules:
-  sectionTitle: "自定义分流规则 (%{count})"
-  sectionSub: 支持 RULE-SET、DOMAIN、IP-CIDR、PROCESS-NAME、MATCH 等分流规则，支持逐条配置或 YAML 批量录入
-  sectionSubHostOnly: 支持 RULE-SET、DOMAIN、IP-CIDR、MATCH 等分流规则，支持逐条配置或 YAML 批量录入
-  addRule: 添加规则
-  batchYamlBtn: YAML 批量录入
-  emptyHint: 暂无自定义规则。点击「添加规则」或「YAML 批量录入」，或在「流量统计 / 实时连接」中一键创建。
-  emptyHintHostOnly: 暂无自定义规则。点击「添加规则」或「YAML 批量录入」，或在「流量统计 / 实时连接」中一键创建。
-  unsupportedOnDevice: iOS 不支持
-  modalTitle: 新建分流规则
-  modalEditTitle: 编辑分流规则
-  modalSub: 支持逐条填写（可引用上方已定义的 Rule Provider）或直接粘贴 rules YAML，保存后自动映射为可视化规则列表
-  modeForm: 逐条填写
-  modeYaml: YAML 批量
-  yamlModeAppend: 追加规则
-  yamlModeReplace: 覆盖全部
-  loadCurrentYaml: 加载当前规则
-  yamlHintTitle: 支持标准 Clash / mihomo rules 写法
-  yamlHintDesc: "可粘贴带 rules: 头的 YAML 列表，或每行一条规则（如 RULE-SET,private,DIRECT），保存后按顺序映射为可视化卡片。"
-  yamlSaveBtn: 解析并保存规则
-  yamlImportedToast: "已导入 %{count} 条分流规则"
-  savedToast: 规则已更新并生效
-  typeLabel: 匹配类型
-  typeDomainSuffix: 域名后缀 (DOMAIN-SUFFIX)
-  typeDomain: 精确域名 (DOMAIN)
-  typeKeyword: 关键词 (DOMAIN-KEYWORD)
-  typeProcess: 进程名 (PROCESS-NAME)
-  typeIp: IP 网段 (IP-CIDR)
-  typeRuleSet: 规则集 (RULE-SET)
-  typeMatch: 全局兜底 (MATCH)
-  payloadLabel: 匹配内容 *
-  payloadPlaceholderDomain: 例如 clash.razord.top 或 apple.com
-  payloadPlaceholderProcess: 例如 Cursor、Safari 或 Telegram
-  payloadPlaceholderIp: 例如 192.168.0.0/16
-  payloadPlaceholderRuleSet: 例如 reject、private、gfw 或 telegramcidr
-  pickRuleProvider: 已定义的 Rule Provider（点选填入）
-  noResolveLabel: 跳过 DNS 解析 (no-resolve)
-  noResolveDesc: 对 IP 网段或 IP 类规则集可开启，避免触发额外 DNS 查询
-  targetLabel: 出站目标 (Target Policy) *
-  targetPlaceholder: 例如 DIRECT、REJECT、PROXY 或策略组名
-  targetSearchPlaceholder: 搜索策略组或具体节点…
-  targetBuiltin: 内置动作
-  targetGroups: 策略组
-  targetNodes: 具体节点
-  targetDirect: 直连 (DIRECT)
-  targetReject: 拦截 (REJECT)
-  noteLabel: 备注（可选）
-  notePlaceholder: 例如 AI 走新加坡
-  saveRule: 保存并生效
-  createdToast: "已添加规则：%{rule}"
-  deletedToast: 已删除自定义规则
-  ruleForHost: 按主机建规则
-  ruleForProcess: 按进程建规则
-  addRuleFromTraffic: 添加分流规则
-mergePlan:
-  tabCompose: 合并编排
-  summaryTitle: 内核配置合并编排
-  summarySub: 对 mihomo 配置的 5 个部分（Base、Proxy、Proxy Group、Rule Provider、Rule）分别选择启用来源并实时合并
-  badgeAuto: 自动默认
-  badgeCustom: 自定义编排
-  resetDefault: 恢复默认
-  resetToast: 已恢复默认合并编排
-  savedToast: 合并编排已更新并生效
-  statGeneral: Base 来源
-  statNodes: 聚合节点
-  statGroups: 生效策略组
-  statRuleProviders: 规则集
-  statRules: 生效规则
-  noneSelected: 未选择
-  secGeneralTitle: "1. Base"
-  secGeneralSub: 选择提供 DNS、嗅探、GeoData 等基础参数的配置文件或自定义 Base（单选）
-  secProxiesTitle: "2. Proxy"
-  secProxiesSub: 选择参与合并的节点与 proxy-providers 来源（多选）
-  secGroupsTitle: "3. Proxy Group"
-  secGroupsSub: 选择要启用的策略组来源（自定义策略组或配置文件自带策略组，多选）
-  secRuleProvidersTitle: "4. Rule Provider"
-  secRuleProvidersSub: 选择要启用的 rule-providers 规则集定义来源（自定义订阅或配置文件自带规则集，多选）
-  secRulesTitle: "5. Rule"
-  secRulesSub: 按从上到下的优先级选择并排序分流规则来源，兜底 MATCH 自动置于末尾（多选可排序）
-  secOverridesTitle: "5. YAML 规则补丁 (rules patch)"
-  secOverridesSub: 在上述配置合并完成后，按顺序叠加已启用的 YAML 规则补丁
-  sourceCustomNodes: 自定义 Proxy 节点
-  sourceCustomNodesDesc: "%{enabled} / %{total} 个已启用 Proxy 节点"
-  sourceCustomProviders: 自定义 Proxy Provider
-  sourceCustomProvidersDesc: "%{enabled} / %{total} 个已启用代理集"
-  sourceCustomGroups: 自定义 Proxy Group
-  sourceCustomGroupsDesc: "%{enabled} / %{total} 个已启用自组策略组"
-  sourceCustomRules: 自定义分流规则
-  sourceCustomRulesDesc: "%{enabled} / %{total} 条已启用可视化规则"
-  sourceCustomRuleProviders: 自定义 Rule Provider
-  sourceCustomRuleProvidersDesc: "%{enabled} / %{total} 个已启用规则集定义"
-  sourceYamlOverrides: YAML 规则补丁
-  sourceYamlOverridesDesc: "%{enabled} / %{total} 条已启用 YAML 规则补丁（在规则合并后叠加生效）"
-  sourceProfileMeta: "%{nodes} 节点 · %{groups} 策略组 · %{rules} 规则"
-  sourceProfileRuleProviderMeta: "%{ruleProviders} 规则集 · %{rules} 规则"
-  kindRemote: 订阅
-  kindLocal: 本地
-  kindCustom: 自建
-  activePriority: "优先级 #%{rank}"
-  overridesEnabledCount: "当前已启用 %{count} 条 YAML 规则补丁"
-  overridesManageBtn: 管理 Rules
-ruleProviders:
-  hint: 在此定义 rule-providers 规则集来源（不含出站策略），出站策略请在下方分流规则中通过 RULE-SET 指定。
-  sectionTitle: "Rule Providers (%{count})"
-  sectionSub: 仅定义 mihomo rule-providers 规则集来源（支持逐条添加或 YAML 一次录入多个），不包含 Target Policy
-  addBtn: 添加 Rule Provider
-  batchYamlBtn: YAML 批量录入
-  emptyTitle: 还没有 Rule Provider
-  emptyDesc: 点击「添加 Rule Provider」逐条填入，或点击「YAML 批量录入」一次粘贴多个 rule-providers 定义，保存后将自动映射为可视化卡片。
-  badge: 规则集
-  modalCreateTitle: 添加 Rule Provider
-  modalEditTitle: 编辑 Rule Provider
-  modalSub: 仅录入 rule-providers 规则集定义；具体出站目标请在下方 Rule 中用 RULE-SET 指定
-  modeForm: 逐条填写
-  modeYaml: YAML 批量
-  yamlModeMerge: 合并追加
-  yamlModeReplace: 覆盖全部
-  loadCurrentYaml: 加载当前配置
-  yamlHintTitle: 支持一次粘贴多个 rule-providers 定义
-  yamlHintDesc: "支持带 rule-providers: 顶层键或直接键值对映射，保存后自动映射为可视化卡片。"
-  yamlSaveBtn: 解析并保存
-  yamlImportedToast: "已解析 Rule Provider：新增 %{added} 个，更新 %{updated} 个"
-  typeLabel: 类型 (type)
-  urlLabel: 规则集 URL *
-  urlPlaceholder: https://example.com/ruleset/reject.txt
-  pathLabel: 缓存路径 path（可选）
-  pathRequiredLabel: 本地路径 path *
-  pathPlaceholder: 例如 ./ruleset/reject.yaml
-  nameLabel: 规则集名称 (key) *
-  namePlaceholder: 例如 reject、icloud、apple、google
-  behaviorLabel: 匹配类型 (behavior)
-  formatLabel: 文件格式 (format)
-  formatHint: 标准 Clash YAML payload 规则文件（含 .txt/.yaml）请保持 yaml，二进制规则集请选择 mrs
-  intervalLabel: 刷新间隔（秒）
-  saveBtn: 保存并生效
-  savedToast: Rule Provider 已保存并生效
-  enabledToast: 已启用规则集
-  disabledToast: 已停用规则集
-  deletedToast: 已删除规则集并清理缓存
-customGroups:
-  sectionTitle: "自定义 Proxy Group (%{count})"
-  sectionSub: 自由组装 mihomo 原生 proxy-groups（支持正则筛选、引用 proxy-provider 或手动指定成员）
-  hint: 在此组装并排序自定义策略组（支持正则筛选、引用 proxy-provider 或手动指定成员），随后在「合并编排 → Proxy Group」中选择是否启用。
-  emptyTitle: 还没有自定义策略组
-  emptyDesc: 创建 mihomo 原生 proxy-groups，并在「合并编排」中选择启用它们或停用订阅自带策略组。
-  createBtn: 新建策略组
-  modalCreateTitle: 新建自定义策略组
-  modalEditTitle: 编辑自定义策略组
-  modalSub: 编译为 mihomo 原生 proxy-groups YAML（include-all-proxies / filter / use / proxies）
-  nameLabel: 策略组名称 *
-  namePlaceholder: 例如 PROXY 或 HK-Auto
-  typeLabel: 策略组类型
-  typeSelect: 手动选择 (select)
-  typeUrlTest: 自动测速 (url-test)
-  typeFallback: 故障切换 (fallback)
-  typeLoadBalance: 负载均衡 (load-balance)
-  memberModeLabel: 成员来源模式
-  modeIncludeAllProxies: 全部代理节点 (include-all-proxies)
-  modeIncludeAll: 全部节点与集合 (include-all)
-  modeProviders: 引用代理集合 (use)
-  modeManual: 手动指定成员 (proxies)
-  filterLabel: 包含正则 (filter)
-  excludeFilterLabel: 排除正则 (exclude-filter)
-  filterHint: 由 mihomo 内核原生按正则筛选（例如 (?i)香港|HK）
-  providersLabel: 选择或输入 proxy-provider 名称
-  providersPlaceholder: 输入 provider 名称（逗号分隔）
-  addBtn: 添加
-  proxiesRequiredTitle: 策略组成员 (proxies) *
-  proxiesExtraTitle: 附加显式成员（可选，例如 DIRECT / 子策略组）
-  proxiesHint: 点击下方标签快速加入或从上方已选标签点 × 移除
-  manualProxyPlaceholder: 手动输入节点或策略组名
-  searchNodesPlaceholder: 搜索可用节点…
-  probeSectionTitle: 自动测速参数
-  testUrlLabel: 测速地址 (url)
-  intervalLabel: 测速间隔（秒）
-  toleranceLabel: 容差阈值 (ms)
-  saveGroup: 保存并生效
-  savedToast: 自定义策略组已保存并重新编译配置
-  enabledToast: 已启用策略组
-  disabledToast: 已停用策略组
-  deletedToast: 已删除策略组
-  manualCount: "%{count} 个手动成员"
-customProviders:
-  sectionTitle: "自定义 Proxy Provider (%{count})"
-  sectionSub: 独立代理集，支持订阅 URL、配置文件或自建节点，并可配置 override.dialer-proxy 链式出口
-  emptyTitle: 还没有自定义 Proxy Provider
-  emptyDesc: 创建独立隔离的 proxy-provider（支持链式代理与节点前缀），随后在「合并编排 → Proxy」中选择启用。
-  createBtn: 新建代理集
-  modalCreateTitle: 新建代理集 (proxy-provider)
-  modalEditTitle: 编辑代理集 (proxy-provider)
-  modalSub: 编译为 mihomo 原生 proxy-providers YAML（不混入其他订阅策略组）
-  nameLabel: 代理集标识 (key) *
-  namePlaceholder: 例如 airport-tokyo
-  sourceKindLabel: 节点来源类型
-  sourceHttp: 订阅链接
-  sourceProfile: 配置文件
-  sourceCustomNodes: Proxy
-  urlLabel: 订阅 URL *
-  hideUrl: 隐藏
-  showUrl: 显示
-  urlHint: 仅本地保存并由 mihomo 定时拉取，列表默认脱敏显示
-  intervalLabel: 刷新间隔（秒）
-  proxyLabel: 拉取代理
-  profileLabel: 选择配置文件 *
-  noProfilesAvailable: 暂无可选配置文件
-  customNodesLabel: 选择 Proxy 节点
-  noCustomNodesAvailable: 暂无已启用的 Proxy 节点
-  customNodesHint: 不勾选具体节点时，将默认包含全部已启用的 Proxy 节点
-  overrideTitle: "mihomo override（链式与前缀）"
-  dialerProxyLabel: 中继入口 (dialer-proxy)
-  dialerProxyPlaceholder: 可选，例如 HK-Relay
-  dialerProxyChipsHint: 点击快速填入已有或自定义的策略组名（再点可清空）
-  prefixLabel: 节点名称前缀 (additional-prefix)
-  prefixPlaceholder: "可选，例如 东京 · "
-  saveBtn: 保存并生效
-  savedToast: 自定义代理集已保存并重新编译配置
-  enabledToast: 已启用代理集
-  disabledToast: 已停用代理集
-  deletedToast: 已删除代理集并清理缓存
 contextMenu:
   addRuleDomainSuffix: 按域名后缀添加规则…
   addRuleDomain: 按精确域名添加规则…

@@ -13,7 +13,6 @@ import {
 import {
   connectionsPaused,
   connectionsTotals,
-  openQuickRuleModal,
   showToast,
   supportsProcessRouting,
 } from "../../store/appStore";
@@ -251,37 +250,16 @@ export function ConnectionsPage() {
                 </Scroll>
 
                 <View class="gap-2">
-                  <View class="flex-row items-center gap-2">
-                    <View class="flex-1">
-                      <ActionButton
-                        fullWidth
-                        label={t("customRules.ruleForHost")}
-                        icon="plus"
-                        variant="primary"
-                        size="sm"
-                        onPress={() => {
-                          const h = hostDisplayName(conn());
-                          ctrl.selectedConnId.set(null);
-                          openQuickRuleModal({
-                            ruleType: "DOMAIN-SUFFIX",
-                            payload: h,
-                          });
-                        }}
-                      />
-                    </View>
-                    <View class="flex-1">
-                      <ActionButton
-                        fullWidth
-                        label={t("contextMenu.copyHost")}
-                        size="sm"
-                        onPress={() => {
-                          const h = hostDisplayName(conn());
-                          void Clipboard.writeText(h);
-                          showToast(t("contextMenu.copied", { value: h }), "info");
-                        }}
-                      />
-                    </View>
-                  </View>
+                  <ActionButton
+                    fullWidth
+                    label={t("contextMenu.copyHost")}
+                    size="sm"
+                    onPress={() => {
+                      const h = hostDisplayName(conn());
+                      void Clipboard.writeText(h);
+                      showToast(t("contextMenu.copied", { value: h }), "info");
+                    }}
+                  />
                   <If when={conn().status === "active"}>
                     <ActionButton
                       fullWidth

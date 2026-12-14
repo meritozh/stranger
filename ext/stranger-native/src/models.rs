@@ -48,7 +48,7 @@ pub struct AppSettings {
     #[serde(default)]
     pub selected_proxies: std::collections::HashMap<String, String>,
     #[serde(default)]
-    pub merge_plan: MergePlan,
+    pub active_profile_id: Option<String>,
 }
 
 fn default_controller_mode() -> String { "local".into() }
@@ -91,7 +91,7 @@ impl Default for AppSettings {
             core_repo: default_core_repo(),
             latency_test_url: default_test_url(),
             selected_proxies: std::collections::HashMap::new(),
-            merge_plan: MergePlan::default(),
+            active_profile_id: None,
         }
     }
 }
@@ -176,58 +176,6 @@ impl Default for DnsOverrideConfig {
             fake_ip_filter: default_fake_ip_filter(),
         }
     }
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MergePlan {
-    /// Profile or Custom Base ID supplying Base / General config (DNS, sniffer, tun, geodata, etc.).
-    /// None = follow first available profile.
-    #[serde(default)]
-    pub general_source: Option<String>,
-    /// Ordered source IDs supplying `proxies` & `proxy-providers` (profile IDs + "custom_nodes" + "custom_providers").
-    /// None = auto (first profile + "custom_nodes" + "custom_providers").
-    #[serde(default)]
-    pub proxies_sources: Option<Vec<String>>,
-    /// Ordered source IDs supplying `proxy-groups` ("custom_groups" + profile IDs).
-    /// None = auto (["custom_groups", first profile]).
-    #[serde(default)]
-    pub groups_sources: Option<Vec<String>>,
-    /// Ordered source IDs supplying `rule-providers` ("custom_rule_providers" + profile IDs).
-    /// None = auto (["custom_rule_providers", first profile], or derived from legacy `rules_sources`).
-    #[serde(default)]
-    pub rule_providers_sources: Option<Vec<String>>,
-    /// Ordered source IDs supplying `rules` ("custom_rules" + profile IDs).
-    /// None = auto (["custom_rules", first profile]).
-    #[serde(default)]
-    pub rules_sources: Option<Vec<String>>,
-    /// Whether enabled YAML rule patches (overrides) are applied on top of the composed config.
-    #[serde(default = "default_true")]
-    pub apply_overrides: bool,
-}
-
-impl Default for MergePlan {
-    fn default() -> Self {
-        Self {
-            general_source: None,
-            proxies_sources: None,
-            groups_sources: None,
-            rule_providers_sources: None,
-            rules_sources: None,
-            apply_overrides: true,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ResolvedMergePlan {
-    pub general_source: Option<String>,
-    pub proxies_sources: Vec<String>,
-    pub groups_sources: Vec<String>,
-    pub rule_providers_sources: Vec<String>,
-    pub rules_sources: Vec<String>,
-    pub apply_overrides: bool,
-    pub is_custom: bool,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

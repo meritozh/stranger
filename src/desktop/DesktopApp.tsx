@@ -4,7 +4,6 @@ import { isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import type { TranslationKey } from "nsh/i18n";
 import { formatSpeed } from "../api/native";
-import { QuickRuleModal } from "../components/QuickRuleModal";
 import {
   activeTab,
   busyAction,
@@ -372,7 +371,6 @@ function DesktopShellContent() {
       </View>
 
       <TableContextMenu />
-      <QuickRuleModal layout="desktop" />
       <ToastBanner />
     </View>
   );

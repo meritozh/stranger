@@ -5,15 +5,7 @@ import type {
   AppSettings,
   ConnectionItem,
   CoreStatus,
-  CustomBaseMeta,
-  CustomNodeMeta,
-  CustomProxyGroup,
-  CustomProxyProvider,
-  CustomRule,
-  CustomRuleProvider,
   DnsOverrideConfig,
-  MergePlanState,
-  QuickRuleDraft,
   LanguageChoice,
   OutboundMode,
   OverrideMeta,
@@ -98,20 +90,6 @@ const DEFAULT_TELEMETRY: TelemetrySnapshot = {
 export const isIOS = platform.os === "ios";
 export const supportsProcessRouting = platform.os !== "ios";
 
-const PROCESS_RULE_TYPES = new Set([
-  "PROCESS-NAME",
-  "PROCESS-PATH",
-  "PROCESS-NAME-REGEX",
-  "PROCESS-PATH-REGEX",
-  "PROCESS-NAME-WILDCARD",
-  "PROCESS-PATH-WILDCARD",
-  "UID",
-]);
-
-export function isProcessRuleType(ruleType: string): boolean {
-  return PROCESS_RULE_TYPES.has(ruleType.trim().toUpperCase());
-}
-
 export const activeTab = signal<TabId>("dashboard");
 export const coreStatus = signal<CoreStatus>(DEFAULT_STATUS, {
   equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
@@ -120,59 +98,8 @@ export const appSettings = signal<AppSettings>(DEFAULT_SETTINGS);
 export const telemetry = signal<TelemetrySnapshot>(DEFAULT_TELEMETRY);
 
 export const profiles = signal<ProfileMeta[]>([]);
-export const customBases = signal<CustomBaseMeta[]>([]);
+export const activeProfileId = signal<string | null>(null);
 export const overrides = signal<OverrideMeta[]>([]);
-export const customNodes = signal<CustomNodeMeta[]>([]);
-export const customProviders = signal<CustomProxyProvider[]>([]);
-export const customGroups = signal<CustomProxyGroup[]>([]);
-export const customRules = signal<CustomRule[]>([]);
-export const customRuleProviders = signal<CustomRuleProvider[]>([]);
-export const mergePlanState = signal<MergePlanState | null>(null);
-export const quickRuleDraft = signal<QuickRuleDraft | null>(null);
-
-export async function refreshMergePlan() {
-  try {
-    const res = await api.getMergePlan();
-    mergePlanState.set(res);
-  } catch {
-    // Ignore if no profiles exist yet
-  }
-}
-
-export async function refreshCustomGroups() {
-  try {
-    const res = await api.listCustomGroups();
-    customGroups.set(res.groups);
-  } catch {
-    // Ignore transient failures
-  }
-}
-
-export async function refreshCustomProviders() {
-  try {
-    const res = await api.listCustomProviders();
-    customProviders.set(res.providers);
-  } catch {
-    // Ignore transient failures
-  }
-}
-
-export async function refreshCustomRuleProviders() {
-  try {
-    const res = await api.listCustomRuleProviders();
-    customRuleProviders.set(res.providers);
-  } catch {
-    // Ignore transient failures
-  }
-}
-
-export function openQuickRuleModal(draft: QuickRuleDraft) {
-  if (!supportsProcessRouting && isProcessRuleType(draft.ruleType)) {
-    quickRuleDraft.set({ ...draft, ruleType: "DOMAIN-SUFFIX" });
-    return;
-  }
-  quickRuleDraft.set(draft);
-}
 
 export const proxiesMap = signal<Record<string, RawProxyNode>>({});
 export const proxyProviders = signal<Record<string, ProxyProviderItem>>({});
@@ -210,30 +137,16 @@ export function showToast(message: string, tone: ToastNotice["tone"] = "info") {
 
 export async function refreshStatusAndSettings() {
   try {
-    const [cfg, profRes, basesRes, ovrRes, nodesRes, cpRes, cgRes, crRes, crpRes, mpRes] =
-      await Promise.all([
-        api.getSettings(),
-        api.listProfiles(),
-        api.listCustomBases().catch(() => null),
-        api.listOverrides(),
-        api.listCustomNodes(),
-        api.listCustomProviders().catch(() => null),
-        api.listCustomGroups().catch(() => null),
-        api.listCustomRules(),
-        api.listCustomRuleProviders().catch(() => null),
-        api.getMergePlan().catch(() => null),
-      ]);
+    const [cfg, profRes, ovrRes] = await Promise.all([
+      api.getSettings(),
+      api.listProfiles(),
+      api.listOverrides(),
+    ]);
     batch(() => {
       appSettings.set(cfg);
       profiles.set(profRes.profiles);
-      if (basesRes) customBases.set(basesRes.bases);
+      activeProfileId.set(profRes.activeProfileId ?? profRes.profiles[0]?.id ?? null);
       overrides.set(ovrRes.overrides);
-      customNodes.set(nodesRes.nodes);
-      if (cpRes) customProviders.set(cpRes.providers);
-      if (cgRes) customGroups.set(cgRes.groups);
-      customRules.set(crRes.rules);
-      if (crpRes) customRuleProviders.set(crpRes.providers);
-      if (mpRes) mergePlanState.set(mpRes);
     });
     setColorScheme(cfg.theme);
     applyLanguage(cfg.language ?? "system");

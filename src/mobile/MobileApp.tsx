@@ -7,7 +7,6 @@ import {
   isAvailable as mobileAvailable,
   TabBar,
 } from "nsh/mobile";
-import { QuickRuleModal } from "../components/QuickRuleModal";
 import { createProfilesController } from "../features/profiles";
 import { useAppLifecycle } from "../store/appStore";
 import { GLASS_REGULAR, Icon, ToastBanner, triggerSelectionHaptic } from "../ui";
@@ -190,7 +189,6 @@ export function MobileApp() {
         />
       </If>
 
-      <QuickRuleModal layout="mobile" />
       <ToastBanner />
     </View>
   );

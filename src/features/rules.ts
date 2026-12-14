@@ -1,16 +1,8 @@
 import { computed, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
-import {
-  customRules,
-  refreshMergePlan,
-  refreshRules,
-  ruleProviders,
-  rules,
-  showToast,
-} from "../store/appStore";
+import { refreshRules, ruleProviders, rules, showToast } from "../store/appStore";
 import type { RuleItem } from "../types";
-import { animateLayout } from "../ui";
 
 export type RuleTypeFilter = "ALL" | "DOMAIN" | "IP" | "RULE-SET" | "MATCH";
 
@@ -77,39 +69,6 @@ export function createRulesController() {
     }
   };
 
-  const handleToggleCustomRule = async (id: string, enabled: boolean) => {
-    try {
-      const res = await api.toggleCustomRule(id, enabled);
-      customRules.set(res.rules);
-      await Promise.all([refreshRules(), refreshMergePlan()]);
-    } catch (err) {
-      showToast(String(err), "error");
-    }
-  };
-
-  const handleMoveCustomRule = async (id: string, direction: "up" | "down") => {
-    try {
-      const res = await api.moveCustomRule(id, direction);
-      animateLayout("ease");
-      customRules.set(res.rules);
-      await Promise.all([refreshRules(), refreshMergePlan()]);
-    } catch (err) {
-      showToast(String(err), "error");
-    }
-  };
-
-  const handleDeleteCustomRule = async (id: string) => {
-    try {
-      const res = await api.deleteCustomRule(id);
-      animateLayout("ease");
-      customRules.set(res.rules);
-      showToast(t("customRules.deletedToast"), "info");
-      await Promise.all([refreshRules(), refreshMergePlan()]);
-    } catch (err) {
-      showToast(String(err), "error");
-    }
-  };
-
   return {
     search,
     typeFilter,
@@ -119,8 +78,5 @@ export function createRulesController() {
     filteredRules,
     matchedRule,
     handleUpdateProvider,
-    handleToggleCustomRule,
-    handleMoveCustomRule,
-    handleDeleteCustomRule,
   };
 }

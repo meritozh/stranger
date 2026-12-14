@@ -1,7 +1,6 @@
 import { safeAreaInsets, Scroll, Text, View } from "nsh";
 import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import { CustomRulesCard } from "../../components/CustomRulesCard";
 import { RuleProvidersCard } from "../../components/RuleProvidersCard";
 import { RuleTesterCard } from "../../components/RuleTesterCard";
 import {
@@ -43,8 +42,6 @@ export function RulesPage() {
         contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
         scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
       >
-        <CustomRulesCard ctrl={ctrl} />
-
         <RuleTesterCard
           testDomain={ctrl.testDomain}
           onChangeDomain={(v) => ctrl.testDomain.set(v)}

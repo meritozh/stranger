@@ -1,6 +1,5 @@
 import { Scroll, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { CustomRulesCard } from "../../components/CustomRulesCard";
 import { RuleProvidersCard } from "../../components/RuleProvidersCard";
 import { RuleTesterCard } from "../../components/RuleTesterCard";
 import {
@@ -23,8 +22,6 @@ export function RulesPage() {
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
-      <CustomRulesCard ctrl={ctrl} />
-
       <RuleTesterCard
         testDomain={ctrl.testDomain}
         onChangeDomain={(v) => ctrl.testDomain.set(v)}

@@ -108,15 +108,16 @@ toast:
   ruleProviderUpdated: "Updated rule set: %{name}"
   updateFailed: "Update failed: %{err}"
   enterSubUrl: Please enter a subscription URL
-  subImported: Subscription imported. Select it in Merge Plan.
+  subImported: Subscription imported
+  profileActivated: Active profile switched
   localProfileCreated: Local profile created
-  overrideCreated: YAML rule patch created and enabled
+  overrideCreated: Custom YAML patch created and enabled
   profileUpdated: Subscription updated
   profileDeleted: Profile deleted
   yamlSaved: YAML validated, saved, and reloaded
-  overrideEnabled: YAML rule patch enabled
-  overrideDisabled: YAML rule patch disabled
-  overrideDeleted: YAML rule patch deleted
+  overrideEnabled: Custom YAML patch enabled
+  overrideDisabled: Custom YAML patch disabled
+  overrideDeleted: Custom YAML patch deleted
   allConnsClosed: Closed all active connections
   closedHistoryCleared: Cleared closed history
   connClosed: Connection closed
@@ -129,8 +130,8 @@ dashboard:
   heroActive: Network Protected
   heroIdle: Proxy Stopped
   tunnelRunning: Tunnel Active
-  currentConfig: "Merge Plan: %{profile} · Controller: %{url}"
-  currentProfileOnly: "Merge Plan: %{profile}"
+  currentConfig: "Profile: %{profile} · Controller: %{url}"
+  currentProfileOnly: "Profile: %{profile}"
   mergedProfilesLabel: "%{primary} + %{count} profiles"
   noProfileSelected: None
   startProxy: Start Proxy
@@ -185,22 +186,16 @@ proxies:
 
 profiles:
   tabProfiles: "Profiles (%{count})"
-  tabBase: Base
-  tabProxy: Proxy
-  tabProxyGroup: Proxy Group
-  tabRuleProvider: Rule Provider
-  tabRule: Rule
-  tabOverrides: "Rules (%{enabled}/%{total})"
+  tabYaml: "Custom YAML (%{enabled}/%{total})"
   mobileTabProfiles: Profiles
-  mobileTabNodes: Proxy
-  mobileTabOverrides: Rules
-  mobileTabCompose: Merge
+  mobileTabYaml: Custom YAML
   importSub: Import URL
   newLocalYaml: New Local YAML
-  newOverride: New YAML Rule Patch
+  newOverride: New YAML Patch
   previewMerged: Preview Merged YAML
-  profilesHint: Each profile provides a complete mihomo config (Base, Proxy, Proxy Group, Rule Provider, Rule). Choose which sections to enable in Merge Plan.
-  inMergePlanBadge: In Merge Plan
+  profilesHint: Import subscription URLs or local YAML profiles and pick one as the active base config. Node counts, rule counts, and subscription traffic usage stay visualized automatically.
+  activeBadge: Active
+  useProfile: Use Profile
   emptyTitle: No Profiles Yet
   emptyDesc: Import a subscription URL or create a local YAML profile to get started.
   importAction: Import URL
@@ -208,9 +203,11 @@ profiles:
   kindLocal: Local
   metaSummary: "%{nodes} nodes · %{groups} groups · %{rules} rules · Updated %{time}"
   updateSub: Update
-  overridesHint: Define Rule Providers (rule-providers only, without target policies) above and write routing rules (e.g. RULE-SET, DOMAIN, MATCH) or YAML rule patches below, then enable and order them in Merge Plan.
-  yamlRulesSectionTitle: "YAML Rule Patches (%{count})"
-  yamlRulesSectionSub: Supports prepend-rules / append-rules, DNS, or group patches without being overwritten by updates
+  overridesHint: Define all customizations here in ordered YAML patches — proxies (prepend-proxies), proxy-providers (with override.dialer-proxy), proxy-groups (prepend-proxy-groups), rule-providers, rules (prepend-rules / append-rules / rules), and DNS. Patches stay intact across subscription updates.
+  yamlRulesSectionTitle: "Custom YAML Patches (%{count})"
+  yamlRulesSectionSub: Merged top-to-bottom onto the active profile and reflected across Proxies and Rules views
+  yamlEmptyTitle: No Custom YAML Patches
+  yamlEmptyDesc: Create a YAML patch to add proxy-providers (dialer-proxy), proxy-groups, rule-providers, or routing rules in one place.
   mergedTitle: "Merged Runtime Config (%{nodes} nodes · %{rules} rules)"
   readonlyPreview: Read-Only
   yamlLines: "YAML · %{lines} lines"
@@ -227,14 +224,15 @@ profiles:
   remarkLabel: Name (Optional)
   remarkPlaceholder: Auto-detected from server or custom
   importConfirm: Import
-  createOverrideTitle: New YAML Rule Patch
+  createOverrideTitle: New Custom YAML Patch
+  createOverrideSub: Supports proxy-providers, prepend-proxy-groups, rule-providers, prepend-rules / rules, dns, and other mihomo YAML keys
   createProfileTitle: New Local Profile
   nameLabel: Name
   namePlaceholder: Name
   descLabel: Description (Optional)
-  descPlaceholder: Brief summary of this rule patch
+  descPlaceholder: Brief summary of this YAML patch
   defaultLocalName: Local Profile
-  defaultOverrideName: Custom YAML Rule
+  defaultOverrideName: Custom YAML Patch
 
 connections:
   byProcess: By Process
@@ -422,257 +420,6 @@ traffic:
   ruleCopied: "Copied rule: %{rule}"
   statsCleared: Traffic statistics cleared
 
-customBases:
-  createBtn: New Base Config
-  createModalTitle: New Base Config
-  createModalSub: Define base YAML settings (DNS, sniffer, GeoData, etc.), then select it in Merge Plan → Base
-  namePlaceholder: e.g. Fake-IP DNS Base
-  descPlaceholder: Brief summary of this base config
-  defaultName: Custom Base
-  defaultDesc: Custom base YAML config
-  hint: Add standalone Base configs (DNS, sniffer, geodata-mode, etc.) here, then choose which Base or Profile to use in Merge Plan → Base.
-  emptyTitle: No Custom Base Configs
-  emptyDesc: A profile's base settings are used by default; create a standalone Base YAML here to switch in Merge Plan.
-  updatedAt: "Updated %{time}"
-  createdToast: Base config created. Select it in Merge Plan → Base.
-  deletedToast: Base config deleted
-
-customNodes:
-  tabNodes: "Proxy (%{count})"
-  sectionTitle: "Proxy Nodes (%{count})"
-  sectionSub: Individual proxy nodes imported via share URIs or single-node YAML
-  importUri: Add Proxy
-  hint: Manage Proxy (individual nodes and custom Proxy Providers) and custom Proxy Groups here, then select which sources to enable in Merge Plan.
-  emptyTitle: No Proxy Nodes Yet
-  emptyDesc: Paste any share URI or single-node YAML to add individual Proxy nodes.
-  modalTitle: Add Proxy
-  modalSub: One proxy URI per line, or a single Clash proxy YAML snippet
-  modalPlaceholder: "trojan://password@example.com:443?sni=example.com#MyNode\nhy2://password@jp.example.com:8443#Tokyo"
-  importBtn: Parse & Add
-  addedToast: "Added %{count} Proxy node(s)"
-  enabledToast: Proxy enabled
-  disabledToast: Proxy disabled
-  deletedToast: Proxy deleted
-
-customRules:
-  sectionTitle: "Custom Routing Rules (%{count})"
-  sectionSub: Supports RULE-SET, DOMAIN, IP-CIDR, PROCESS-NAME, MATCH, and batch YAML entry
-  sectionSubHostOnly: Supports RULE-SET, DOMAIN, IP-CIDR, MATCH, and batch YAML entry
-  addRule: Add Rule
-  batchYamlBtn: Batch YAML
-  emptyHint: No custom rules yet. Click Add Rule or Batch YAML, or create one directly from Traffic or Connections.
-  emptyHintHostOnly: No custom rules yet. Tap Add Rule or Batch YAML, or create one directly from Traffic or Connections.
-  unsupportedOnDevice: Unsupported on iOS
-  modalTitle: New Routing Rule
-  modalEditTitle: Edit Routing Rule
-  modalSub: Add a single rule (referencing Rule Providers defined above) or paste a rules YAML block to map into visual cards
-  modeForm: Single Form
-  modeYaml: Batch YAML
-  yamlModeAppend: Append
-  yamlModeReplace: Replace All
-  loadCurrentYaml: Load Current
-  yamlHintTitle: Supports standard Clash / mihomo rules syntax
-  yamlHintDesc: "Paste a YAML block with a rules: list or one rule per line (e.g. RULE-SET,private,DIRECT). Saved entries map to visual cards in order."
-  yamlSaveBtn: Parse & Save Rules
-  yamlImportedToast: "Imported %{count} routing rule(s)"
-  savedToast: Rule updated and applied
-  typeLabel: Match Type
-  typeDomainSuffix: Domain Suffix (DOMAIN-SUFFIX)
-  typeDomain: Exact Domain (DOMAIN)
-  typeKeyword: Keyword (DOMAIN-KEYWORD)
-  typeProcess: Process (PROCESS-NAME)
-  typeIp: IP CIDR (IP-CIDR)
-  typeRuleSet: Rule Set (RULE-SET)
-  typeMatch: Catch-all (MATCH)
-  payloadLabel: Match Value *
-  payloadPlaceholderDomain: e.g. clash.razord.top or apple.com
-  payloadPlaceholderProcess: e.g. Cursor, Safari, or Telegram
-  payloadPlaceholderIp: e.g. 192.168.0.0/16
-  payloadPlaceholderRuleSet: e.g. reject, private, gfw, or telegramcidr
-  pickRuleProvider: Defined Rule Providers (tap to fill)
-  noResolveLabel: Skip DNS Resolution (no-resolve)
-  noResolveDesc: Optional for IP CIDR or IP-based rule sets to avoid extra DNS lookups
-  targetLabel: Target Policy *
-  targetPlaceholder: e.g. DIRECT, REJECT, PROXY, or group name
-  targetSearchPlaceholder: Search policy groups or specific nodes…
-  targetBuiltin: Built-in
-  targetGroups: Policy Groups
-  targetNodes: Individual Nodes
-  targetDirect: Direct
-  targetReject: Reject
-  noteLabel: Note (Optional)
-  notePlaceholder: e.g. AI via Singapore
-  saveRule: Save & Apply
-  createdToast: "Added rule: %{rule}"
-  deletedToast: Custom rule deleted
-  ruleForHost: Rule for Host
-  ruleForProcess: Rule for Process
-  addRuleFromTraffic: Add Routing Rule
-mergePlan:
-  tabCompose: Merge Plan
-  summaryTitle: Section Merge Composition
-  summarySub: Select which sources to enable for each of the 5 mihomo sections (Base, Proxy, Proxy Group, Rule Provider, Rule) to compile the final config
-  badgeAuto: Auto Default
-  badgeCustom: Custom Plan
-  resetDefault: Reset Default
-  resetToast: Reset merge plan to default
-  savedToast: Merge plan updated and applied
-  statGeneral: Base Source
-  statNodes: Merged Nodes
-  statGroups: Policy Groups
-  statRuleProviders: Rule Providers
-  statRules: Active Rules
-  noneSelected: None
-  secGeneralTitle: "1. Base"
-  secGeneralSub: Choose which profile or custom Base provides DNS, sniffer, GeoData, and general settings (single-select)
-  secProxiesTitle: "2. Proxy"
-  secProxiesSub: Select which profiles, custom proxy nodes, and custom proxy providers to merge (multi-select)
-  secGroupsTitle: "3. Proxy Group"
-  secGroupsSub: Select which policy group sources to enable (custom groups and/or profile groups, multi-select)
-  secRuleProvidersTitle: "4. Rule Provider"
-  secRuleProvidersSub: Select which rule-provider definition sources to enable (custom subscriptions and/or profiles, multi-select)
-  secRulesTitle: "5. Rule"
-  secRulesSub: Select and order routing rule sources from top to bottom; MATCH catch-all rules stay at the bottom (multi-select & reorder)
-  secOverridesTitle: "5. YAML Rule Patches"
-  secOverridesSub: Apply enabled YAML rule patches on top after composing the sections above
-  sourceCustomNodes: Custom Proxy Nodes
-  sourceCustomNodesDesc: "%{enabled} / %{total} Proxy nodes enabled"
-  sourceCustomProviders: Custom Proxy Providers
-  sourceCustomProvidersDesc: "%{enabled} / %{total} provider(s) enabled"
-  sourceCustomGroups: Custom Proxy Groups
-  sourceCustomGroupsDesc: "%{enabled} / %{total} custom group(s) enabled"
-  sourceCustomRules: Custom Routing Rules
-  sourceCustomRulesDesc: "%{enabled} / %{total} visual rule(s) enabled"
-  sourceCustomRuleProviders: Custom Rule Providers
-  sourceCustomRuleProvidersDesc: "%{enabled} / %{total} rule provider(s) enabled"
-  sourceYamlOverrides: YAML Rule Patches
-  sourceYamlOverridesDesc: "%{enabled} / %{total} YAML rule patch(es) enabled (applied after merging)"
-  sourceProfileMeta: "%{nodes} nodes · %{groups} groups · %{rules} rules"
-  sourceProfileRuleProviderMeta: "%{ruleProviders} rule providers · %{rules} rules"
-  kindRemote: Subscription
-  kindLocal: Local
-  kindCustom: Custom
-  activePriority: "Priority #%{rank}"
-  overridesEnabledCount: "%{count} YAML rule patch(es) enabled"
-  overridesManageBtn: Manage Rules
-ruleProviders:
-  hint: Define rule-providers sources here without target policies; assign targets in Rules below via RULE-SET.
-  sectionTitle: "Rule Providers (%{count})"
-  sectionSub: Define mihomo rule-providers only (single form or batch YAML) — target policies belong in Rules below
-  addBtn: Add Rule Provider
-  batchYamlBtn: Batch YAML
-  emptyTitle: No Rule Providers Yet
-  emptyDesc: Click Add Rule Provider to add one by one, or Batch YAML to paste multiple rule-providers at once and map them into visual cards.
-  badge: Rule Set
-  modalCreateTitle: Add Rule Provider
-  modalEditTitle: Edit Rule Provider
-  modalSub: Defines rule-providers entries only; assign Target Policies in Rules below via RULE-SET
-  modeForm: Single Form
-  modeYaml: Batch YAML
-  yamlModeMerge: Merge / Upsert
-  yamlModeReplace: Replace All
-  loadCurrentYaml: Load Current
-  yamlHintTitle: Paste one or multiple rule-providers entries
-  yamlHintDesc: "Accepts a top-level rule-providers: mapping or bare entries. Saved items map automatically to visual cards."
-  yamlSaveBtn: Parse & Save
-  yamlImportedToast: "Parsed Rule Providers: %{added} added, %{updated} updated"
-  typeLabel: Type (type)
-  urlLabel: Rule Provider URL *
-  urlPlaceholder: https://example.com/ruleset/reject.txt
-  pathLabel: Cache Path (Optional)
-  pathRequiredLabel: Local Path *
-  pathPlaceholder: e.g. ./ruleset/reject.yaml
-  nameLabel: Rule Set Name (key) *
-  namePlaceholder: e.g. reject, icloud, apple, google
-  behaviorLabel: Behavior
-  formatLabel: Format
-  formatHint: Keep yaml for standard Clash YAML payload files (.txt/.yaml); choose mrs for binary rule sets
-  intervalLabel: Refresh Interval (sec)
-  saveBtn: Save & Apply
-  savedToast: Rule provider saved and applied
-  enabledToast: Rule provider enabled
-  disabledToast: Rule provider disabled
-  deletedToast: Rule provider deleted and cache cleaned
-customGroups:
-  sectionTitle: "Custom Proxy Groups (%{count})"
-  sectionSub: Assemble mihomo-native proxy-groups with regex filters, provider references, or explicit members
-  hint: Assemble and order custom mihomo policy groups (regex filters, provider references, or explicit members) here, then select them in Merge Plan → Proxy Group.
-  emptyTitle: No Custom Policy Groups
-  emptyDesc: Build mihomo-native proxy-groups and enable them in Merge Plan while optionally disabling subscription groups.
-  createBtn: New Policy Group
-  modalCreateTitle: New Policy Group
-  modalEditTitle: Edit Policy Group
-  modalSub: Compiles to mihomo-native proxy-groups YAML (include-all-proxies / filter / use / proxies)
-  nameLabel: Group Name *
-  namePlaceholder: e.g. PROXY or HK-Auto
-  typeLabel: Group Type
-  typeSelect: Manual Select (select)
-  typeUrlTest: URL Test (url-test)
-  typeFallback: Fallback (fallback)
-  typeLoadBalance: Load Balance (load-balance)
-  memberModeLabel: Member Source Mode
-  modeIncludeAllProxies: All Proxies (include-all-proxies)
-  modeIncludeAll: All Proxies & Providers (include-all)
-  modeProviders: Proxy Providers (use)
-  modeManual: Explicit Members (proxies)
-  filterLabel: Include Regex (filter)
-  excludeFilterLabel: Exclude Regex (exclude-filter)
-  filterHint: Evaluated natively by mihomo core (e.g. (?i)HK|HongKong)
-  providersLabel: Select or enter proxy-provider names
-  providersPlaceholder: Provider names (comma-separated)
-  addBtn: Add
-  proxiesRequiredTitle: Group Members (proxies) *
-  proxiesExtraTitle: Extra Explicit Members (optional, e.g. DIRECT / subgroups)
-  proxiesHint: Tap chips below to toggle, or tap an added chip above to remove
-  manualProxyPlaceholder: Enter node or group name
-  searchNodesPlaceholder: Search available nodes…
-  probeSectionTitle: Health Check Options
-  testUrlLabel: Test URL (url)
-  intervalLabel: Interval (sec)
-  toleranceLabel: Tolerance (ms)
-  saveGroup: Save & Apply
-  savedToast: Custom policy group saved and config recompiled
-  enabledToast: Policy group enabled
-  disabledToast: Policy group disabled
-  deletedToast: Policy group deleted
-  manualCount: "%{count} explicit member(s)"
-customProviders:
-  sectionTitle: "Custom Proxy Providers (%{count})"
-  sectionSub: Isolated proxy-providers from URL, Profile, or Proxy nodes with optional override.dialer-proxy chaining
-  emptyTitle: No Custom Proxy Providers
-  emptyDesc: Create isolated proxy-providers with dialer-proxy chaining or prefixes, then enable them in Merge Plan → Proxy.
-  createBtn: New Provider
-  modalCreateTitle: New Proxy Provider
-  modalEditTitle: Edit Proxy Provider
-  modalSub: Compiles to mihomo-native proxy-providers YAML without polluting subscription groups
-  nameLabel: Provider Key (name) *
-  namePlaceholder: e.g. airport-tokyo
-  sourceKindLabel: Source Kind
-  sourceHttp: Provider URL
-  sourceProfile: Profile
-  sourceCustomNodes: Proxy
-  urlLabel: Subscription URL *
-  hideUrl: Hide
-  showUrl: Show
-  urlHint: Stored locally for mihomo polling; masked in the list by default
-  intervalLabel: Refresh Interval (sec)
-  proxyLabel: Fetch Proxy
-  profileLabel: Select Profile *
-  noProfilesAvailable: No profiles available
-  customNodesLabel: Select Proxy Nodes
-  noCustomNodesAvailable: No enabled Proxy nodes
-  customNodesHint: Leave all unselected to include every enabled Proxy node
-  overrideTitle: "mihomo override (dialer-proxy & prefix)"
-  dialerProxyLabel: Dialer Proxy (dialer-proxy)
-  dialerProxyPlaceholder: Optional, e.g. HK-Relay
-  dialerProxyChipsHint: Tap an existing or custom group name to toggle
-  prefixLabel: Node Name Prefix (additional-prefix)
-  prefixPlaceholder: "Optional, e.g. Tokyo · "
-  saveBtn: Save & Apply
-  savedToast: Custom proxy provider saved and config recompiled
-  enabledToast: Proxy provider enabled
-  disabledToast: Proxy provider disabled
-  deletedToast: Proxy provider deleted and cache cleaned
 contextMenu:
   addRuleDomainSuffix: Add Rule by Domain Suffix…
   addRuleDomain: Add Rule by Exact Domain…

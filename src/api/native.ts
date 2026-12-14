@@ -4,18 +4,9 @@ import type {
   AppSettings,
   ConnectionsResponse,
   CoreStatus,
-  CustomBaseMeta,
-  CustomNodeMeta,
-  CustomProxyGroup,
-  CustomProxyProvider,
-  CustomRule,
-  CustomRuleProvider,
-  CustomRuleType,
   DnsQueryResult,
   IpCheckResult,
   LogStorageStats,
-  MergePlan,
-  MergePlanState,
   MergePreview,
   OutboundMode,
   OverrideMeta,
@@ -24,10 +15,7 @@ import type {
   ProxyProviderItem,
   RawProxyNode,
   RuleItem,
-  RuleProviderBehavior,
-  RuleProviderFormat,
   RuleProviderItem,
-  RuleProviderType,
   SiteProbeItem,
   TelemetrySnapshot,
   TrafficStatsReport,
@@ -90,11 +78,22 @@ export const api = {
   updateRuleProvider: (name: string) =>
     nativeCall<{ ok: boolean }>("/providers/rules/update", { name }),
 
-  listProfiles: () => nativeCall<{ profiles: ProfileMeta[] }>("/profiles/list"),
+  listProfiles: () =>
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>("/profiles/list"),
+  activateProfile: (id: string) =>
+    nativeCall<{ activeProfileId: string | null; profiles: ProfileMeta[] }>("/profiles/activate", {
+      id,
+    }),
   importProfileUrl: (url: string, name?: string) =>
-    nativeCall<{ profiles: ProfileMeta[] }>("/profiles/import-url", { url, name }),
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/import-url",
+      { url, name },
+    ),
   importProfileLocal: (name: string, content: string) =>
-    nativeCall<{ profiles: ProfileMeta[] }>("/profiles/import-local", { name, content }),
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
+      "/profiles/import-local",
+      { name, content },
+    ),
   updateProfile: (id: string) =>
     nativeCall<{ profiles: ProfileMeta[] }>("/profiles/update", { id }),
   getProfileContent: (id: string) =>
@@ -102,119 +101,10 @@ export const api = {
   saveProfileContent: (id: string, content: string) =>
     nativeCall<{ ok: boolean; profiles: ProfileMeta[] }>("/profiles/save-content", { id, content }),
   deleteProfile: (id: string) =>
-    nativeCall<{ profiles: ProfileMeta[] }>("/profiles/delete", { id }),
-  listCustomBases: () => nativeCall<{ bases: CustomBaseMeta[] }>("/custom-bases/list"),
-  createCustomBase: (name: string, description: string, content: string) =>
-    nativeCall<{ base: CustomBaseMeta; bases: CustomBaseMeta[] }>("/custom-bases/create", {
-      name,
-      description,
-      content,
-    }),
-  getCustomBaseContent: (id: string) =>
-    nativeCall<{ id: string; content: string }>("/custom-bases/get-content", { id }),
-  saveCustomBaseContent: (id: string, content: string) =>
-    nativeCall<{ ok: boolean; bases: CustomBaseMeta[] }>("/custom-bases/save-content", {
+    nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>("/profiles/delete", {
       id,
-      content,
     }),
-  deleteCustomBase: (id: string) =>
-    nativeCall<{ bases: CustomBaseMeta[] }>("/custom-bases/delete", { id }),
   previewMergedConfig: () => nativeCall<MergePreview>("/profiles/preview-merged"),
-  getMergePlan: () => nativeCall<MergePlanState>("/merge-plan/get"),
-  saveMergePlan: (plan: MergePlan) =>
-    nativeCall<MergePlanState>("/merge-plan/save", plan as unknown as Record<string, unknown>),
-  resetMergePlan: () => nativeCall<MergePlanState>("/merge-plan/reset"),
-
-  listCustomProviders: () =>
-    nativeCall<{ providers: CustomProxyProvider[] }>("/custom-providers/list"),
-  saveCustomProvider: (provider: CustomProxyProvider) =>
-    nativeCall<{
-      provider: CustomProxyProvider;
-      providers: CustomProxyProvider[];
-    }>("/custom-providers/save", provider as unknown as Record<string, unknown>),
-  toggleCustomProvider: (id: string, enabled: boolean) =>
-    nativeCall<{ providers: CustomProxyProvider[] }>(
-      "/custom-providers/toggle",
-      { id, enabled },
-    ),
-  deleteCustomProvider: (id: string) =>
-    nativeCall<{ providers: CustomProxyProvider[] }>(
-      "/custom-providers/delete",
-      { id },
-    ),
-
-  listCustomGroups: () => nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/list"),
-  saveCustomGroup: (group: CustomProxyGroup) =>
-    nativeCall<{ group: CustomProxyGroup; groups: CustomProxyGroup[] }>(
-      "/custom-groups/save",
-      group as unknown as Record<string, unknown>,
-    ),
-  toggleCustomGroup: (id: string, enabled: boolean) =>
-    nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/toggle", { id, enabled }),
-  moveCustomGroup: (id: string, direction: "up" | "down") =>
-    nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/move", { id, direction }),
-  deleteCustomGroup: (id: string) =>
-    nativeCall<{ groups: CustomProxyGroup[] }>("/custom-groups/delete", { id }),
-
-  listCustomNodes: () => nativeCall<{ nodes: CustomNodeMeta[] }>("/custom-nodes/list"),
-  importCustomNodeUri: (uri: string) =>
-    nativeCall<{ added: number; nodes: CustomNodeMeta[] }>("/custom-nodes/import-uri", { uri }),
-  toggleCustomNode: (id: string, enabled: boolean) =>
-    nativeCall<{ nodes: CustomNodeMeta[] }>("/custom-nodes/toggle", { id, enabled }),
-  deleteCustomNode: (id: string) =>
-    nativeCall<{ nodes: CustomNodeMeta[] }>("/custom-nodes/delete", { id }),
-
-  listCustomRules: () => nativeCall<{ rules: CustomRule[] }>("/custom-rules/list"),
-  createCustomRule: (params: {
-    id?: string;
-    ruleType: string;
-    payload: string;
-    target: string;
-    noResolve?: boolean;
-    note?: string;
-  }) =>
-    nativeCall<{ rule: CustomRule; rules: CustomRule[] }>("/custom-rules/save", params),
-  importCustomRulesYaml: (yaml: string, mode: "append" | "replace" = "append") =>
-    nativeCall<{ rules: CustomRule[]; added: number }>("/custom-rules/import-yaml", {
-      yaml,
-      mode,
-    }),
-  toggleCustomRule: (id: string, enabled: boolean) =>
-    nativeCall<{ rules: CustomRule[] }>("/custom-rules/toggle", { id, enabled }),
-  moveCustomRule: (id: string, direction: "up" | "down") =>
-    nativeCall<{ rules: CustomRule[] }>("/custom-rules/move", { id, direction }),
-  deleteCustomRule: (id: string) =>
-    nativeCall<{ rules: CustomRule[] }>("/custom-rules/delete", { id }),
-
-  listCustomRuleProviders: () =>
-    nativeCall<{ providers: CustomRuleProvider[] }>("/custom-rule-providers/list"),
-  saveCustomRuleProvider: (params: {
-    id?: string;
-    name: string;
-    providerType: RuleProviderType;
-    url: string;
-    path: string;
-    behavior: RuleProviderBehavior;
-    format: RuleProviderFormat;
-    interval: number;
-    enabled?: boolean;
-  }) =>
-    nativeCall<{ provider: CustomRuleProvider; providers: CustomRuleProvider[] }>(
-      "/custom-rule-providers/save",
-      params,
-    ),
-  importCustomRuleProvidersYaml: (yaml: string, mode: "merge" | "replace" = "merge") =>
-    nativeCall<{ providers: CustomRuleProvider[]; added: number; updated: number }>(
-      "/custom-rule-providers/import-yaml",
-      { yaml, mode },
-    ),
-  toggleCustomRuleProvider: (id: string, enabled: boolean) =>
-    nativeCall<{ providers: CustomRuleProvider[] }>("/custom-rule-providers/toggle", {
-      id,
-      enabled,
-    }),
-  deleteCustomRuleProvider: (id: string) =>
-    nativeCall<{ providers: CustomRuleProvider[] }>("/custom-rule-providers/delete", { id }),
 
   listOverrides: () => nativeCall<{ overrides: OverrideMeta[] }>("/overrides/list"),
   createOverride: (name: string, description: string, content: string) =>

@@ -3,7 +3,7 @@ import { Button, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { formatBytes } from "../../api/native";
 import { createTrafficController, type RangeOption } from "../../features/traffic";
-import { openQuickRuleModal, showToast, supportsProcessRouting } from "../../store/appStore";
+import { showToast, supportsProcessRouting } from "../../store/appStore";
 import type { TrafficRankItem } from "../../types";
 import {
   ActionButton,
@@ -216,38 +216,15 @@ export function TrafficPage() {
                 </Card>
 
                 <View class="gap-2">
-                  <View class="flex-row items-center gap-2">
-                    <View class="flex-1">
-                      <ActionButton
-                        fullWidth
-                        label={t("customRules.addRuleFromTraffic")}
-                        icon="plus"
-                        variant="primary"
-                        size="sm"
-                        onPress={() => {
-                          const name = item().name;
-                          ctrl.selectedName.set(null);
-                          openQuickRuleModal({
-                            ruleType: ctrl.isHostMode()
-                              ? "DOMAIN-SUFFIX"
-                              : "PROCESS-NAME",
-                            payload: name,
-                          });
-                        }}
-                      />
-                    </View>
-                    <View class="flex-1">
-                      <ActionButton
-                        fullWidth
-                        label={t("contextMenu.copyHost")}
-                        size="sm"
-                        onPress={() => {
-                          void Clipboard.writeText(item().name);
-                          showToast(t("contextMenu.copied", { value: item().name }), "info");
-                        }}
-                      />
-                    </View>
-                  </View>
+                  <ActionButton
+                    fullWidth
+                    label={t("contextMenu.copyHost")}
+                    size="sm"
+                    onPress={() => {
+                      void Clipboard.writeText(item().name);
+                      showToast(t("contextMenu.copied", { value: item().name }), "info");
+                    }}
+                  />
                   <View class="flex-row items-center gap-2">
                     <View class="flex-1">
                       <ActionButton

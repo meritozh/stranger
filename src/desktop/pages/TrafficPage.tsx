@@ -8,7 +8,7 @@ import {
   type RangeOption,
   type TrafficTableRow,
 } from "../../features/traffic";
-import { openQuickRuleModal, showToast, supportsProcessRouting } from "../../store/appStore";
+import { showToast, supportsProcessRouting } from "../../store/appStore";
 import {
   ActionButton,
   type ContextMenuEntry,
@@ -131,107 +131,17 @@ export function TrafficPage() {
             if (!item) return;
             ctrl.selectedName.set(item.name);
             const isHost = ctrl.isHostMode();
-            const menuItems: ContextMenuEntry[] = isHost
-              ? [
-                  {
-                    type: "item",
-                    id: "rule-host-suffix",
-                    label: t("contextMenu.addRuleDomainSuffix"),
-                    icon: "plus",
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "DOMAIN-SUFFIX",
-                        payload: item.name,
-                      }),
-                  },
-                  {
-                    type: "item",
-                    id: "rule-host-exact",
-                    label: t("contextMenu.addRuleDomain"),
-                    icon: "plus",
-                    onSelect: () =>
-                      openQuickRuleModal({ ruleType: "DOMAIN", payload: item.name }),
-                  },
-                  { type: "separator", id: "sep-quick" },
-                  {
-                    type: "item",
-                    id: "quick-direct",
-                    label: t("contextMenu.quickDirect"),
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "DOMAIN-SUFFIX",
-                        payload: item.name,
-                        target: "DIRECT",
-                      }),
-                  },
-                  {
-                    type: "item",
-                    id: "quick-reject",
-                    label: t("contextMenu.quickReject"),
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "DOMAIN-SUFFIX",
-                        payload: item.name,
-                        target: "REJECT",
-                      }),
-                  },
-                  { type: "separator", id: "sep-copy" },
-                  {
-                    type: "item",
-                    id: "copy-host",
-                    label: t("contextMenu.copyHost"),
-                    onSelect: () => {
-                      void Clipboard.writeText(item.name);
-                      showToast(t("contextMenu.copied", { value: item.name }), "info");
-                    },
-                  },
-                ]
-              : [
-                  {
-                    type: "item",
-                    id: "rule-proc",
-                    label: t("contextMenu.addRuleProcess"),
-                    icon: "plus",
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "PROCESS-NAME",
-                        payload: item.name,
-                      }),
-                  },
-                  { type: "separator", id: "sep-quick" },
-                  {
-                    type: "item",
-                    id: "quick-direct",
-                    label: t("contextMenu.quickDirect"),
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "PROCESS-NAME",
-                        payload: item.name,
-                        target: "DIRECT",
-                      }),
-                  },
-                  {
-                    type: "item",
-                    id: "quick-reject",
-                    label: t("contextMenu.quickReject"),
-                    onSelect: () =>
-                      openQuickRuleModal({
-                        ruleType: "PROCESS-NAME",
-                        payload: item.name,
-                        target: "REJECT",
-                      }),
-                  },
-                  { type: "separator", id: "sep-copy" },
-                  {
-                    type: "item",
-                    id: "copy-proc",
-                    label: t("contextMenu.copyProcess"),
-                    onSelect: () => {
-                      void Clipboard.writeText(item.name);
-                      showToast(t("contextMenu.copied", { value: item.name }), "info");
-                    },
-                  },
-                ];
+            const menuItems: ContextMenuEntry[] = [
+              {
+                type: "item",
+                id: isHost ? "copy-host" : "copy-proc",
+                label: isHost ? t("contextMenu.copyHost") : t("contextMenu.copyProcess"),
+                onSelect: () => {
+                  void Clipboard.writeText(item.name);
+                  showToast(t("contextMenu.copied", { value: item.name }), "info");
+                },
+              },
+            ];
             openTableContextMenu(x, y, menuItems);
           }}
           onSelectionChange={({ selection }) => {
@@ -280,18 +190,6 @@ export function TrafficPage() {
               </Text>
             </View>
             <View class="flex-row items-center gap-2 flex-wrap">
-              <ActionButton
-                label={t("customRules.addRuleFromTraffic")}
-                icon="plus"
-                variant="primary"
-                size="sm"
-                onPress={() =>
-                  openQuickRuleModal({
-                    ruleType: ctrl.isHostMode() ? "DOMAIN-SUFFIX" : "PROCESS-NAME",
-                    payload: item().name,
-                  })
-                }
-              />
               <ActionButton
                 label={t("traffic.copyRuleDirect")}
                 size="sm"
