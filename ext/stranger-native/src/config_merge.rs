@@ -218,6 +218,101 @@ fn read_cached_provider_nodes(
     out
 }
 
+pub fn resolve_safe_provider_path(path_rel: &str) -> Result<std::path::PathBuf, String> {
+    let trimmed = path_rel.trim();
+    if trimmed.is_empty() {
+        return Err("provider 缺少本地缓存路径 path".into());
+    }
+    let p = Path::new(trimmed);
+    if p.is_absolute() {
+        return Ok(p.to_path_buf());
+    }
+    let mut cleaned = std::path::PathBuf::new();
+    for comp in p.components() {
+        match comp {
+            std::path::Component::CurDir => {}
+            std::path::Component::Normal(seg) => cleaned.push(seg),
+            _ => return Err(format!("不安全的 provider 路径: {trimmed}")),
+        }
+    }
+    if cleaned.as_os_str().is_empty() {
+        return Err(format!("无效的 provider 路径: {trimmed}"));
+    }
+    Ok(storage::data_dir().join(cleaned))
+}
+
+pub fn find_provider_spec_from_yaml(
+    yaml: &str,
+    section: &str,
+    name: &str,
+) -> Result<(String, String, String), String> {
+    let parsed: Value =
+        serde_yaml::from_str(yaml).map_err(|e| format!("解析配置失败: {e}"))?;
+    let root = parsed
+        .as_mapping()
+        .ok_or_else(|| "配置根节点必须是 YAML 对象".to_string())?;
+    let sec_map = root
+        .get(Value::String(section.into()))
+        .and_then(|v| v.as_mapping())
+        .ok_or_else(|| format!("配置中未找到 {section}"))?;
+    let prov = sec_map
+        .get(Value::String(name.into()))
+        .and_then(|v| v.as_mapping())
+        .ok_or_else(|| format!("配置中未找到 {section}.{name}"))?;
+
+    let ptype = prov
+        .get(Value::String("type".into()))
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "http".to_string());
+    let url = prov
+        .get(Value::String("url".into()))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    let default_dir = if section == "rule-providers" {
+        "ruleset"
+    } else {
+        "providers"
+    };
+    let path_rel = prov
+        .get(Value::String("path".into()))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or_else(|| format!("./{default_dir}/{}.yaml", storage::sanitize_id(name)));
+
+    Ok((ptype, url, path_rel))
+}
+
+pub fn find_provider_spec(
+    settings: &AppSettings,
+    section: &str,
+    name: &str,
+) -> Result<(String, String, String), String> {
+    let preview = render_runtime_config(settings)?;
+    find_provider_spec_from_yaml(&preview.yaml, section, name)
+}
+
+fn count_cached_rule_provider_entries(path_rel: &str) -> Option<usize> {
+    let abs = resolve_safe_provider_path(path_rel).ok()?;
+    let raw = std::fs::read_to_string(abs).ok()?;
+    if let Ok(Value::Mapping(map)) = serde_yaml::from_str::<Value>(&raw) {
+        if let Some(Value::Sequence(seq)) = map.get(Value::String("payload".into())) {
+            return Some(seq.len());
+        }
+    }
+    let lines = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .count();
+    Some(lines)
+}
+
 fn ensure_provider_parent_dirs(root: &Mapping) {
     let data_dir = storage::data_dir();
     for section in ["proxy-providers", "rule-providers"] {
@@ -827,14 +922,20 @@ pub fn parse_static_rules_from_yaml(yaml: &str) -> serde_json::Value {
                 .and_then(|m| m.get(Value::String("type".into())))
                 .and_then(|t| t.as_str())
                 .unwrap_or("HTTP");
-            providers_obj.insert(
-                name.to_string(),
-                json!({
-                    "name": name,
-                    "behavior": behavior,
-                    "vehicleType": vehicle.to_uppercase(),
-                }),
-            );
+            let rule_count = v
+                .as_mapping()
+                .and_then(|m| m.get(Value::String("path".into())))
+                .and_then(|t| t.as_str())
+                .and_then(count_cached_rule_provider_entries);
+            let mut item = json!({
+                "name": name,
+                "behavior": behavior,
+                "vehicleType": vehicle.to_uppercase(),
+            });
+            if let Some(cnt) = rule_count {
+                item["ruleCount"] = json!(cnt);
+            }
+            providers_obj.insert(name.to_string(), item);
         }
     }
 
@@ -933,6 +1034,18 @@ append-rules:
         assert_eq!(agent_entry_all[0].as_str(), Some("HK-1"));
         assert_eq!(agent_entry_all[1].as_str(), Some("US-1"));
         assert!(parsed_proxies["providers"]["airport-tokyo"].is_object());
+
+        let (pt, pu, pp) =
+            find_provider_spec_from_yaml(&rendered, "proxy-providers", "airport-tokyo").unwrap();
+        assert_eq!(pt, "http");
+        assert_eq!(pu, "https://example.com/tokyo.yaml");
+        assert_eq!(pp, "./providers/airport-tokyo.yaml");
+
+        let (rt, ru, rp) =
+            find_provider_spec_from_yaml(&rendered, "rule-providers", "reject").unwrap();
+        assert_eq!(rt, "http");
+        assert_eq!(ru, "https://example.com/reject.txt");
+        assert_eq!(rp, "./ruleset/reject.yaml");
 
         let parsed_rules = parse_static_rules_from_yaml(&rendered);
         let rules = parsed_rules["rules"].as_array().unwrap();

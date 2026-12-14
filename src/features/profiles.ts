@@ -61,6 +61,8 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
   };
 
   const editorTarget = signal<YamlEditorTarget | null>(null);
+  const editorName = signal("");
+  const editorDesc = signal("");
   const editorText = signal("");
   const editorSearch = signal("");
   const editorSoftWrap = signal(false);
@@ -191,6 +193,12 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
           ? await api.getProfileContent(id)
           : await api.getOverrideContent(id);
       const next: YamlEditorTarget = { kind, id, title };
+      editorName.set(title);
+      editorDesc.set(
+        kind === "override"
+          ? (overrides().find((o) => o.id === id)?.description ?? "")
+          : "",
+      );
       editorText.set(res.content);
       editorSearch.set("");
       editorTarget.set(next);
@@ -235,7 +243,17 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
         const res = await api.saveProfileContent(target.id, editorText());
         profiles.set(res.profiles);
       } else {
-        const res = await api.saveOverrideContent(target.id, editorText());
+        const nextName = editorName().trim();
+        if (!nextName) {
+          showToast(t("toast.enterOverrideName"), "error");
+          return;
+        }
+        const res = await api.saveOverrideContent(
+          target.id,
+          editorText(),
+          nextName,
+          editorDesc().trim(),
+        );
         overrides.set(res.overrides);
       }
       editorTarget.set(null);
@@ -296,6 +314,8 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     openCreateProfileModal,
     openCreateOverrideModal,
     editorTarget,
+    editorName,
+    editorDesc,
     editorText,
     editorSearch,
     editorSoftWrap,

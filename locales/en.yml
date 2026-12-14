@@ -111,6 +111,7 @@ toast:
   subImported: Subscription imported
   profileActivated: Active profile switched
   localProfileCreated: Local profile created
+  enterOverrideName: Please enter a patch name
   overrideCreated: Custom YAML patch created and enabled
   profileUpdated: Subscription updated
   profileDeleted: Profile deleted

@@ -18,7 +18,11 @@ export function YamlEditorPage(props: {
 
   return (
     <NavPage
-      title={props.target.title}
+      title={
+        props.target.kind === "override"
+          ? props.ctrl.editorName().trim() || props.target.title
+          : props.target.title
+      }
       headerLargeTitle={false}
       hidesBottomBarWhenPushed
       popOnSwipe
@@ -55,6 +59,23 @@ export function YamlEditorPage(props: {
         }}
       >
         <Card class="p-3 gap-2.5">
+          <If when={props.target.kind === "override" && !props.target.readonly}>
+            <View class="gap-2">
+              <TextField
+                label={t("profiles.nameLabel")}
+                value={props.ctrl.editorName()}
+                onChange={(v) => props.ctrl.editorName.set(v)}
+                placeholder={t("profiles.namePlaceholder")}
+              />
+              <TextField
+                label={t("profiles.descLabel")}
+                value={props.ctrl.editorDesc()}
+                onChange={(v) => props.ctrl.editorDesc.set(v)}
+                placeholder={t("profiles.descPlaceholder")}
+              />
+            </View>
+          </If>
+
           <View class="flex-row items-center gap-2">
             <TextField
               search

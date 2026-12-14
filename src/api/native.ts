@@ -119,10 +119,12 @@ export const api = {
     nativeCall<{ overrides: OverrideMeta[] }>("/overrides/move", { id, direction }),
   getOverrideContent: (id: string) =>
     nativeCall<{ id: string; content: string }>("/overrides/get-content", { id }),
-  saveOverrideContent: (id: string, content: string) =>
+  saveOverrideContent: (id: string, content: string, name?: string, description?: string) =>
     nativeCall<{ ok: boolean; overrides: OverrideMeta[] }>("/overrides/save-content", {
       id,
       content,
+      ...(name !== undefined ? { name } : {}),
+      ...(description !== undefined ? { description } : {}),
     }),
   deleteOverride: (id: string) =>
     nativeCall<{ overrides: OverrideMeta[] }>("/overrides/delete", { id }),

@@ -55,6 +55,56 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
     }
 }
 
+fn fetch_provider_direct(
+    settings: &AppSettings,
+    section: &str,
+    name: &str,
+) -> Result<Value, String> {
+    use std::io::Read;
+
+    let (ptype, url, path_rel) = config_merge::find_provider_spec(settings, section, name)?;
+    if ptype != "http" || url.is_empty() {
+        return Err(format!(
+            "Provider '{name}' 不是远程 HTTP 订阅（type={ptype}），无需拉取"
+        ));
+    }
+
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(25))
+        .build();
+    let resp = agent
+        .get(&url)
+        .set("User-Agent", "mihomo/1.19.34")
+        .call()
+        .map_err(|e| format!("拉取 {name} 失败: {e}"))?;
+
+    let mut bytes = Vec::new();
+    resp.into_reader()
+        .take(32 * 1024 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("读取 {name} 响应失败: {e}"))?;
+
+    if bytes.is_empty() {
+        return Err(format!("Provider '{name}' 返回内容为空"));
+    }
+
+    let abs = config_merge::resolve_safe_provider_path(&path_rel)?;
+    if let Some(parent) = abs.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("创建缓存目录失败: {e}"))?;
+    }
+    std::fs::write(&abs, &bytes)
+        .map_err(|e| format!("写入缓存文件 {} 失败: {e}", abs.display()))?;
+
+    Ok(json!({
+        "ok": true,
+        "source": "direct",
+        "path": path_rel,
+        "bytes": bytes.len(),
+    }))
+}
+
 fn fetch_remote_profile(url: &str) -> Result<(String, Option<SubscriptionInfo>, Option<String>), String> {
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
@@ -407,8 +457,12 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .get("name")
                 .and_then(|v| v.as_str())
                 .ok_or("缺少 provider name")?;
-            let path = format!("/providers/proxies/{}", mihomo_client::percent_encode(name));
-            mihomo_client::put_json(&settings, &path, json!({}))?
+            if mihomo_client::get_version(&settings).is_some() {
+                let path = format!("/providers/proxies/{}", mihomo_client::percent_encode(name));
+                mihomo_client::put_json(&settings, &path, json!({}))?
+            } else {
+                fetch_provider_direct(&settings, "proxy-providers", name)?
+            }
         }
 
         // ---- Connections ----
@@ -443,8 +497,12 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .get("name")
                 .and_then(|v| v.as_str())
                 .ok_or("缺少 rule provider name")?;
-            let path = format!("/providers/rules/{}", mihomo_client::percent_encode(name));
-            mihomo_client::put_json(&settings, &path, json!({}))?
+            if mihomo_client::get_version(&settings).is_some() {
+                let path = format!("/providers/rules/{}", mihomo_client::percent_encode(name));
+                mihomo_client::put_json(&settings, &path, json!({}))?
+            } else {
+                fetch_provider_direct(&settings, "rule-providers", name)?
+            }
         }
 
         // ---- Profiles ----
@@ -731,10 +789,30 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .get("content")
                 .and_then(|v| v.as_str())
                 .ok_or("缺少 content")?;
+            let new_name = match payload.get("name").and_then(|v| v.as_str()) {
+                Some(raw) => {
+                    let trimmed = raw.trim();
+                    if trimmed.is_empty() {
+                        return Err("请输入补丁名称".into());
+                    }
+                    Some(trimmed.to_string())
+                }
+                None => None,
+            };
+            let new_desc = payload
+                .get("description")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string());
             let _ = config_merge::validate_yaml(content)?;
             storage::write_override_yaml(id, content)?;
             let mut list = storage::load_overrides();
             if let Some(o) = list.iter_mut().find(|o| o.id == id) {
+                if let Some(name) = new_name {
+                    o.name = name;
+                }
+                if let Some(desc) = new_desc {
+                    o.description = desc;
+                }
                 o.updated_at = storage::now_secs();
             }
             storage::save_overrides(&list)?;

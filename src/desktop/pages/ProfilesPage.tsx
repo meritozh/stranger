@@ -33,7 +33,9 @@ export function ProfilesPage() {
                   <View class="flex-1 gap-0.5">
                     <View class="flex-row items-center gap-2">
                       <Text class="line-clamp-1 text-[14px] font-semibold text-foreground">
-                        {target().title}
+                        {target().kind === "override"
+                          ? ctrl.editorName().trim() || target().title
+                          : target().title}
                       </Text>
                       <StatusPill
                         label={
@@ -66,6 +68,25 @@ export function ProfilesPage() {
                   </If>
                 </View>
               </View>
+
+              <If when={target().kind === "override" && !target().readonly}>
+                <View class="flex-row items-center gap-2.5 flex-wrap">
+                  <TextField
+                    label={t("profiles.nameLabel")}
+                    value={ctrl.editorName()}
+                    onChange={(v) => ctrl.editorName.set(v)}
+                    placeholder={t("profiles.namePlaceholder")}
+                    class="flex-1 min-w-[180px]"
+                  />
+                  <TextField
+                    label={t("profiles.descLabel")}
+                    value={ctrl.editorDesc()}
+                    onChange={(v) => ctrl.editorDesc.set(v)}
+                    placeholder={t("profiles.descPlaceholder")}
+                    class="flex-1 min-w-[200px]"
+                  />
+                </View>
+              </If>
 
               <View class="flex-row items-center gap-2">
                 <TextField

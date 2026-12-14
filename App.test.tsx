@@ -64,6 +64,13 @@ describe("Stranger App", () => {
     await app.waitFor("新建自定义 YAML 补丁");
     await app.press("取消");
     await app.waitFor("新建 YAML 补丁");
+    if (app.shows("编辑 YAML")) {
+      await app.press("编辑 YAML >> nth=0");
+      await app.waitFor("名称");
+      await app.waitFor("说明（可选）");
+      await app.back();
+      await app.waitFor("新建 YAML 补丁");
+    }
 
     // Verify Traffic & Rules via More hub, back pops stack
     await app.press("更多");
@@ -132,6 +139,13 @@ describe("Stranger App", () => {
     await app.press("新建 YAML 补丁");
     await app.waitFor("新建自定义 YAML 补丁");
     await app.press("取消");
+    if (app.shows("编辑 YAML")) {
+      await app.press("编辑 YAML >> nth=0");
+      await app.waitFor("名称");
+      await app.waitFor("说明（可选）");
+      await app.press("返回列表");
+      await app.waitFor("新建 YAML 补丁");
+    }
 
     await app.press("设置");
     await app.waitFor("label:界面语言");

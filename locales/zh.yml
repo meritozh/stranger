@@ -111,6 +111,7 @@ toast:
   subImported: 订阅导入成功
   profileActivated: 已切换当前配置文件
   localProfileCreated: 已创建本地配置
+  enterOverrideName: 请输入补丁名称
   overrideCreated: 已创建自定义 YAML 补丁并启用
   profileUpdated: 订阅已更新
   profileDeleted: 已删除配置
