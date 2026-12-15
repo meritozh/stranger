@@ -27,8 +27,16 @@ describe("Stranger App", () => {
     }
     await app.waitFor("简体中文");
     await app.press("简体中文");
-    await app.waitFor("代理核心与控制器");
+    await app.waitFor("网络扩展与本地控制器");
     expect(app.shows("界面语言")).toBe(true);
+    expect(app.shows("域名嗅探（Sniffer）")).toBe(true);
+    expect(app.shows("GeoIP / GeoSite 自动更新")).toBe(true);
+    expect(app.shows("切换节点时自动断开旧连接")).toBe(true);
+    expect(app.shows("端口与内核进阶参数")).toBe(true);
+    expect(app.shows("局域网扫码同步（macOS → iOS）")).toBe(true);
+    expect(app.shows("异常流量与流媒体监控")).toBe(true);
+    expect(app.shows("排障与版本更新")).toBe(true);
+    expect(app.shows("远程控制器")).toBe(false);
     expect(app.shows("保存网络参数")).toBe(true);
     expect(app.shows("保存控制器设置")).toBe(true);
 
@@ -77,6 +85,10 @@ describe("Stranger App", () => {
     await app.waitFor("流量统计");
     await app.press("流量统计");
     await app.waitFor("区间总流量");
+    expect(app.shows("按服务")).toBe(true);
+    expect(app.shows("流媒体")).toBe(true);
+    expect(app.shows("MATCH 代理")).toBe(true);
+    expect(app.shows("流媒体流量")).toBe(true);
     await app.back();
     await app.waitFor("分流规则");
 
@@ -95,7 +107,7 @@ describe("Stranger App", () => {
     await app.press("label:界面语言");
     await app.waitFor("English");
     await app.press("English");
-    await app.waitFor("Core & Controller");
+    await app.waitFor("Network Extension & Local Controller");
     expect(app.shows("Language")).toBe(true);
     expect(app.shows("Save Network Options")).toBe(true);
 
@@ -124,7 +136,13 @@ describe("Stranger App", () => {
 
     await app.waitFor("简体中文");
     await app.press("简体中文");
-    await app.waitFor("代理核心与控制器");
+    await app.waitFor("网络扩展与本地控制器");
+    expect(app.shows("桌面行为与菜单栏")).toBe(true);
+    expect(app.shows("开机自动启动")).toBe(true);
+    expect(app.shows("端口与内核进阶参数")).toBe(true);
+    expect(app.shows("局域网扫码同步（macOS → iOS）")).toBe(true);
+    expect(app.shows("排障与版本更新")).toBe(true);
+    expect(app.shows("远程控制器")).toBe(false);
 
     await app.press("配置管理");
     await app.waitFor("编辑 YAML");
@@ -147,12 +165,22 @@ describe("Stranger App", () => {
       await app.waitFor("新建 YAML 补丁");
     }
 
+    await app.press("流量统计");
+    await app.waitFor("区间总流量");
+    expect(app.shows("按服务")).toBe(true);
+    expect(app.shows("流媒体")).toBe(true);
+    expect(app.shows("MATCH 代理")).toBe(true);
+    expect(app.shows("流媒体流量")).toBe(true);
+
     await app.press("设置");
     await app.waitFor("label:界面语言");
+    expect(app.shows("域名嗅探（Sniffer）")).toBe(true);
+    expect(app.shows("GeoIP / GeoSite 自动更新")).toBe(true);
+    expect(app.shows("异常流量与流媒体监控")).toBe(true);
     await app.press("label:界面语言");
     await app.waitFor("English");
     await app.press("English");
-    await app.waitFor("Core & Controller");
+    await app.waitFor("Network Extension & Local Controller");
 
     await app.press("label:Language");
     await app.waitFor("System");

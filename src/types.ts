@@ -1,8 +1,15 @@
 export type OutboundMode = "rule" | "global" | "direct";
-export type ControllerMode = "local" | "remote";
-export type TunStack = "gvisor" | "mixed" | "system";
+export type FindProcessMode = "strict" | "always" | "off";
+export type ProfileFetchMode = "auto" | "direct" | "proxy";
 export type LogLevelChoice = "debug" | "info" | "warning" | "error" | "silent";
 export type DnsEnhancedMode = "fake-ip" | "redir-host";
+
+export interface GeoxUrlConfig {
+  mmdb: string;
+  geoip: string;
+  geosite: string;
+  asn: string;
+}
 
 export interface DnsOverrideConfig {
   enhancedMode: DnsEnhancedMode;
@@ -28,23 +35,42 @@ export type TabId =
   | "toolbox"
   | "settings";
 
+export interface TrafficMonitorConfig {
+  enabled: boolean;
+  proxyOnly: boolean;
+  windowSecs: number;
+  thresholdMb: number;
+  cooldownMins: number;
+  notifySystem: boolean;
+  ignoredKeys: string[];
+}
+
 export interface AppSettings {
-  controllerMode: ControllerMode;
-  controllerHost: string;
   controllerPort: number;
   controllerSecret: string;
   mixedPort: number;
+  httpPort: number;
+  socksPort: number;
+  authentication: string[];
   allowLan: boolean;
   ipv6: boolean;
   unifiedDelay: boolean;
+  snifferEnabled: boolean;
+  geoAutoUpdate: boolean;
+  geoUpdateInterval: number;
+  geoxUrl: GeoxUrlConfig;
+  findProcessMode: FindProcessMode;
+  tunExcludedRoutes: string[];
+  autoCloseConnections: boolean;
+  startMinimized: boolean;
+  closeToTray: boolean;
+  trafficMonitor: TrafficMonitorConfig;
   dnsOverrideEnabled: boolean;
   dnsOverride: DnsOverrideConfig;
   outboundMode: OutboundMode;
   logLevel: LogLevelChoice;
   logMaxEntries: number;
   logMaxDiskMb: number;
-  tunEnabled: boolean;
-  tunStack: TunStack;
   vpnOnDemand: boolean;
   theme: ThemeChoice;
   language: LanguageChoice;
@@ -57,10 +83,8 @@ export interface CoreStatus {
   controllerReachable: boolean;
   coreVersion: string | null;
   platform: "macos" | "ios" | "other";
-  tunEnabled: boolean;
   vpnOnDemand: boolean;
   controllerUrl: string;
-  controllerMode: ControllerMode;
   mode: OutboundMode;
   vpnStatus: string;
   dataDir: string;
@@ -85,6 +109,30 @@ export interface ProfileMeta {
   groupCount: number;
   ruleProviderCount?: number;
   ruleCount: number;
+  updateIntervalHours?: number;
+  fetchMode?: ProfileFetchMode;
+  userAgent?: string;
+  allowInsecure?: boolean;
+}
+
+export interface LanSyncSessionInfo {
+  active: boolean;
+  url: string;
+  lanIp: string;
+  port: number;
+  expiresAt: number;
+  servedCount: number;
+  qrDataUrl: string;
+  profileCount: number;
+  overrideCount: number;
+  includeSettings: boolean;
+}
+
+export interface LanSyncPullResult {
+  ok: boolean;
+  profilesImported: number;
+  overridesImported: number;
+  settingsApplied: boolean;
 }
 
 export interface OverrideMeta {
@@ -118,6 +166,8 @@ export interface TelemetrySnapshot {
   activeConnections: number;
   history: TrafficPoint[];
   logs: LogEntry[];
+  trafficAlertCount?: number;
+  latestAlertId?: string | null;
 }
 
 export interface MergePreview {
@@ -263,6 +313,8 @@ export interface LogStorageStats {
   maxDiskBytes: number;
 }
 
+export type TrafficFilter = "all" | "streaming" | "proxied" | "match_proxy";
+
 export interface TrafficRankItem {
   name: string;
   upload: number;
@@ -270,16 +322,65 @@ export interface TrafficRankItem {
   total: number;
   connections: number;
   sharePct: number;
+  proxyBytes: number;
+  proxyPct: number;
+  matchProxyBytes: number;
+  serviceName: string | null;
+  serviceCategory: string | null;
+  serviceRegion: string | null;
+  lastRule: string;
+  lastPolicy: string;
+  suggestedRuleDomain: string | null;
 }
 
 export interface TrafficStatsReport {
   rangeDays: 1 | 3 | 7;
-  groupBy: "process" | "host";
+  groupBy: "process" | "host" | "service";
+  filter: TrafficFilter;
   totalUpload: number;
   totalDownload: number;
   totalBytes: number;
   totalConnections: number;
+  proxyBytes: number;
+  streamingBytes: number;
+  matchProxyBytes: number;
   items: TrafficRankItem[];
+}
+
+export type TrafficAlertKind =
+  | "domestic_streaming_proxied"
+  | "overseas_streaming_match"
+  | "match_proxy_high_traffic"
+  | "sustained_high_traffic";
+
+export interface TrafficAlertItem {
+  id: string;
+  entityKey: string;
+  kind: TrafficAlertKind;
+  severity: "high" | "medium";
+  titleTarget: string;
+  sampleHost: string;
+  sampleProcess: string;
+  serviceName: string | null;
+  serviceCategory: string | null;
+  serviceRegion: string | null;
+  suspectedStreaming: boolean;
+  rule: string;
+  policy: string;
+  isProxied: boolean;
+  windowSecs: number;
+  windowBytes: number;
+  proxyBytes: number;
+  avgBps: number;
+  suggestedRule: string;
+  suggestedAction: "DIRECT" | "PROXY" | "REJECT";
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TrafficAlertsResponse {
+  alerts: TrafficAlertItem[];
+  unreadCount: number;
 }
 
 export interface SiteProbeItem {

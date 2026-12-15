@@ -4,6 +4,11 @@ import { t } from "nsh/i18n";
 import { DnsResultBox, IpEndpointCard, SiteProbeCard } from "../../components/ToolboxCards";
 import { createToolboxController, type DnsType } from "../../features/toolbox";
 import {
+  coreStatus,
+  flushDnsCacheAction,
+  flushFakeIpCacheAction,
+} from "../../store/appStore";
+import {
   ActionButton,
   Card,
   chunkPairs,
@@ -37,6 +42,35 @@ export function ToolboxPage() {
         contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
         scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
       >
+        <Card class="gap-3">
+          <SectionHeader
+            title={t("toolbox.cacheTitle")}
+            subtitle={t("toolbox.cacheSub")}
+          />
+          <View class="flex-row items-center gap-2">
+            <View class="flex-1">
+              <ActionButton
+                fullWidth
+                label={t("toolbox.flushFakeIp")}
+                icon="refresh"
+                size="sm"
+                disabled={!coreStatus().running}
+                onPress={() => void flushFakeIpCacheAction()}
+              />
+            </View>
+            <View class="flex-1">
+              <ActionButton
+                fullWidth
+                label={t("toolbox.flushDns")}
+                icon="refresh"
+                size="sm"
+                disabled={!coreStatus().running}
+                onPress={() => void flushDnsCacheAction()}
+              />
+            </View>
+          </View>
+        </Card>
+
         <Card class="gap-3">
           <SectionHeader
             title={t("toolbox.ipTitle")}

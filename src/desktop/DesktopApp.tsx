@@ -1,19 +1,33 @@
-import { computed, effect, locale, platform, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, locale, platform, signal, Text, View } from "nsh";
 import { Button, TitleBar } from "nsh/base";
-import { isAvailable as desktopAvailable, Tray, Window } from "nsh/desktop";
+import {
+  Application,
+  isAvailable as desktopAvailable,
+  type MenuItem,
+  Tray,
+  Window,
+  type WindowRef,
+} from "nsh/desktop";
 import { t } from "nsh/i18n";
 import type { TranslationKey } from "nsh/i18n";
-import { formatSpeed } from "../api/native";
+import { extractProxyGroups, formatSpeed } from "../api/native";
 import {
   activeTab,
+  appSettings,
   busyAction,
+  copyTerminalProxyCommand,
   coreStatus,
+  flushFakeIpCacheAction,
   handleToolbarRefresh,
   profiles,
+  proxiesMap,
+  registerTrafficNavigator,
   rules,
+  selectProxyNode,
   switchOutboundMode,
   telemetry,
   toggleCoreRunning,
+  trafficAlertCount,
   traySummaryText,
   useAppLifecycle,
 } from "../store/appStore";
@@ -69,6 +83,7 @@ const NAV_ITEMS: NavItem[] = [
     labelKey: "nav.traffic",
     icon: "barChart",
     section: "library",
+    count: () => trafficAlertCount() || null,
   },
   {
     id: "logs",
@@ -187,22 +202,76 @@ function DesktopPages() {
   );
 }
 
+let mainWindowRef: WindowRef | null = null;
+
+function showMainWindow() {
+  if (!mainWindowRef) return;
+  mainWindowRef.show();
+  mainWindowRef.focus();
+}
+
 function DesktopShellContent() {
+  registerTrafficNavigator(() => {
+    showMainWindow();
+    activeTab.set("traffic");
+  });
   useAppLifecycle();
+
+  effect(() => {
+    if (!desktopAvailable || platform.os !== "macos") return;
+    Application.setQuitMode("explicit");
+    const stopReopen = Application.on("reopen", () => {
+      showMainWindow();
+    });
+    cleanup(() => stopReopen());
+  });
+
+  let appliedStartMinimized = false;
+  effect(() => {
+    if (!desktopAvailable || platform.os !== "macos") return;
+    if (appliedStartMinimized) return;
+    const s = appSettings();
+    if (s.startMinimized && mainWindowRef) {
+      appliedStartMinimized = true;
+      mainWindowRef.hide();
+    }
+  });
 
   const trayKey = computed(() => {
     const st = coreStatus();
-    return `${locale()}|${st.running}|${st.mode}`;
+    const groups = extractProxyGroups(proxiesMap(), st.mode)
+      .filter((g) => g.selectable)
+      .slice(0, 8)
+      .map((g) => `${g.name}:${g.now}:${g.all.length}`)
+      .join(",");
+    return `${locale()}|${st.running}|${st.mode}|${groups}`;
   });
 
   effect(() => {
     if (!desktopAvailable || platform.os !== "macos") return;
     trayKey();
     const st = coreStatus();
+    const selectableGroups = extractProxyGroups(proxiesMap(), st.mode)
+      .filter((g) => g.selectable && g.all.length > 0)
+      .slice(0, 8);
+
+    const groupSubmenu: MenuItem[] = selectableGroups.map((g) => ({
+      label: `${g.name} (${g.now || "-"})`,
+      submenu: g.all.slice(0, 40).map((node) => ({
+        label: node,
+        checked: g.now === node,
+        onSelect: () => void selectProxyNode(g.name, node),
+      })),
+    }));
+
     Tray.set({
       tooltip: t("tray.tooltip"),
       title: [{ text: `Stranger · ${traySummaryText()}` }],
       menu: [
+        {
+          label: t("tray.showWindow"),
+          onSelect: () => showMainWindow(),
+        },
         {
           label: st.running ? t("tray.stopCore") : t("tray.startCore"),
           onSelect: () => void toggleCoreRunning(),
@@ -222,6 +291,25 @@ function DesktopShellContent() {
           label: t("tray.modeDirect"),
           checked: st.mode === "direct",
           onSelect: () => void switchOutboundMode("direct"),
+        },
+        ...(groupSubmenu.length > 0
+          ? [
+              { type: "separator" as const },
+              {
+                label: t("tray.proxyGroups"),
+                submenu: groupSubmenu,
+              },
+            ]
+          : []),
+        { type: "separator" },
+        {
+          label: t("tray.copyTerminalProxy"),
+          onSelect: () => void copyTerminalProxyCommand(),
+        },
+        {
+          label: t("tray.flushFakeIp"),
+          disabled: !st.running,
+          onSelect: () => void flushFakeIpCacheAction(),
         },
         { type: "separator" },
         { label: t("tray.quit"), role: "quit" },
@@ -384,8 +472,19 @@ export function DesktopApp() {
       titleBar={{ style: "hidden", height: 52 }}
       transparent
       backdrop="sidebar"
+      closeOnPress={false}
       defaultSize={{ width: 1120, height: 740 }}
       minSize={{ width: 840, height: 580 }}
+      ref={(node) => {
+        mainWindowRef = node;
+      }}
+      onClosePress={() => {
+        if (appSettings().closeToTray !== false) {
+          mainWindowRef?.hide();
+        } else {
+          Application.quit();
+        }
+      }}
     >
       <DesktopShellContent />
     </Window>

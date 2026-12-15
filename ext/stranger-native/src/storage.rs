@@ -96,6 +96,10 @@ pub fn ensure_initialized() {
             group_count: groups,
             rule_provider_count: rule_providers,
             rule_count: rules,
+            update_interval_hours: 0,
+            fetch_mode: "auto".into(),
+            user_agent: String::new(),
+            allow_insecure: false,
         };
         let _ = save_profiles(&[meta]);
     }

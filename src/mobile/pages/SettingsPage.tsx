@@ -3,21 +3,19 @@ import { NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { formatVpnStatus } from "../../api/native";
 import { DnsOverrideModal } from "../../components/DnsOverrideModal";
+import { LanSyncModal } from "../../components/LanSyncModal";
 import { createSettingsController } from "../../features/settings";
 import {
   appSettings,
   coreStatus,
+  DEFAULT_TRAFFIC_MONITOR,
   isIOS,
   RECOMMENDED_DNS,
   refreshStatusAndSettings,
+  unignoreTrafficAlertKey,
   updateAppSettings,
 } from "../../store/appStore";
-import type {
-  ControllerMode,
-  LanguageChoice,
-  LogLevelChoice,
-  ThemeChoice,
-} from "../../types";
+import type { LanguageChoice, LogLevelChoice, ThemeChoice } from "../../types";
 import {
   ActionButton,
   Card,
@@ -88,6 +86,7 @@ export function SettingsPage() {
             </View>
           </Card>
 
+
           <Card class="gap-3">
             <SectionHeader
               title={t("settings.networkTitle")}
@@ -107,6 +106,13 @@ export function SettingsPage() {
                 description={t("settings.allowLanDesc")}
                 checked={appSettings().allowLan}
                 onChange={(v) => void updateAppSettings({ allowLan: v })}
+              />
+              <Divider />
+              <ToggleRow
+                title={t("settings.autoCloseConnsTitle")}
+                description={t("settings.autoCloseConnsDesc")}
+                checked={appSettings().autoCloseConnections !== false}
+                onChange={(v) => void updateAppSettings({ autoCloseConnections: v })}
               />
               <Divider />
               <View class="gap-2.5 py-3">
@@ -160,6 +166,62 @@ export function SettingsPage() {
                 checked={appSettings().unifiedDelay !== false}
                 onChange={(v) => void updateAppSettings({ unifiedDelay: v })}
               />
+              <Divider />
+              <ToggleRow
+                title={t("settings.snifferTitle")}
+                description={t("settings.snifferDesc")}
+                checked={appSettings().snifferEnabled !== false}
+                onChange={(v) => void updateAppSettings({ snifferEnabled: v })}
+              />
+              <Divider />
+              <View class="gap-2.5 py-3">
+                <View class="flex-row items-center justify-between gap-4">
+                  <View class="flex-1 gap-0.5">
+                    <Text class="text-[15px] font-medium text-foreground">
+                      {t("settings.geoAutoUpdateTitle")}
+                    </Text>
+                    <Text class="text-[13px] text-muted-foreground">
+                      {t("settings.geoAutoUpdateDesc")}
+                    </Text>
+                  </View>
+                  <ToggleSwitch
+                    checked={appSettings().geoAutoUpdate !== false}
+                    accessibilityLabel={t("settings.geoAutoUpdateTitle")}
+                    onChange={(v) => void updateAppSettings({ geoAutoUpdate: v })}
+                  />
+                </View>
+                <View class="flex-row">
+                  <ActionButton
+                    label={t("settings.geoUpdateNow")}
+                    icon="refresh"
+                    size="sm"
+                    busy={ctrl.updatingGeo()}
+                    disabled={!coreStatus().running}
+                    onPress={() => void ctrl.handleUpdateGeo()}
+                  />
+                </View>
+              </View>
+              <If when={appSettings().geoAutoUpdate !== false}>
+                <Divider />
+                <SelectRow<"24" | "72" | "168" | "720">
+                  title={t("settings.geoUpdateIntervalLabel")}
+                  options={[
+                    { value: "24", label: t("settings.geoInterval24h") },
+                    { value: "72", label: t("settings.geoInterval72h") },
+                    { value: "168", label: t("settings.geoInterval168h") },
+                    { value: "720", label: t("settings.geoInterval720h") },
+                  ]}
+                  value={() => {
+                    const h = appSettings().geoUpdateInterval ?? 168;
+                    if (h <= 24) return "24";
+                    if (h <= 72) return "72";
+                    if (h <= 168) return "168";
+                    return "720";
+                  }}
+                  onChange={(v) => void updateAppSettings({ geoUpdateInterval: Number(v) })}
+                  widthClass="w-40"
+                />
+              </If>
             </View>
 
             <Divider />
@@ -205,6 +267,225 @@ export function SettingsPage() {
                 size="sm"
                 onPress={ctrl.saveNetworkFields}
               />
+            </View>
+          </Card>
+
+          <Card class="gap-3">
+            <SectionHeader
+              title={t("settings.advancedKernelTitle")}
+              subtitle={t("settings.advancedKernelSub")}
+            />
+            <View class="flex-row gap-2.5">
+              <TextField
+                label={t("settings.httpPortLabel")}
+                value={ctrl.httpPortText()}
+                onChange={(v) => ctrl.httpPortText.set(v)}
+                placeholder="0"
+                keyboardType="number-pad"
+                class="flex-1 min-w-0"
+              />
+              <TextField
+                label={t("settings.socksPortLabel")}
+                value={ctrl.socksPortText()}
+                onChange={(v) => ctrl.socksPortText.set(v)}
+                placeholder="0"
+                keyboardType="number-pad"
+                class="flex-1 min-w-0"
+              />
+            </View>
+            <TextField
+              label={t("settings.authLabel")}
+              value={ctrl.authText()}
+              onChange={(v) => ctrl.authText.set(v)}
+              placeholder={t("settings.authPlaceholder")}
+            />
+            <TextField
+              label={t("settings.tunExcludedLabel")}
+              value={ctrl.tunExcludedText()}
+              onChange={(v) => ctrl.tunExcludedText.set(v)}
+              placeholder={t("settings.tunExcludedPlaceholder")}
+            />
+            <Divider />
+            <Text class="text-xs font-medium text-muted-foreground">
+              {t("settings.geoxTitle")}
+            </Text>
+            <TextField
+              label={t("settings.geoxMmdbLabel")}
+              value={ctrl.geoxMmdbText()}
+              onChange={(v) => ctrl.geoxMmdbText.set(v)}
+              placeholder="https://..."
+              keyboardType="url"
+            />
+            <TextField
+              label={t("settings.geoxGeoipLabel")}
+              value={ctrl.geoxGeoipText()}
+              onChange={(v) => ctrl.geoxGeoipText.set(v)}
+              placeholder="https://..."
+              keyboardType="url"
+            />
+            <TextField
+              label={t("settings.geoxGeositeLabel")}
+              value={ctrl.geoxGeositeText()}
+              onChange={(v) => ctrl.geoxGeositeText.set(v)}
+              placeholder="https://..."
+              keyboardType="url"
+            />
+            <TextField
+              label={t("settings.geoxAsnLabel")}
+              value={ctrl.geoxAsnText()}
+              onChange={(v) => ctrl.geoxAsnText.set(v)}
+              placeholder="https://..."
+              keyboardType="url"
+            />
+            <View class="flex-row justify-end">
+              <ActionButton
+                label={t("settings.saveAdvancedKernel")}
+                variant="primary"
+                size="sm"
+                onPress={ctrl.saveAdvancedKernelFields}
+              />
+            </View>
+          </Card>
+
+          <Card class="gap-3">
+            <SectionHeader
+              title={t("settings.lanSyncTitle")}
+              subtitle={t("settings.lanSyncSub")}
+            />
+            <View class="flex-row items-center gap-2">
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("settings.lanSyncScanBtn")}
+                  variant="primary"
+                  size="sm"
+                  busy={ctrl.syncBusy()}
+                  onPress={() => void ctrl.handleScanLanSyncQr()}
+                />
+              </View>
+              <ActionButton
+                label={t("settings.lanSyncManualBtn")}
+                size="sm"
+                onPress={() => void ctrl.openLanSyncModal()}
+              />
+            </View>
+          </Card>
+          <Card class="gap-1">
+            <SectionHeader
+              title={t("settings.trafficMonitorTitle")}
+              subtitle={t("settings.trafficMonitorSub")}
+            />
+            <View class="pt-1">
+              <ToggleRow
+                title={t("settings.monitorEnabledTitle")}
+                description={t("settings.monitorEnabledDesc")}
+                checked={(appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).enabled}
+                onChange={(v) => void ctrl.updateTrafficMonitor({ enabled: v })}
+              />
+              <Divider />
+              <ToggleRow
+                title={t("settings.monitorProxyOnlyTitle")}
+                description={t("settings.monitorProxyOnlyDesc")}
+                checked={(appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).proxyOnly}
+                onChange={(v) => void ctrl.updateTrafficMonitor({ proxyOnly: v })}
+              />
+              <Divider />
+              <ToggleRow
+                title={t("settings.monitorNotifyTitle")}
+                description={t("settings.monitorNotifyDesc")}
+                checked={(appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).notifySystem}
+                onChange={(v) => void ctrl.updateTrafficMonitor({ notifySystem: v })}
+              />
+              <Divider />
+              <SelectRow<"30" | "60" | "120" | "300">
+                title={t("settings.monitorWindowLabel")}
+                options={[
+                  { value: "30", label: t("settings.monitorWindowOpt", { secs: 30 }) },
+                  { value: "60", label: t("settings.monitorWindowOpt", { secs: 60 }) },
+                  { value: "120", label: t("settings.monitorWindowOpt", { secs: 120 }) },
+                  { value: "300", label: t("settings.monitorWindowOpt", { secs: 300 }) },
+                ]}
+                value={() => {
+                  const s = (appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).windowSecs;
+                  if (s <= 30) return "30";
+                  if (s <= 60) return "60";
+                  if (s <= 120) return "120";
+                  return "300";
+                }}
+                onChange={(v) => void ctrl.updateTrafficMonitor({ windowSecs: Number(v) })}
+                widthClass="w-36"
+              />
+              <Divider />
+              <SelectRow<"20" | "50" | "100" | "200">
+                title={t("settings.monitorThresholdLabel")}
+                options={[
+                  { value: "20", label: t("settings.monitorThresholdOpt", { mb: 20 }) },
+                  { value: "50", label: t("settings.monitorThresholdOpt", { mb: 50 }) },
+                  { value: "100", label: t("settings.monitorThresholdOpt", { mb: 100 }) },
+                  { value: "200", label: t("settings.monitorThresholdOpt", { mb: 200 }) },
+                ]}
+                value={() => {
+                  const mb = (appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).thresholdMb;
+                  if (mb <= 20) return "20";
+                  if (mb <= 50) return "50";
+                  if (mb <= 100) return "100";
+                  return "200";
+                }}
+                onChange={(v) => void ctrl.updateTrafficMonitor({ thresholdMb: Number(v) })}
+                widthClass="w-36"
+              />
+              <Divider />
+              <SelectRow<"30" | "60" | "180" | "360">
+                title={t("settings.monitorCooldownLabel")}
+                options={[
+                  { value: "30", label: t("settings.monitorCooldownOpt", { mins: 30 }) },
+                  { value: "60", label: t("settings.monitorCooldownOpt", { mins: 60 }) },
+                  { value: "180", label: t("settings.monitorCooldownOpt", { mins: 180 }) },
+                  { value: "360", label: t("settings.monitorCooldownOpt", { mins: 360 }) },
+                ]}
+                value={() => {
+                  const m = (appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).cooldownMins;
+                  if (m <= 30) return "30";
+                  if (m <= 60) return "60";
+                  if (m <= 180) return "180";
+                  return "360";
+                }}
+                onChange={(v) => void ctrl.updateTrafficMonitor({ cooldownMins: Number(v) })}
+                widthClass="w-36"
+              />
+
+              <If
+                when={
+                  ((appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).ignoredKeys ?? [])
+                    .length > 0
+                }
+              >
+                <View class="pt-2 gap-1.5">
+                  <Divider />
+                  <Text class="pt-1.5 text-xs font-medium text-muted-foreground">
+                    {t("settings.monitorIgnoredTitle")}
+                  </Text>
+                  <View class="gap-1.5">
+                    <Each
+                      of={(appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).ignoredKeys ?? []}
+                      key={(k) => k}
+                    >
+                      {(item) => (
+                        <View class="flex-row items-center justify-between gap-2 rounded-(--radius) border border-border bg-muted/40 px-3 py-1.5">
+                          <Text class="flex-1 min-w-0 line-clamp-1 text-xs font-mono text-foreground">
+                            {item()}
+                          </Text>
+                          <ActionButton
+                            label={t("settings.monitorUnignore")}
+                            size="sm"
+                            onPress={() => void unignoreTrafficAlertKey(item())}
+                          />
+                        </View>
+                      )}
+                    </Each>
+                  </View>
+                </View>
+              </If>
             </View>
           </Card>
 
@@ -281,37 +562,15 @@ export function SettingsPage() {
               }
             />
 
-            <SelectRow<ControllerMode>
-              stackOnMobile
-              title={t("settings.runMode")}
-              options={[
-                { value: "local", label: t("settings.modeLocal") },
-                { value: "remote", label: t("settings.modeRemote") },
-              ]}
-              value={() => appSettings().controllerMode}
-              onChange={(m) => void updateAppSettings({ controllerMode: m })}
-              widthClass="w-full"
-            />
-
             <View class="gap-3">
-              <View class="flex-row gap-2.5">
-                <TextField
-                  label={t("settings.ctrlHost")}
-                  value={ctrl.ctrlHostText()}
-                  onChange={(v) => ctrl.ctrlHostText.set(v)}
-                  placeholder="127.0.0.1"
-                  keyboardType="url"
-                  class="flex-1 min-w-0"
-                />
-                <TextField
-                  label={t("settings.ctrlPort")}
-                  value={ctrl.ctrlPortText()}
-                  onChange={(v) => ctrl.ctrlPortText.set(v)}
-                  placeholder="9090"
-                  keyboardType="number-pad"
-                  class="w-28"
-                />
-              </View>
+              <TextField
+                label={t("settings.ctrlPort")}
+                value={ctrl.ctrlPortText()}
+                onChange={(v) => ctrl.ctrlPortText.set(v)}
+                placeholder="9090"
+                keyboardType="number-pad"
+                class="w-full"
+              />
               <TextField
                 label={t("settings.ctrlSecret")}
                 value={ctrl.ctrlSecretText()}
@@ -332,27 +591,69 @@ export function SettingsPage() {
 
             <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-0.5">
               <Text class="text-xs font-medium text-foreground">
-                {isIOS ? t("settings.appGroupId") : t("settings.sharedDir")}
+                {t("settings.appGroupId")}
               </Text>
               <Text class="text-[11px] text-muted-foreground">
-                {isIOS
-                  ? "group.io.augite.stranger"
-                  : coreStatus().dataDir || "group.io.augite.stranger"}
+                group.io.augite.stranger
               </Text>
             </View>
           </Card>
 
-          <Card class="gap-1">
-            <Text class="text-xs font-semibold text-foreground">
-              {t("settings.aboutTitle")}
-            </Text>
-            <Text class="text-[11px] text-muted-foreground">
-              {t("settings.aboutDesc", { repo: appSettings().coreRepo })}
-            </Text>
+          <Card class="gap-3">
+            <SectionHeader
+              title={t("settings.diagTitle")}
+              subtitle={t("settings.diagSub")}
+              right={<StatusPill label={`v${ctrl.currentVersion}`} tone="primary" />}
+            />
+            <View class="flex-row items-center gap-2 flex-wrap">
+              <ActionButton
+                label={t("settings.exportDiag")}
+                icon="wrench"
+                size="sm"
+                onPress={() => void ctrl.handleCopyDiagnosticReport()}
+              />
+              <ActionButton
+                label={t("settings.checkUpdate")}
+                icon="refresh"
+                variant="primary"
+                size="sm"
+                busy={ctrl.checkingUpdate()}
+                onPress={() => void ctrl.handleCheckUpdate()}
+              />
+            </View>
+            <If when={ctrl.availableUpdate()}>
+              {(upd) => (
+                <View class="rounded-(--radius) border border-primary/35 bg-primary/8 p-3 gap-2">
+                  <Text class="text-[13px] font-semibold text-foreground">
+                    {t("settings.updateFoundTitle", { version: upd().version })}
+                  </Text>
+                  <If when={upd().notes}>
+                    <Text class="text-xs text-muted-foreground">{upd().notes}</Text>
+                  </If>
+                  <ActionButton
+                    fullWidth
+                    label={t("settings.updateOpenLink")}
+                    variant="primary"
+                    size="sm"
+                    onPress={() => void ctrl.handleOpenUpdateUrl()}
+                  />
+                </View>
+              )}
+            </If>
+            <Divider />
+            <View class="gap-0.5">
+              <Text class="text-xs font-semibold text-foreground">
+                {t("settings.aboutTitle")}
+              </Text>
+              <Text class="text-[11px] text-muted-foreground">
+                {t("settings.aboutDesc", { repo: appSettings().coreRepo })}
+              </Text>
+            </View>
           </Card>
         </Scroll>
 
         <DnsOverrideModal ctrl={ctrl} layout="mobile" />
+        <LanSyncModal ctrl={ctrl} layout="mobile" />
       </View>
     </NavPage>
   );

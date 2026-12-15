@@ -1,6 +1,6 @@
-import { batch, cleanup, effect, platform, setColorScheme, signal } from "nsh";
+import { batch, cleanup, Clipboard, effect, Notifications, platform, setColorScheme, signal } from "nsh";
 import { setLocale, t } from "nsh/i18n";
-import { api } from "../api/native";
+import { api, formatBytes, formatSpeed } from "../api/native";
 import type {
   AppSettings,
   ConnectionItem,
@@ -16,6 +16,8 @@ import type {
   RuleProviderItem,
   TabId,
   TelemetrySnapshot,
+  TrafficAlertItem,
+  TrafficMonitorConfig,
 } from "../types";
 
 export interface ToastNotice {
@@ -29,25 +31,44 @@ const DEFAULT_STATUS: CoreStatus = {
   controllerReachable: false,
   coreVersion: null,
   platform: "macos",
-  tunEnabled: true,
   vpnOnDemand: false,
   controllerUrl: "http://127.0.0.1:9090",
-  controllerMode: "local",
   mode: "rule",
   vpnStatus: "disconnected",
   dataDir: "",
   lastError: null,
 };
 
+export const DEFAULT_TRAFFIC_MONITOR: TrafficMonitorConfig = {
+  enabled: true,
+  proxyOnly: true,
+  windowSecs: 60,
+  thresholdMb: 50,
+  cooldownMins: 60,
+  notifySystem: true,
+  ignoredKeys: [],
+};
+
 const DEFAULT_SETTINGS: AppSettings = {
-  controllerMode: "local",
-  controllerHost: "127.0.0.1",
   controllerPort: 9090,
   controllerSecret: "",
   mixedPort: 7890,
+  httpPort: 0,
+  socksPort: 0,
+  authentication: [],
   allowLan: false,
   ipv6: true,
   unifiedDelay: true,
+  snifferEnabled: true,
+  geoAutoUpdate: true,
+  geoUpdateInterval: 168,
+  geoxUrl: { mmdb: "", geoip: "", geosite: "", asn: "" },
+  findProcessMode: "strict",
+  tunExcludedRoutes: [],
+  autoCloseConnections: true,
+  startMinimized: false,
+  closeToTray: true,
+  trafficMonitor: DEFAULT_TRAFFIC_MONITOR,
   dnsOverrideEnabled: false,
   dnsOverride: {
     enhancedMode: "fake-ip",
@@ -63,8 +84,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   logLevel: "info",
   logMaxEntries: 1000,
   logMaxDiskMb: 4,
-  tunEnabled: true,
-  tunStack: "gvisor",
   vpnOnDemand: false,
   theme: "system",
   language: "system",
@@ -81,6 +100,8 @@ const DEFAULT_TELEMETRY: TelemetrySnapshot = {
   activeConnections: 0,
   history: [],
   logs: [],
+  trafficAlertCount: 0,
+  latestAlertId: null,
 };
 
 /**
@@ -114,11 +135,141 @@ export const rules = signal<RuleItem[]>([]);
 export const ruleProviders = signal<Record<string, RuleProviderItem>>({});
 export const rulesSource = signal<"live" | "config">("config");
 
+export const trafficAlerts = signal<TrafficAlertItem[]>([]);
+export const trafficAlertCount = signal(0);
+
 export const busyAction = signal<string | null>(null);
 export const toastNotice = signal<ToastNotice | null>(null);
 
 let toastSeq = 1;
 let toastTimer: number | undefined;
+let lastNotifiedAlertId: string | null = null;
+let openTrafficNavigator: (() => void) | null = null;
+
+export function registerTrafficNavigator(fn: () => void) {
+  openTrafficNavigator = fn;
+}
+
+export function alertKindLabel(kind: TrafficAlertItem["kind"]): string {
+  switch (kind) {
+    case "domestic_streaming_proxied":
+      return t("traffic.alertKindDomesticStreaming");
+    case "overseas_streaming_match":
+      return t("traffic.alertKindOverseasStreamingMatch");
+    case "match_proxy_high_traffic":
+      return t("traffic.alertKindMatchProxy");
+    default:
+      return t("traffic.alertKindSustainedHigh");
+  }
+}
+
+async function maybePushSystemNotification(alert: TrafficAlertItem) {
+  const monitorCfg = appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR;
+  if (!monitorCfg.notifySystem) return;
+  try {
+    const perm = await Notifications.permission();
+    if (perm !== "granted") return;
+    await Notifications.show({
+      id: `traffic-alert-${alert.entityKey}`,
+      title: `${t("traffic.notifyTitle")} · ${alert.titleTarget}`,
+      body: `${alertKindLabel(alert.kind)} · ${t("traffic.alertWindowMeta", {
+        secs: alert.windowSecs,
+        bytes: formatBytes(alert.windowBytes),
+        speed: formatSpeed(alert.avgBps),
+        rule: alert.rule || "MATCH",
+        policy: alert.policy || "DIRECT",
+      })}`,
+    });
+  } catch {
+    // Notifications may be unavailable on unsigned macOS dev bundles or headless tests
+  }
+}
+
+export async function requestTrafficNotificationPermission() {
+  try {
+    const perm = await Notifications.permission();
+    if (perm === "default") {
+      await Notifications.requestPermission();
+    }
+  } catch {
+    // ignore unsupported environment
+  }
+}
+
+export async function refreshTrafficAlerts(notifyNew = false) {
+  try {
+    const res = await api.listTrafficAlerts();
+    const list = res.alerts ?? [];
+    batch(() => {
+      trafficAlerts.set(list);
+      trafficAlertCount.set(res.unreadCount ?? list.length);
+    });
+    const newest = list[0];
+    if (newest) {
+      if (notifyNew && lastNotifiedAlertId !== null && newest.id !== lastNotifiedAlertId) {
+        void maybePushSystemNotification(newest);
+      }
+      lastNotifiedAlertId = newest.id;
+    } else {
+      lastNotifiedAlertId = null;
+    }
+  } catch {
+    // ignore transient poll failures
+  }
+}
+
+export async function dismissTrafficAlert(params: { id?: string; all?: boolean }) {
+  try {
+    const res = await api.dismissTrafficAlert(params);
+    batch(() => {
+      trafficAlerts.set(res.alerts ?? []);
+      trafficAlertCount.set(res.unreadCount ?? 0);
+    });
+  } catch (err) {
+    showToast(String(err), "error");
+  }
+}
+
+export async function ignoreTrafficAlertKey(key: string, label?: string) {
+  try {
+    const res = await api.ignoreTrafficAlertKey(key);
+    batch(() => {
+      appSettings.set(res.settings);
+      trafficAlerts.set(res.alerts ?? []);
+      trafficAlertCount.set(res.unreadCount ?? 0);
+    });
+    showToast(t("traffic.alertIgnoredToast", { target: label || key }), "info");
+  } catch (err) {
+    showToast(String(err), "error");
+  }
+}
+
+export async function unignoreTrafficAlertKey(key: string) {
+  try {
+    const res = await api.unignoreTrafficAlertKey(key);
+    appSettings.set(res.settings);
+    showToast(t("traffic.alertUnignoredToast", { target: key }), "info");
+  } catch (err) {
+    showToast(String(err), "error");
+  }
+}
+
+export async function applyTrafficRule(rule: string, alertId?: string): Promise<boolean> {
+  try {
+    const res = await api.applyTrafficRule(rule, alertId);
+    batch(() => {
+      overrides.set(res.overrides ?? []);
+      trafficAlerts.set(res.alerts ?? []);
+      trafficAlertCount.set(res.unreadCount ?? 0);
+    });
+    void refreshRules();
+    showToast(t("traffic.ruleApplied", { rule: res.rule || rule }), "success");
+    return true;
+  } catch (err) {
+    showToast(t("traffic.ruleApplyFailed", { err: String(err) }), "error");
+    return false;
+  }
+}
 
 export function applyLanguage(lang: LanguageChoice) {
   setLocale(lang === "system" ? null : lang);
@@ -152,7 +303,7 @@ export async function refreshStatusAndSettings() {
     applyLanguage(cfg.language ?? "system");
     const st = await api.status();
     coreStatus.set(st);
-    await Promise.all([refreshProxies(), refreshRules()]);
+    await Promise.all([refreshProxies(), refreshRules(), refreshTrafficAlerts(false)]);
   } catch (err) {
     showToast(t("toast.initFailed", { err: String(err) }), "error");
   }
@@ -203,10 +354,19 @@ export async function refreshRules() {
 export async function refreshTelemetry() {
   try {
     const [snap, st] = await Promise.all([api.telemetrySnapshot(), api.status()]);
+    const nextCount = snap.trafficAlertCount ?? 0;
+    const nextLatest = snap.latestAlertId ?? null;
+    const shouldSyncAlerts =
+      nextCount !== trafficAlertCount() ||
+      (nextLatest !== null && nextLatest !== lastNotifiedAlertId);
     batch(() => {
       telemetry.set(snap);
       coreStatus.set(st);
+      trafficAlertCount.set(nextCount);
     });
+    if (shouldSyncAlerts) {
+      void refreshTrafficAlerts(true);
+    }
   } catch {
     // ignore transient poll failures
   }
@@ -309,6 +469,37 @@ export async function updateAppSettings(patch: Partial<AppSettings>) {
   }
 }
 
+export function buildTerminalProxyCommand(): string {
+  const s = appSettings();
+  const httpPort = s.httpPort > 0 ? s.httpPort : s.mixedPort || 7890;
+  const socksPort = s.socksPort > 0 ? s.socksPort : s.mixedPort || 7890;
+  return `export https_proxy=http://127.0.0.1:${httpPort} http_proxy=http://127.0.0.1:${httpPort} all_proxy=socks5://127.0.0.1:${socksPort}`;
+}
+
+export async function copyTerminalProxyCommand() {
+  const cmd = buildTerminalProxyCommand();
+  await Clipboard.writeText(cmd);
+  showToast(t("toast.terminalProxyCopied"), "success");
+}
+
+export async function flushFakeIpCacheAction() {
+  try {
+    await api.flushFakeIpCache();
+    showToast(t("toast.fakeIpFlushed"), "success");
+  } catch (err) {
+    showToast(String(err), "error");
+  }
+}
+
+export async function flushDnsCacheAction() {
+  try {
+    await api.flushDnsCache();
+    showToast(t("toast.dnsCacheFlushed"), "success");
+  } catch (err) {
+    showToast(String(err), "error");
+  }
+}
+
 export function traySummaryText(): string {
   const st = coreStatus();
   if (!st.running) return t("tray.summaryStopped");
@@ -352,6 +543,19 @@ export function useAppLifecycle() {
       }
     });
 
+    let stopNotifyListener: (() => void) | null = null;
+    try {
+      stopNotifyListener = Notifications.on("press", () => {
+        if (openTrafficNavigator) {
+          openTrafficNavigator();
+        } else {
+          activeTab.set("traffic");
+        }
+      });
+    } catch {
+      // ignore if notifications unavailable
+    }
+
     const timer = setInterval(() => {
       void refreshTelemetry();
       const tab = activeTab();
@@ -360,13 +564,17 @@ export function useAppLifecycle() {
       }
     }, 1500);
 
-    cleanup(() => clearInterval(timer));
+    cleanup(() => {
+      clearInterval(timer);
+      stopNotifyListener?.();
+    });
   });
 
   effect(() => {
     const tab = activeTab();
     if (tab === "proxies") void refreshProxies();
     if (tab === "rules") void refreshRules();
+    if (tab === "traffic") void refreshTrafficAlerts(false);
     if (tab === "connections" && coreStatus().running) void refreshConnections();
   });
 }

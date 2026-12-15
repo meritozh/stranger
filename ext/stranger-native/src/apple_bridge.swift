@@ -1,5 +1,14 @@
 import Foundation
 import NetworkExtension
+import CoreImage
+import CoreGraphics
+import ImageIO
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+import AVFoundation
+#endif
 
 private let defaultAppGroup = "group.io.augite.stranger"
 private let defaultTunnelBundleId = "io.augite.stranger.PacketTunnel"
@@ -244,4 +253,210 @@ public func stranger_apple_vpn_send_message(
         return writeCString(text, to: outBuf, capacity: outLen)
     }
     return 0
+}
+
+@_cdecl("stranger_apple_generate_qr_png_base64")
+public func stranger_apple_generate_qr_png_base64(
+    _ textPtr: UnsafePointer<CChar>?,
+    _ outBuf: UnsafeMutablePointer<CChar>?,
+    _ outLen: Int32
+) -> Int32 {
+    guard let textPtr = textPtr else { return -1 }
+    let text = String(cString: textPtr)
+    guard let inputData = text.data(using: .utf8),
+          let filter = CIFilter(name: "CIQRCodeGenerator") else {
+        return -2
+    }
+    filter.setValue(inputData, forKey: "inputMessage")
+    filter.setValue("M", forKey: "inputCorrectionLevel")
+    guard let rawOutput = filter.outputImage else { return -3 }
+
+    let scale: CGFloat = 10.0
+    let scaled = rawOutput.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+    let context = CIContext(options: nil)
+    guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return -4 }
+
+    let mutableData = NSMutableData()
+    guard let dest = CGImageDestinationCreateWithData(mutableData, "public.png" as CFString, 1, nil) else {
+        return -5
+    }
+    CGImageDestinationAddImage(dest, cgImage, nil)
+    guard CGImageDestinationFinalize(dest) else { return -6 }
+
+    let b64 = (mutableData as Data).base64EncodedString()
+    if b64.utf8.count >= Int(outLen) {
+        return -7
+    }
+    return writeCString(b64, to: outBuf, capacity: outLen)
+}
+
+@_cdecl("stranger_apple_open_path")
+public func stranger_apple_open_path(_ pathPtr: UnsafePointer<CChar>?) -> Int32 {
+    guard let pathPtr = pathPtr else { return -1 }
+    let path = String(cString: pathPtr)
+    #if os(macOS)
+    let url = URL(fileURLWithPath: path)
+    var opened = false
+    let sem = DispatchSemaphore(value: 0)
+    DispatchQueue.main.async {
+        opened = NSWorkspace.shared.open(url)
+        sem.signal()
+    }
+    _ = sem.wait(timeout: .now() + .seconds(3))
+    return opened ? 0 : -2
+    #else
+    return -3
+    #endif
+}
+
+#if os(iOS)
+private final class StrangerQrScannerViewController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    var onComplete: ((String?) -> Void)?
+    private var captureSession: AVCaptureSession?
+    private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var finished = false
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+
+        let session = AVCaptureSession()
+        guard let device = AVCaptureDevice.default(for: .video),
+              let input = try? AVCaptureDeviceInput(device: device),
+              session.canAddInput(input) else {
+            finish(with: nil)
+            return
+        }
+        session.addInput(input)
+
+        let output = AVCaptureMetadataOutput()
+        guard session.canAddOutput(output) else {
+            finish(with: nil)
+            return
+        }
+        session.addOutput(output)
+        output.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
+        output.metadataObjectTypes = [.qr]
+
+        let preview = AVCaptureVideoPreviewLayer(session: session)
+        preview.frame = view.layer.bounds
+        preview.videoGravity = .resizeAspectFill
+        view.layer.addSublayer(preview)
+        self.previewLayer = preview
+        self.captureSession = session
+
+        var btnCfg = UIButton.Configuration.filled()
+        btnCfg.title = "Cancel"
+        btnCfg.baseForegroundColor = .white
+        btnCfg.baseBackgroundColor = UIColor.black.withAlphaComponent(0.6)
+        btnCfg.cornerStyle = .capsule
+        btnCfg.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 18, bottom: 8, trailing: 18)
+        let closeBtn = UIButton(configuration: btnCfg)
+        closeBtn.translatesAutoresizingMaskIntoConstraints = false
+        closeBtn.addTarget(self, action: #selector(handleCancel), for: .touchUpInside)
+        view.addSubview(closeBtn)
+        NSLayoutConstraint.activate([
+            closeBtn.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            closeBtn.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+        ])
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            session.startRunning()
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        previewLayer?.frame = view.layer.bounds
+    }
+
+    @objc private func handleCancel() {
+        finish(with: nil)
+    }
+
+    func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
+        guard let obj = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
+              let val = obj.stringValue, !val.isEmpty else {
+            return
+        }
+        finish(with: val)
+    }
+
+    private func finish(with value: String?) {
+        guard !finished else { return }
+        finished = true
+        captureSession?.stopRunning()
+        dismiss(animated: true) { [weak self] in
+            self?.onComplete?(value)
+        }
+    }
+}
+
+private func topMostViewController() -> UIViewController? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let root = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })?.rootViewController
+    var current = root
+    while let presented = current?.presentedViewController {
+        current = presented
+    }
+    return current
+}
+#endif
+
+@_cdecl("stranger_apple_scan_qr")
+public func stranger_apple_scan_qr(
+    _ outBuf: UnsafeMutablePointer<CChar>?,
+    _ outLen: Int32
+) -> Int32 {
+    #if os(iOS)
+    let sem = DispatchSemaphore(value: 0)
+    var scanned: String?
+    var status: Int32 = -1
+
+    let presentScanner = {
+        DispatchQueue.main.async {
+            guard let presenter = topMostViewController() else {
+                status = -3
+                sem.signal()
+                return
+            }
+            let vc = StrangerQrScannerViewController()
+            vc.modalPresentationStyle = .fullScreen
+            vc.onComplete = { value in
+                scanned = value
+                status = (value != nil) ? 0 : -4
+                sem.signal()
+            }
+            presenter.present(vc, animated: true)
+        }
+    }
+
+    switch AVCaptureDevice.authorizationStatus(for: .video) {
+    case .authorized:
+        presentScanner()
+    case .notDetermined:
+        AVCaptureDevice.requestAccess(for: .video) { granted in
+            if granted {
+                presentScanner()
+            } else {
+                status = -2
+                sem.signal()
+            }
+        }
+    default:
+        return -2
+    }
+
+    _ = sem.wait(timeout: .now() + .seconds(120))
+    if let val = scanned {
+        return writeCString(val, to: outBuf, capacity: outLen)
+    }
+    return status
+    #else
+    return -1
+    #endif
 }

@@ -6,11 +6,14 @@ mod api;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod apple_runtime;
 mod config_merge;
+mod lan_sync;
 mod log_store;
 mod mihomo_client;
 mod models;
+mod service_classifier;
 mod storage;
 mod toolbox;
+mod traffic_monitor;
 mod traffic_stats;
 
 use nsh_core::prelude::*;

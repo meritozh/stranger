@@ -2,6 +2,12 @@ import { Scroll, View } from "nsh";
 import { t } from "nsh/i18n";
 import { DnsResultBox, IpEndpointCard, SiteProbeCard } from "../../components/ToolboxCards";
 import { createToolboxController, type DnsType } from "../../features/toolbox";
+import {
+  copyTerminalProxyCommand,
+  coreStatus,
+  flushDnsCacheAction,
+  flushFakeIpCacheAction,
+} from "../../store/appStore";
 import { ActionButton, Card, SectionHeader, SelectField, TextField } from "../../ui";
 
 export function ToolboxPage() {
@@ -9,6 +15,36 @@ export function ToolboxPage() {
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+      <Card class="gap-3">
+        <SectionHeader
+          title={t("toolbox.cacheTitle")}
+          subtitle={t("toolbox.cacheSub")}
+          right={
+            <View class="flex-row items-center gap-2 flex-wrap">
+              <ActionButton
+                label={t("toolbox.flushFakeIp")}
+                icon="refresh"
+                size="sm"
+                disabled={!coreStatus().running}
+                onPress={() => void flushFakeIpCacheAction()}
+              />
+              <ActionButton
+                label={t("toolbox.flushDns")}
+                icon="refresh"
+                size="sm"
+                disabled={!coreStatus().running}
+                onPress={() => void flushDnsCacheAction()}
+              />
+              <ActionButton
+                label={t("toolbox.copyTerminalProxy")}
+                icon="terminal"
+                size="sm"
+                onPress={() => void copyTerminalProxyCommand()}
+              />
+            </View>
+          }
+        />
+      </Card>
       <Card class="gap-3">
         <SectionHeader
           title={t("toolbox.ipTitle")}

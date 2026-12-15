@@ -100,4 +100,13 @@ fn main() {
     println!("cargo:rustc-link-lib=static=stranger_apple_bridge");
     println!("cargo:rustc-link-lib=framework=Foundation");
     println!("cargo:rustc-link-lib=framework=NetworkExtension");
+    println!("cargo:rustc-link-lib=framework=CoreImage");
+    println!("cargo:rustc-link-lib=framework=CoreGraphics");
+    println!("cargo:rustc-link-lib=framework=ImageIO");
+    if target_os == "macos" {
+        println!("cargo:rustc-link-lib=framework=AppKit");
+    } else if target_os == "ios" {
+        println!("cargo:rustc-link-lib=framework=UIKit");
+        println!("cargo:rustc-link-lib=framework=AVFoundation");
+    }
 }

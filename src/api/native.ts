@@ -6,10 +6,13 @@ import type {
   CoreStatus,
   DnsQueryResult,
   IpCheckResult,
+  LanSyncPullResult,
+  LanSyncSessionInfo,
   LogStorageStats,
   MergePreview,
   OutboundMode,
   OverrideMeta,
+  ProfileFetchMode,
   ProfileMeta,
   ProxyGroupView,
   ProxyProviderItem,
@@ -18,6 +21,9 @@ import type {
   RuleProviderItem,
   SiteProbeItem,
   TelemetrySnapshot,
+  TrafficAlertItem,
+  TrafficAlertsResponse,
+  TrafficFilter,
   TrafficStatsReport,
 } from "../types";
 
@@ -31,6 +37,7 @@ export const api = {
   startCore: () => nativeCall<CoreStatus>("/core/start"),
   stopCore: () => nativeCall<CoreStatus>("/core/stop"),
   reloadCore: () => nativeCall<CoreStatus>("/core/reload"),
+  updateGeoDatabases: () => nativeCall<{ ok: boolean }>("/geo/update"),
   setMode: (mode: OutboundMode) => nativeCall<CoreStatus>("/core/mode", { mode }),
 
   getSettings: () => nativeCall<AppSettings>("/settings/get"),
@@ -42,12 +49,34 @@ export const api = {
   logStats: () => nativeCall<LogStorageStats>("/logs/stats"),
   trafficStats: (params: {
     rangeDays: 1 | 3 | 7;
-    groupBy: "process" | "host";
-    sortBy: "total" | "download" | "upload" | "connections" | "name";
+    groupBy: "process" | "host" | "service";
+    filter?: TrafficFilter;
+    sortBy: "total" | "download" | "upload" | "proxy" | "connections" | "name";
     descending: boolean;
     query?: string;
   }) => nativeCall<TrafficStatsReport>("/stats/traffic", params as Record<string, unknown>),
   clearTrafficStats: () => nativeCall<{ ok: boolean }>("/stats/clear"),
+  listTrafficAlerts: () => nativeCall<TrafficAlertsResponse>("/traffic/alerts"),
+  dismissTrafficAlert: (params: { id?: string; all?: boolean }) =>
+    nativeCall<TrafficAlertsResponse>("/traffic/alerts/dismiss", params as Record<string, unknown>),
+  ignoreTrafficAlertKey: (key: string) =>
+    nativeCall<{
+      ok: boolean;
+      settings: AppSettings;
+      alerts: TrafficAlertItem[];
+      unreadCount: number;
+    }>("/traffic/alerts/ignore", { key }),
+  unignoreTrafficAlertKey: (key: string) =>
+    nativeCall<{ ok: boolean; settings: AppSettings }>("/traffic/alerts/unignore", { key }),
+  applyTrafficRule: (rule: string, alertId?: string) =>
+    nativeCall<{
+      ok: boolean;
+      rule: string;
+      override: OverrideMeta;
+      overrides: OverrideMeta[];
+      alerts: TrafficAlertItem[];
+      unreadCount: number;
+    }>("/traffic/rules/apply", { rule, ...(alertId ? { alertId } : {}) }),
 
   listProxies: () =>
     nativeCall<{
@@ -56,7 +85,12 @@ export const api = {
       providers: Record<string, ProxyProviderItem>;
     }>("/proxies/list"),
   selectProxy: (group: string, name: string) =>
-    nativeCall<{ ok: boolean; appliedLive?: boolean }>("/proxies/select", { group, name }),
+    nativeCall<{ ok: boolean; appliedLive?: boolean; closedConnections?: number }>(
+      "/proxies/select",
+      { group, name },
+    ),
+  flushFakeIpCache: () => nativeCall<{ ok: boolean }>("/cache/flush-fakeip"),
+  flushDnsCache: () => nativeCall<{ ok: boolean }>("/cache/flush-dns"),
   testProxyDelay: (name: string, timeout = 5000) =>
     nativeCall<{ delay?: number; message?: string }>("/proxies/delay", { name, timeout }),
   testGroupDelay: (group: string, timeout = 5000) =>
@@ -84,18 +118,46 @@ export const api = {
     nativeCall<{ activeProfileId: string | null; profiles: ProfileMeta[] }>("/profiles/activate", {
       id,
     }),
-  importProfileUrl: (url: string, name?: string) =>
+  importProfileUrl: (params: {
+    url: string;
+    name?: string;
+    updateIntervalHours?: number;
+    fetchMode?: ProfileFetchMode;
+    userAgent?: string;
+    allowInsecure?: boolean;
+  }) =>
     nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
       "/profiles/import-url",
-      { url, name },
+      params as Record<string, unknown>,
     ),
   importProfileLocal: (name: string, content: string) =>
     nativeCall<{ profiles: ProfileMeta[]; activeProfileId: string | null }>(
       "/profiles/import-local",
       { name, content },
     ),
+  updateProfileOptions: (params: {
+    id: string;
+    name?: string;
+    url?: string;
+    updateIntervalHours?: number;
+    fetchMode?: ProfileFetchMode;
+    userAgent?: string;
+    allowInsecure?: boolean;
+  }) =>
+    nativeCall<{ ok: boolean; profiles: ProfileMeta[] }>(
+      "/profiles/update-options",
+      params as Record<string, unknown>,
+    ),
   updateProfile: (id: string) =>
     nativeCall<{ profiles: ProfileMeta[] }>("/profiles/update", { id }),
+  updateAllProfiles: () =>
+    nativeCall<{
+      ok: boolean;
+      updatedCount: number;
+      failedCount: number;
+      failedNames: string[];
+      profiles: ProfileMeta[];
+    }>("/profiles/update-all"),
   getProfileContent: (id: string) =>
     nativeCall<{ id: string; content: string }>("/profiles/get-content", { id }),
   saveProfileContent: (id: string, content: string) =>
@@ -134,6 +196,20 @@ export const api = {
     nativeCall<DnsQueryResult>("/toolbox/dns", { domain, type }),
   probeSites: (useProxy = true) =>
     nativeCall<{ items: SiteProbeItem[] }>("/toolbox/probe", { useProxy }),
+
+  startLanSync: (params: {
+    includeProfiles: boolean;
+    includeOverrides: boolean;
+    includeSettings: boolean;
+  }) => nativeCall<LanSyncSessionInfo>("/sync/lan/start", params as Record<string, unknown>),
+  lanSyncStatus: () => nativeCall<LanSyncSessionInfo>("/sync/lan/status"),
+  stopLanSync: () => nativeCall<LanSyncSessionInfo>("/sync/lan/stop"),
+  pullLanSync: (url: string) => nativeCall<LanSyncPullResult>("/sync/lan/pull", { url }),
+  scanLanSyncQr: () => nativeCall<LanSyncPullResult>("/sync/lan/scan"),
+
+  openSystemDir: (kind: "config" | "logs") =>
+    nativeCall<{ ok: boolean; path: string }>("/system/open-dir", { kind }),
+  diagnosticReport: () => nativeCall<{ ok: boolean; report: string }>("/system/diagnostic-report"),
 };
 
 export function formatBytes(bytes: number): string {

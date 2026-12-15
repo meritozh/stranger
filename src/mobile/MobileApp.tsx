@@ -8,7 +8,7 @@ import {
   TabBar,
 } from "nsh/mobile";
 import { createProfilesController } from "../features/profiles";
-import { useAppLifecycle } from "../store/appStore";
+import { registerTrafficNavigator, useAppLifecycle } from "../store/appStore";
 import { GLASS_REGULAR, Icon, ToastBanner, triggerSelectionHaptic } from "../ui";
 import {
   activeMobileStack,
@@ -16,6 +16,7 @@ import {
   dashboardStack,
   isPushedYamlEditor,
   MOBILE_PRIMARY_TABS,
+  openMoreRoute,
   moreStack,
   primaryTabIndex,
   profilesStack,
@@ -37,6 +38,7 @@ import { YamlEditorPage } from "./pages/YamlEditorPage";
 
 export function MobileApp() {
   const insets = safeAreaInsets();
+  registerTrafficNavigator(() => openMoreRoute("traffic"));
   useAppLifecycle();
 
   if (mobileAvailable) {

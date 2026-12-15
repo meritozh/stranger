@@ -2,7 +2,7 @@ import { computed, signal } from "nsh";
 import { createNavStack, type NavStackState } from "nsh/base";
 import type { TranslationKey } from "nsh/i18n";
 import type { YamlEditorTarget } from "../features/profiles";
-import { activeTab, rules, telemetry } from "../store/appStore";
+import { activeTab, rules, telemetry, trafficAlertCount } from "../store/appStore";
 import type { TabId } from "../types";
 import type { IconName } from "../ui";
 
@@ -75,6 +75,7 @@ export const MORE_MONITOR_ITEMS: MoreMenuItem[] = [
     labelKey: "nav.traffic",
     subtitleKey: "nav.moreSubtitleTraffic",
     icon: "barChart",
+    count: () => trafficAlertCount() || null,
   },
   {
     id: "rules",

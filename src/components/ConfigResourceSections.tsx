@@ -73,10 +73,25 @@ export function ConfigWorkspace(props: {
                 onPress={() => props.ctrl.showUrlModal.set(true)}
               />
               <ActionButton
+                label={t("profiles.importFile")}
+                size="sm"
+                busy={props.ctrl.busy() === "import-file"}
+                onPress={() => void props.ctrl.handleImportLocalFile()}
+              />
+              <ActionButton
                 label={t("profiles.newLocalYaml")}
                 size="sm"
                 onPress={() => props.ctrl.openCreateProfileModal()}
               />
+              <If when={profiles().some((p) => p.kind === "remote")}>
+                <ActionButton
+                  label={t("profiles.updateAll")}
+                  icon="refresh"
+                  size="sm"
+                  busy={props.ctrl.busy() === "update-all"}
+                  onPress={() => void props.ctrl.handleUpdateAllProfiles()}
+                />
+              </If>
             </If>
 
             <If when={props.ctrl.subTab() === "yaml"}>
@@ -152,6 +167,14 @@ export function ConfigWorkspace(props: {
                             }
                             tone="neutral"
                           />
+                          <If when={p().kind === "remote" && (p().updateIntervalHours ?? 0) > 0}>
+                            <StatusPill
+                              label={t("profiles.subMetaAuto", {
+                                hours: p().updateIntervalHours ?? 0,
+                              })}
+                              tone="primary"
+                            />
+                          </If>
                         </View>
                         <Text class="text-xs text-muted-foreground">
                           {t("profiles.metaSummary", {
@@ -191,6 +214,12 @@ export function ConfigWorkspace(props: {
                             size="sm"
                             busy={props.ctrl.busy() === `upd:${p().id}`}
                             onPress={() => void props.ctrl.handleUpdateProfile(p().id)}
+                          />
+                          <ActionButton
+                            label={t("profiles.editSubOptions")}
+                            icon="settings"
+                            size="sm"
+                            onPress={() => props.ctrl.openSubOptionsModal(p())}
                           />
                         </If>
                         <ActionButton

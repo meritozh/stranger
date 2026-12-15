@@ -1,7 +1,9 @@
 use crate::log_store;
 use crate::models::{AppSettings, TelemetrySnapshot, TrafficPoint};
-use crate::traffic_stats;
+use crate::service_classifier;
 use crate::storage;
+use crate::traffic_monitor;
+use crate::traffic_stats;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
@@ -79,6 +81,20 @@ pub fn get_json(settings: &AppSettings, path: &str, timeout_secs: u64) -> Result
     let resp = req.call().map_err(|e| format!("请求 {path} 失败: {e}"))?;
     resp.into_json::<Value>()
         .map_err(|e| format!("解析 {path} 响应失败: {e}"))
+}
+
+pub fn post_json(settings: &AppSettings, path: &str, body: Value, timeout_secs: u64) -> Result<Value, String> {
+    let url = format!("{}{}", settings.controller_base_url(), path);
+    let req = with_auth(agent(timeout_secs).post(&url), &settings.controller_secret);
+    let resp = req
+        .send_json(body)
+        .map_err(|e| format!("POST {path} 失败: {e}"))?;
+    let text = resp.into_string().unwrap_or_default();
+    if text.trim().is_empty() {
+        Ok(json!({ "ok": true }))
+    } else {
+        Ok(serde_json::from_str(&text).unwrap_or_else(|_| json!({ "ok": true, "raw": text })))
+    }
 }
 
 pub fn put_json(settings: &AppSettings, path: &str, body: Value) -> Result<Value, String> {
@@ -286,6 +302,12 @@ pub fn ensure_telemetry_collectors(settings: &AppSettings) {
             let _ = list_tracked_connections(&settings);
         }
     });
+
+    // 5. Scheduled remote subscription auto-updater
+    std::thread::spawn(|| loop {
+        std::thread::sleep(Duration::from_secs(60));
+        crate::api::run_due_profile_updates();
+    });
 }
 
 pub fn clear_logs() {
@@ -319,6 +341,7 @@ pub fn telemetry_snapshot(settings: &AppSettings) -> TelemetrySnapshot {
             st.log_max_entries,
         )
     };
+    let (traffic_alert_count, latest_alert_id) = traffic_monitor::summary_counts();
     TelemetrySnapshot {
         up,
         down,
@@ -328,6 +351,8 @@ pub fn telemetry_snapshot(settings: &AppSettings) -> TelemetrySnapshot {
         active_connections,
         history,
         logs: log_store::snapshot(max_entries),
+        traffic_alert_count,
+        latest_alert_id,
     }
 }
 
@@ -399,6 +424,11 @@ fn extract_host_name(meta: &Value) -> String {
             return h.to_string();
         }
     }
+    if let Some(sh) = meta.get("sniffHost").and_then(|v| v.as_str()).map(|s| s.trim()) {
+        if !sh.is_empty() {
+            return sh.to_string();
+        }
+    }
     if let Some(ip) = meta.get("destinationIP").and_then(|v| v.as_str()).map(|s| s.trim()) {
         if !ip.is_empty() {
             return ip.to_string();
@@ -433,6 +463,7 @@ pub fn list_tracked_connections(settings: &AppSettings) -> Value {
     st.last_sample_ms = now_ms;
 
     let mut seen_active = std::collections::HashSet::new();
+    let mut monitor_deltas: Vec<traffic_monitor::ConnectionDelta> = Vec::new();
 
     if let Some(ref resp) = live {
         st.upload_total = resp.get("uploadTotal").and_then(|v| v.as_u64()).unwrap_or(st.upload_total);
@@ -474,6 +505,8 @@ pub fn list_tracked_connections(settings: &AppSettings) -> Value {
 
                 let proc_name = extract_process_name(&metadata);
                 let host_name = extract_host_name(&metadata);
+                let is_proxied = service_classifier::is_proxied_chains(&chains);
+                let policy = service_classifier::primary_policy(&chains);
 
                 if let Some(existing) = st.items.get_mut(id) {
                     let up_delta = up.saturating_sub(existing.upload);
@@ -481,7 +514,27 @@ pub fn list_tracked_connections(settings: &AppSettings) -> Value {
                     let up_spd = ((up_delta as u128) * 1000 / dt_ms) as u64;
                     let down_spd = ((down_delta as u128) * 1000 / dt_ms) as u64;
                     if up_delta > 0 || down_delta > 0 {
-                        traffic_stats::record_delta(&proc_name, &host_name, up_delta, down_delta, false);
+                        traffic_stats::record_delta(&traffic_stats::TrafficDeltaInput {
+                            process: &proc_name,
+                            host: &host_name,
+                            up_delta,
+                            down_delta,
+                            is_new_conn: false,
+                            is_proxied,
+                            rule: &rule,
+                            rule_payload: &rule_payload,
+                            policy: &policy,
+                        });
+                        monitor_deltas.push(traffic_monitor::ConnectionDelta {
+                            host: host_name.clone(),
+                            process: proc_name.clone(),
+                            up_delta,
+                            down_delta,
+                            is_proxied,
+                            rule: rule.clone(),
+                            rule_payload: rule_payload.clone(),
+                            policy: policy.clone(),
+                        });
                     }
                     existing.status = "active".into();
                     existing.upload = up;
@@ -496,7 +549,29 @@ pub fn list_tracked_connections(settings: &AppSettings) -> Value {
                     existing.rule_payload = rule_payload;
                     existing.closed_at = None;
                 } else {
-                    traffic_stats::record_delta(&proc_name, &host_name, up, down, true);
+                    traffic_stats::record_delta(&traffic_stats::TrafficDeltaInput {
+                        process: &proc_name,
+                        host: &host_name,
+                        up_delta: up,
+                        down_delta: down,
+                        is_new_conn: true,
+                        is_proxied,
+                        rule: &rule,
+                        rule_payload: &rule_payload,
+                        policy: &policy,
+                    });
+                    if up > 0 || down > 0 {
+                        monitor_deltas.push(traffic_monitor::ConnectionDelta {
+                            host: host_name.clone(),
+                            process: proc_name.clone(),
+                            up_delta: up,
+                            down_delta: down,
+                            is_proxied,
+                            rule: rule.clone(),
+                            rule_payload: rule_payload.clone(),
+                            policy: policy.clone(),
+                        });
+                    }
                     let seq = st.next_seq;
                     st.next_seq += 1;
                     st.items.insert(
@@ -549,15 +624,23 @@ pub fn list_tracked_connections(settings: &AppSettings) -> Value {
         }
     }
 
+    let upload_total = st.upload_total;
+    let download_total = st.download_total;
     let mut list: Vec<TrackedConnection> = st.items.values().cloned().collect();
+    drop(st);
+
+    if !monitor_deltas.is_empty() {
+        traffic_monitor::ingest_batch(settings, now_s, &monitor_deltas);
+    }
+
     list.sort_by(|a, b| b.seq.cmp(&a.seq));
 
     let active_count = list.iter().filter(|c| c.status == "active").count();
     let closed_count = list.len().saturating_sub(active_count);
 
     json!({
-        "downloadTotal": st.download_total,
-        "uploadTotal": st.upload_total,
+        "downloadTotal": download_total,
+        "uploadTotal": upload_total,
         "activeCount": active_count,
         "closedCount": closed_count,
         "connections": list,

@@ -25,6 +25,13 @@ unsafe extern "C" {
         out_buf: *mut c_char,
         out_len: c_int,
     ) -> c_int;
+    fn stranger_apple_generate_qr_png_base64(
+        text: *const c_char,
+        out_buf: *mut c_char,
+        out_len: c_int,
+    ) -> c_int;
+    fn stranger_apple_open_path(path: *const c_char) -> c_int;
+    fn stranger_apple_scan_qr(out_buf: *mut c_char, out_len: c_int) -> c_int;
 }
 
 pub fn app_group_container() -> Option<PathBuf> {
@@ -121,4 +128,51 @@ pub fn send_reload_message() -> Result<String, String> {
         .to_string_lossy()
         .to_string();
     Ok(resp)
+}
+
+pub fn generate_qr_png_base64(text: &str) -> Result<String, String> {
+    let c_text = CString::new(text).map_err(|e| e.to_string())?;
+    let mut out = vec![0u8; 256 * 1024];
+    let rc = unsafe {
+        stranger_apple_generate_qr_png_base64(
+            c_text.as_ptr(),
+            out.as_mut_ptr() as *mut c_char,
+            out.len() as c_int,
+        )
+    };
+    if rc <= 0 {
+        return Err(format!("生成二维码图像失败 (code={rc})"));
+    }
+    let b64 = unsafe { CStr::from_ptr(out.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .to_string();
+    Ok(b64)
+}
+
+pub fn open_local_path(path: &str) -> Result<(), String> {
+    let c_path = CString::new(path).map_err(|e| e.to_string())?;
+    let rc = unsafe { stranger_apple_open_path(c_path.as_ptr()) };
+    if rc != 0 {
+        return Err("打开本地目录失败".into());
+    }
+    Ok(())
+}
+
+#[allow(dead_code)]
+pub fn scan_qr_code() -> Result<String, String> {
+    let mut out = vec![0u8; 4096];
+    let rc = unsafe { stranger_apple_scan_qr(out.as_mut_ptr() as *mut c_char, out.len() as c_int) };
+    if rc == -2 {
+        return Err("未获得相机权限，请在系统设置中允许 Stranger 访问相机".into());
+    }
+    if rc == -4 {
+        return Err("已取消扫码".into());
+    }
+    if rc <= 0 {
+        return Err("当前设备不支持相机扫码，请手动粘贴同步链接".into());
+    }
+    let val = unsafe { CStr::from_ptr(out.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .to_string();
+    Ok(val)
 }

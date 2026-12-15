@@ -1,12 +1,21 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct GeoxUrlConfig {
+    #[serde(default)]
+    pub mmdb: String,
+    #[serde(default)]
+    pub geoip: String,
+    #[serde(default)]
+    pub geosite: String,
+    #[serde(default)]
+    pub asn: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
-    #[serde(default = "default_controller_mode")]
-    pub controller_mode: String, // "local" (PacketTunnel) | "remote"
-    #[serde(default = "default_controller_host")]
-    pub controller_host: String,
     #[serde(default = "default_controller_port")]
     pub controller_port: u16,
     #[serde(default)]
@@ -14,11 +23,37 @@ pub struct AppSettings {
     #[serde(default = "default_mixed_port")]
     pub mixed_port: u16,
     #[serde(default)]
+    pub http_port: u16,
+    #[serde(default)]
+    pub socks_port: u16,
+    #[serde(default)]
+    pub authentication: Vec<String>,
+    #[serde(default)]
     pub allow_lan: bool,
     #[serde(default = "default_true")]
     pub ipv6: bool,
     #[serde(default = "default_true")]
     pub unified_delay: bool,
+    #[serde(default = "default_true")]
+    pub sniffer_enabled: bool,
+    #[serde(default = "default_true")]
+    pub geo_auto_update: bool,
+    #[serde(default = "default_geo_update_interval")]
+    pub geo_update_interval: u32,
+    #[serde(default)]
+    pub geox_url: GeoxUrlConfig,
+    #[serde(default = "default_find_process_mode")]
+    pub find_process_mode: String, // "strict" | "always" | "off"
+    #[serde(default)]
+    pub tun_excluded_routes: Vec<String>,
+    #[serde(default = "default_true")]
+    pub auto_close_connections: bool,
+    #[serde(default)]
+    pub start_minimized: bool,
+    #[serde(default = "default_true")]
+    pub close_to_tray: bool,
+    #[serde(default)]
+    pub traffic_monitor: TrafficMonitorConfig,
     #[serde(default)]
     pub dns_override_enabled: bool,
     #[serde(default)]
@@ -31,10 +66,6 @@ pub struct AppSettings {
     pub log_max_entries: usize,
     #[serde(default = "default_log_max_disk_mb")]
     pub log_max_disk_mb: u32,
-    #[serde(default = "default_true")]
-    pub tun_enabled: bool,
-    #[serde(default = "default_tun_stack")]
-    pub tun_stack: String, // "gvisor" | "mixed" | "system"
     #[serde(default)]
     pub vpn_on_demand: bool,
     #[serde(default = "default_theme")]
@@ -51,40 +82,49 @@ pub struct AppSettings {
     pub active_profile_id: Option<String>,
 }
 
-fn default_controller_mode() -> String { "local".into() }
-fn default_controller_host() -> String { "127.0.0.1".into() }
 fn default_controller_port() -> u16 { 9090 }
 fn default_mixed_port() -> u16 { 7890 }
 fn default_true() -> bool { true }
+fn default_geo_update_interval() -> u32 { 168 }
+fn default_find_process_mode() -> String { "strict".into() }
 fn default_outbound_mode() -> String { "rule".into() }
 fn default_log_level() -> String { "info".into() }
 fn default_log_max_entries() -> usize { 1000 }
 fn default_log_max_disk_mb() -> u32 { 4 }
-fn default_tun_stack() -> String { "gvisor".into() }
 fn default_theme() -> String { "system".into() }
 fn default_language() -> String { "system".into() }
 fn default_core_repo() -> String { "meritozh/stranger-core".into() }
 fn default_test_url() -> String { "https://www.gstatic.com/generate_204".into() }
+fn default_profile_fetch_mode() -> String { "auto".into() }
 
 impl Default for AppSettings {
     fn default() -> Self {
         Self {
-            controller_mode: default_controller_mode(),
-            controller_host: default_controller_host(),
             controller_port: default_controller_port(),
             controller_secret: String::new(),
             mixed_port: default_mixed_port(),
+            http_port: 0,
+            socks_port: 0,
+            authentication: Vec::new(),
             allow_lan: false,
             ipv6: true,
             unified_delay: true,
+            sniffer_enabled: true,
+            geo_auto_update: true,
+            geo_update_interval: default_geo_update_interval(),
+            geox_url: GeoxUrlConfig::default(),
+            find_process_mode: default_find_process_mode(),
+            tun_excluded_routes: Vec::new(),
+            auto_close_connections: true,
+            start_minimized: false,
+            close_to_tray: true,
+            traffic_monitor: TrafficMonitorConfig::default(),
             dns_override_enabled: false,
             dns_override: DnsOverrideConfig::default(),
             outbound_mode: default_outbound_mode(),
             log_level: default_log_level(),
             log_max_entries: default_log_max_entries(),
             log_max_disk_mb: default_log_max_disk_mb(),
-            tun_enabled: true,
-            tun_stack: default_tun_stack(),
             vpn_on_demand: false,
             theme: default_theme(),
             language: default_language(),
@@ -98,21 +138,48 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn controller_base_url(&self) -> String {
-        let host = if self.controller_mode == "remote" {
-            self.controller_host.trim()
-        } else {
-            "127.0.0.1"
-        };
-        let host = if host.is_empty() { "127.0.0.1" } else { host };
-        if host.starts_with("http://") || host.starts_with("https://") {
-            host.trim_end_matches('/').to_string()
-        } else {
-            format!("http://{}:{}", host, self.controller_port)
-        }
+        format!("http://127.0.0.1:{}", self.controller_port)
     }
 
     pub fn local_controller_addr(&self) -> String {
         format!("127.0.0.1:{}", self.controller_port)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrafficMonitorConfig {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub proxy_only: bool,
+    #[serde(default = "default_monitor_window_secs")]
+    pub window_secs: u64,
+    #[serde(default = "default_monitor_threshold_mb")]
+    pub threshold_mb: u64,
+    #[serde(default = "default_monitor_cooldown_mins")]
+    pub cooldown_mins: u64,
+    #[serde(default = "default_true")]
+    pub notify_system: bool,
+    #[serde(default)]
+    pub ignored_keys: Vec<String>,
+}
+
+fn default_monitor_window_secs() -> u64 { 60 }
+fn default_monitor_threshold_mb() -> u64 { 50 }
+fn default_monitor_cooldown_mins() -> u64 { 60 }
+
+impl Default for TrafficMonitorConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            proxy_only: true,
+            window_secs: default_monitor_window_secs(),
+            threshold_mb: default_monitor_threshold_mb(),
+            cooldown_mins: default_monitor_cooldown_mins(),
+            notify_system: true,
+            ignored_keys: Vec::new(),
+        }
     }
 }
 
@@ -177,6 +244,7 @@ impl Default for DnsOverrideConfig {
         }
     }
 }
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubscriptionInfo {
@@ -214,6 +282,16 @@ pub struct ProfileMeta {
     pub rule_provider_count: usize,
     #[serde(default)]
     pub rule_count: usize,
+    /// Auto-update interval in hours (0 = manual only)
+    #[serde(default)]
+    pub update_interval_hours: u32,
+    /// "auto" | "direct" | "proxy"
+    #[serde(default = "default_profile_fetch_mode")]
+    pub fetch_mode: String,
+    #[serde(default)]
+    pub user_agent: String,
+    #[serde(default)]
+    pub allow_insecure: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -234,10 +312,8 @@ pub struct CoreStatus {
     pub controller_reachable: bool,
     pub core_version: Option<String>,
     pub platform: String,
-    pub tun_enabled: bool,
     pub vpn_on_demand: bool,
     pub controller_url: String,
-    pub controller_mode: String,
     pub mode: String,
     pub vpn_status: String,
     pub data_dir: String,
@@ -272,6 +348,10 @@ pub struct TelemetrySnapshot {
     pub active_connections: usize,
     pub history: Vec<TrafficPoint>,
     pub logs: Vec<LogEntry>,
+    #[serde(default)]
+    pub traffic_alert_count: usize,
+    #[serde(default)]
+    pub latest_alert_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

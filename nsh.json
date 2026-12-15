@@ -3,6 +3,9 @@
   "id": "io.augite.stranger",
   "version": "1.0.0",
   "build": 1,
+  "updater": {
+    "github": "meritozh/stranger"
+  },
   "icon": "apple/build/app-icon.png",
   "theme": "theme.json",
   "dependencies": {
@@ -37,7 +40,8 @@
   "ios": {
     "infoPlist": {
       "StrangerAppGroup": "group.io.augite.stranger",
-      "NSLocalNetworkUsageDescription": "Stranger 需要访问局域网以连接本地或局域网内的代理控制器。"
+      "NSLocalNetworkUsageDescription": "Stranger 需要访问局域网以连接本地控制器或接收来自 macOS 的配置同步。",
+      "NSCameraUsageDescription": "Stranger 需要使用相机扫描来自 macOS 端的局域网配置同步二维码。"
     },
     "entitlements": {
       "com.apple.security.application-groups": ["group.io.augite.stranger"],

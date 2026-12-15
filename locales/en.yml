@@ -66,6 +66,10 @@ tray:
   modeRule: Rule Mode
   modeGlobal: Global Mode
   modeDirect: Direct Mode
+  showWindow: Show Main Window
+  proxyGroups: Switch Proxy Group
+  copyTerminalProxy: Copy Terminal Proxy Env
+  flushFakeIp: Flush Fake-IP Cache
   quit: Quit Stranger
   summaryStopped: Stopped
   summaryRunning: "Running · %{mode}"
@@ -126,6 +130,19 @@ toast:
   ipCheckFailed: "IP check failed: %{err}"
   dnsQueryFailed: "DNS query failed (ensure core is running): %{err}"
   probeFailed: "Connectivity test failed: %{err}"
+  terminalProxyCopied: Copied terminal proxy environment variables
+  fakeIpFlushed: Fake-IP cache flushed
+  dnsCacheFlushed: DNS cache flushed
+  profilesAllUpdated: "Updated %{updated} subscriptions"
+  profilesAllUpdatedPartial: "Updated %{updated} subscriptions (%{failed} failed)"
+  profileOptionsSaved: Subscription update options saved
+  localFileImported: "Imported local file: %{name}"
+  diagCopied: Copied sanitized diagnostic report to clipboard
+  lanSyncPulled: "Synced %{profiles} profiles & %{overrides} patches"
+  updateUpToDate: You are on the latest version
+  updateCheckFailed: "Update check failed: %{err}"
+  updateDownloadFailed: "Update download failed: %{err}"
+  updateInstallOnQuit: Update will install when Stranger quits
 
 dashboard:
   heroActive: Network Protected
@@ -224,6 +241,24 @@ profiles:
   findNext: Next
   importModalTitle: Import Subscription URL
   importModalSub: Compatible with Clash, mihomo, and Stash YAML subscriptions
+  importFile: Import YAML File
+  updateAll: Update All
+  editSubOptions: Update Options
+  subOptionsTitle: Subscription Fetch & Auto-Update
+  subOptionsSub: Configure periodic auto-update, fetch route, custom User-Agent, and TLS verification
+  updateIntervalLabel: Auto-Update Interval
+  intervalOff: Manual Only
+  intervalHours: "Every %{hours}h"
+  intervalDays: "Every %{days}d"
+  fetchModeLabel: Fetch Route
+  fetchModeAuto: Auto (Direct first, fallback to Proxy)
+  fetchModeDirect: Direct Only
+  fetchModeProxy: Via Local Proxy
+  userAgentLabel: Custom User-Agent (Optional)
+  userAgentPlaceholder: Blank defaults to mihomo/1.19.34
+  allowInsecureTitle: Ignore Invalid TLS Certificate
+  allowInsecureDesc: Only enable if the subscription server uses a self-signed or expired certificate
+  subMetaAuto: "Auto every %{hours}h"
   subUrlLabel: Subscription URL *
   subUrlPlaceholder: https://example.com/subscribe?token=...
   remarkLabel: Name (Optional)
@@ -321,6 +356,11 @@ rules:
   ruleItemsCount: "%{count} rules"
 
 toolbox:
+  cacheTitle: Core Cache Maintenance
+  cacheSub: Clear mihomo Fake-IP or DNS caches when switching networks or troubleshooting resolution
+  flushFakeIp: Flush Fake-IP Cache
+  flushDns: Flush DNS Cache
+  copyTerminalProxy: Copy Terminal Proxy Env
   ipTitle: Outbound IP & Geo Check
   ipSub: Compare direct and proxied egress IP addresses to verify routing
   ipAction: Check Now
@@ -337,12 +377,9 @@ toolbox:
   probeAction: Run Test
 
 settings:
-  coreTitle: Core & Controller
-  coreSub: Core is embedded in the Network Extension; remote controller mode is also supported
-  runMode: Run Mode
-  modeLocal: Local Network Extension
-  modeRemote: Remote Controller
-  ctrlHost: Controller Host
+  coreTitle: Network Extension & Local Controller
+  coreSub: Proxy core runs exclusively inside Apple Network Extension (PacketTunnel) with a local loopback controller
+
   ctrlPort: Controller Port
   ctrlSecret: Controller Secret (Optional)
   ctrlSecretPlaceholder: Leave blank if none
@@ -361,6 +398,35 @@ settings:
   ipv6Desc: Allow IPv6 traffic routing and AAAA record resolution
   unifiedDelayTitle: Unified Delay
   unifiedDelayDesc: Remove protocol handshake variance during latency tests for fairer comparison
+  snifferTitle: Domain Sniffer
+  snifferDesc: Enable TLS / HTTP / QUIC domain sniffing by default to recover hostnames from raw IP traffic for better routing and streaming detection
+  geoAutoUpdateTitle: GeoIP / GeoSite Auto Update
+  geoAutoUpdateDesc: Periodically refresh GeoIP and GeoSite databases (defaults to MetaCubeX/meta-rules-dat, preserves custom geox-url)
+  geoUpdateNow: Update Now
+  geoUpdateIntervalLabel: Geo Database Update Interval
+  geoInterval24h: Daily (24h)
+  geoInterval72h: Every 3 Days (72h)
+  geoInterval168h: Weekly (7d)
+  geoInterval720h: Monthly (30d)
+  geoUpdatedToast: GeoIP / GeoSite databases updated
+  geoUpdateFailedToast: "Failed to update Geo databases: %{err}"
+  trafficMonitorTitle: Streaming & Traffic Anomaly Monitor
+  trafficMonitorSub: Detect misrouted streaming services or sustained heavy traffic so you can refine rules in time
+  monitorEnabledTitle: Enable Anomaly Monitoring
+  monitorEnabledDesc: Continuously monitor per-service and per-host throughput over a rolling time window
+  monitorProxyOnlyTitle: Monitor Proxied Traffic Only
+  monitorProxyOnlyDesc: Ignore direct high-volume traffic and focus on unexpected proxy or fallback consumption
+  monitorNotifyTitle: System Notifications
+  monitorNotifyDesc: Send a system notification when sustained anomalous traffic or streaming misrouting is detected
+  monitorWindowLabel: Rolling Window
+  monitorWindowOpt: "%{secs}s"
+  monitorThresholdLabel: Trigger Threshold
+  monitorThresholdOpt: "%{mb} MB"
+  monitorCooldownLabel: Alert Cooldown
+  monitorCooldownOpt: "%{mins} min"
+  monitorIgnoredTitle: Ignored Targets
+  monitorIgnoredEmpty: No ignored targets yet. You can silence normal heavy-traffic services from alert cards.
+  monitorUnignore: Restore
   dnsOverrideTitle: DNS Override
   dnsOverrideDesc: "Override core DNS (%{mode} · %{ns} primary / %{fb} fallback)"
   dnsConfigure: Configure DNS
@@ -395,35 +461,128 @@ settings:
   logMaxDiskLabel: Rotating Disk Cap
   logDiskOpt: "%{mb} MB"
   aboutTitle: Stranger 1.0.0 · Native Network Utility
-  aboutDesc: "Powered by Apple Network Extension & mihomo core · CI repo: github.com/%{repo}"
+  aboutDesc: "Powered by Apple Network Extension & mihomo core · Core repo: github.com/%{repo}"
+  desktopTitle: Desktop & Menu Bar
+  desktopSub: Control macOS launch at login and window close behavior
+  launchAtLoginTitle: Launch at Login
+  launchAtLoginDesc: Automatically start Stranger when you sign in to macOS
+  startMinimizedTitle: Start Minimized to Menu Bar
+  startMinimizedDesc: Keep the main window hidden on startup and run in the menu bar
+  closeToTrayTitle: Hide to Menu Bar on Close
+  closeToTrayDesc: Closing the window hides it instead of quitting; click the tray icon to reopen
+  autoCloseConnsTitle: Auto-Close Connections on Node Switch
+  autoCloseConnsDesc: Close active connections in the group immediately after selecting a new proxy node
+  advancedKernelTitle: Ports & Advanced Core Options
+  advancedKernelSub: Dedicated ports, authentication, process matching, custom GeoX mirrors, and TUN excluded routes
+  httpPortLabel: Dedicated HTTP Port (0=Off)
+  socksPortLabel: Dedicated SOCKS5 Port (0=Off)
+  authLabel: Proxy Authentication (user:pass, comma or newline separated)
+  authPlaceholder: "e.g. admin:secret (blank = no auth)"
+  findProcessModeLabel: Find Process Mode
+  findProcessStrict: Strict (Recommended)
+  findProcessAlways: Always
+  findProcessOff: Off
+  tunExcludedLabel: Extra TUN Excluded CIDRs (comma-separated)
+  tunExcludedPlaceholder: "e.g. 100.64.0.0/10, 172.30.0.0/16"
+  geoxTitle: Custom GeoX URLs (optional, blank uses default)
+  geoxMmdbLabel: MMDB URL
+  geoxGeoipLabel: GeoIP.dat URL
+  geoxGeositeLabel: GeoSite.dat URL
+  geoxAsnLabel: ASN URL
+  saveAdvancedKernel: Save Advanced Core Options
+  lanSyncTitle: LAN QR Sync (macOS → iOS)
+  lanSyncSub: Sync profiles, overrides, and settings directly over local Wi-Fi without iCloud or cloud servers
+  lanSyncStartBtn: Show Sync QR Code
+  lanSyncStopBtn: Stop Sharing
+  lanSyncScanBtn: Scan QR from macOS
+  lanSyncManualBtn: Paste Sync URL
+  lanSyncModalTitle: LAN Sync QR Code
+  lanSyncModalSub: Open Stranger on iOS → Settings → LAN QR Sync and scan this code (valid for 5 min)
+  lanSyncIncludeProfiles: Include all profiles & subscriptions
+  lanSyncIncludeOverrides: Include all custom YAML patches
+  lanSyncIncludeSettings: Include DNS / Sniffer / Geo / Monitor settings
+  lanSyncCopyUrl: Copy Sync URL
+  lanSyncUrlCopied: Copied LAN sync URL
+  lanSyncServed: "Synced to iOS %{count} time(s)"
+  lanSyncWaiting: "Waiting for iOS over LAN (%{ip}:%{port})…"
+  lanSyncPullModalTitle: Receive LAN Sync from macOS
+  lanSyncPullModalSub: Scan the QR code shown on macOS or paste the LAN sync URL below
+  lanSyncUrlInputLabel: Sync URL
+  lanSyncUrlPlaceholder: "http://192.168.x.x:xxxxx/sync?token=..."
+  lanSyncPullConfirm: Sync & Import Now
+  diagTitle: Diagnostics & App Updates
+  diagSub: Open local data folders, export a sanitized diagnostic report, or check for app updates
+  openConfigDir: Open Config Folder
+  openLogsDir: Open Logs Folder
+  exportDiag: Copy Diagnostic Report
+  checkUpdate: Check for Updates
+  updateFoundTitle: "Update Available: v%{version}"
+  updateDownloadInstall: Download & Restart
+  updateInstallQuitBtn: Install on Quit
+  updateOpenLink: Open Download Page
+  updateDownloading: "Downloading update %{pct}%…"
 traffic:
   range1d: 24h
   range3d: 3 Days
   range7d: 7 Days
+  byService: By Service
   byHost: By Host
   byProcess: By Process
-  searchPlaceholder: Search host or process…
-  searchPlaceholderHostOnly: Search host or domain…
+  filterAll: All
+  filterStreaming: Streaming
+  filterProxied: Proxied
+  filterMatchProxy: MATCH Proxy
+  searchPlaceholder: Search service, host, rule, or process…
+  searchPlaceholderHostOnly: Search service, host, or rule…
   clearStats: Clear Stats
   summaryTotal: Total Traffic
   summaryDownload: Total Download
   summaryUpload: Total Upload
+  summaryProxy: Proxied
+  summaryStreaming: Streaming
+  summaryMatchProxy: "MATCH proxy %{bytes}"
   summaryConnections: "%{count} connections"
   colRank: "#"
+  colService: Service
   colHost: Host
   colProcess: Process
+  colCategory: Tag
   colTotal: Total
+  colProxy: Proxy %
+  colRule: Matched Rule
   colDownload: Download
   colUpload: Upload
   colShare: Share
   colConnections: Conns
+  tagStreaming: Streaming
+  tagStreamingOverseas: Overseas Streaming
+  tagStreamingDomestic: Domestic Streaming
+  tagSuspectedStreaming: Suspected Stream
   emptyTitle: No Traffic Statistics Yet
-  emptyDesc: Once the proxy handles traffic, Stranger records hourly upload and download consumption per host and process for the last 7 days so you can spot anomalies and refine rules.
-  emptyDescHostOnly: Once the proxy handles traffic, Stranger records hourly upload and download consumption per host for the last 7 days so you can spot anomalies and refine rules.
+  emptyDesc: Once the proxy handles traffic, Stranger records hourly consumption per service, host, and process for the last 7 days, automatically identifying streaming services and routing anomalies.
+  emptyDescHostOnly: Once the proxy handles traffic, Stranger records hourly consumption per service and host for the last 7 days, automatically identifying streaming services and routing anomalies.
   copyRuleDirect: Copy Direct Rule
   copyRuleReject: Copy Reject Rule
+  applyRuleDirect: Add DIRECT Rule
+  applyRuleReject: Add REJECT Rule
+  applyRuleSuggested: Apply Suggested Rule
   ruleCopied: "Copied rule: %{rule}"
+  ruleApplied: "Added prepend rule and reloaded: %{rule}"
+  ruleApplyFailed: "Failed to apply rule: %{err}"
   statsCleared: Traffic statistics cleared
+  alertsTitle: "Rule Suggestions (%{count})"
+  alertsSub: Sustained heavy traffic or streaming misrouting detected; review and adjust rules
+  alertsClearAll: Dismiss All
+  alertKindDomesticStreaming: Domestic Streaming via Proxy
+  alertKindOverseasStreamingMatch: Overseas Streaming on Fallback Rule
+  alertKindMatchProxy: Heavy Traffic on MATCH Fallback
+  alertKindSustainedHigh: Sustained Heavy Traffic
+  alertWindowMeta: "%{bytes} in %{secs}s (avg %{speed}) · %{rule} → %{policy}"
+  alertIgnoreForever: Never Remind
+  alertDismiss: Dismiss
+  alertIgnoredToast: "Silenced alerts for %{target}"
+  alertUnignoredToast: "Restored alerts for %{target}"
+  notifyTitle: Traffic Rule Alert
 
 contextMenu:
   addRuleDomainSuffix: Add Rule by Domain Suffix…

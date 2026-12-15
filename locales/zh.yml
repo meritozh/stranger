@@ -66,6 +66,10 @@ tray:
   modeRule: 规则模式
   modeGlobal: 全局模式
   modeDirect: 直连模式
+  showWindow: 显示主窗口
+  proxyGroups: 策略组切换
+  copyTerminalProxy: 复制终端代理命令
+  flushFakeIp: 清空 Fake-IP 缓存
   quit: 退出 Stranger
   summaryStopped: 未运行
   summaryRunning: "运行中 · %{mode}"
@@ -126,6 +130,19 @@ toast:
   ipCheckFailed: "出口 IP 检测失败：%{err}"
   dnsQueryFailed: "DNS 查询失败（请确认核心已启动）：%{err}"
   probeFailed: "连通性检测失败：%{err}"
+  terminalProxyCopied: 已复制终端代理环境变量
+  fakeIpFlushed: 已清空 Fake-IP 缓存
+  dnsCacheFlushed: 已清空 DNS 缓存
+  profilesAllUpdated: "已更新 %{updated} 个订阅"
+  profilesAllUpdatedPartial: "已更新 %{updated} 个订阅，%{failed} 个失败"
+  profileOptionsSaved: 订阅更新选项已保存
+  localFileImported: "已导入本地文件：%{name}"
+  diagCopied: 已复制脱敏诊断报告到剪贴板
+  lanSyncPulled: "同步成功：导入 %{profiles} 个配置、%{overrides} 个补丁"
+  updateUpToDate: 当前已是最新版本
+  updateCheckFailed: "检查更新失败：%{err}"
+  updateDownloadFailed: "下载更新失败：%{err}"
+  updateInstallOnQuit: 更新将在退出应用时自动安装
 
 dashboard:
   heroActive: 已接管系统网络
@@ -224,6 +241,24 @@ profiles:
   findNext: 下一个
   importModalTitle: 从链接导入订阅
   importModalSub: 兼容标准 Clash、mihomo 与 Stash YAML 订阅链接
+  importFile: 导入本地文件
+  updateAll: 全部更新
+  editSubOptions: 更新设置
+  subOptionsTitle: 订阅拉取与定时更新设置
+  subOptionsSub: 为该订阅配置定时自动更新、拉取通道、自定义 UA 与 TLS 校验
+  updateIntervalLabel: 定时自动更新
+  intervalOff: 仅手动更新
+  intervalHours: "每 %{hours} 小时"
+  intervalDays: "每 %{days} 天"
+  fetchModeLabel: 拉取方式
+  fetchModeAuto: 智能（直连优先，失败走代理）
+  fetchModeDirect: 强制直连
+  fetchModeProxy: 通过本机代理拉取
+  userAgentLabel: 自定义 User-Agent（可选）
+  userAgentPlaceholder: 留空默认 mihomo/1.19.34
+  allowInsecureTitle: 忽略无效 TLS 证书
+  allowInsecureDesc: 仅当订阅服务器使用自签名或过期证书时开启
+  subMetaAuto: "每 %{hours}h 自动更新"
   subUrlLabel: 订阅链接 *
   subUrlPlaceholder: https://example.com/subscribe?token=...
   remarkLabel: 备注名称（可选）
@@ -321,6 +356,11 @@ rules:
   ruleItemsCount: "%{count} 条"
 
 toolbox:
+  cacheTitle: 内核缓存维护
+  cacheSub: 切换网络或遇到域名解析错乱时，可一键清理 Mihomo 缓存
+  flushFakeIp: 清空 Fake-IP 缓存
+  flushDns: 清空 DNS 缓存
+  copyTerminalProxy: 复制终端代理命令
   ipTitle: 出口 IP 与归属地检测
   ipSub: 同时探测本机直连 IP 与代理出口 IP，验证分流是否生效
   ipAction: 开始检测
@@ -337,12 +377,9 @@ toolbox:
   probeAction: 一键测速
 
 settings:
-  coreTitle: 代理核心与控制器
-  coreSub: 内核已内置在系统网络扩展中，同时支持切换至远程控制器模式
-  runMode: 运行模式
-  modeLocal: 本机网络扩展
-  modeRemote: 远程控制器
-  ctrlHost: 控制器主机
+  coreTitle: 网络扩展与本地控制器
+  coreSub: 代理核心运行在 Apple Network Extension (PacketTunnel) 中，本地回环控制器用于实时管理
+
   ctrlPort: 控制器端口
   ctrlSecret: 控制器密钥（可选）
   ctrlSecretPlaceholder: 留空表示无密钥
@@ -361,6 +398,35 @@ settings:
   ipv6Desc: 允许内核处理与转发 IPv6 流量及 AAAA 记录解析
   unifiedDelayTitle: 统一延迟
   unifiedDelayDesc: 测速时剔除协议握手差异，客观比较各协议节点的真实响应延迟
+  snifferTitle: 域名嗅探（Sniffer）
+  snifferDesc: 默认开启 TLS / HTTP / QUIC 域名嗅探，还原纯 IP 连接的真实域名，提升分流与流媒体识别准确率
+  geoAutoUpdateTitle: GeoIP / GeoSite 自动更新
+  geoAutoUpdateDesc: 定期自动更新地理 IP 与域名数据库（默认源自 MetaCubeX/meta-rules-dat，保留自定义 geox-url）
+  geoUpdateNow: 立即更新
+  geoUpdateIntervalLabel: Geo 数据库更新周期
+  geoInterval24h: 每天（24 小时）
+  geoInterval72h: 每 3 天（72 小时）
+  geoInterval168h: 每周（7 天）
+  geoInterval720h: 每月（30 天）
+  geoUpdatedToast: GeoIP / GeoSite 数据库已更新
+  geoUpdateFailedToast: "更新 Geo 数据库失败：%{err}"
+  trafficMonitorTitle: 异常流量与流媒体监控
+  trafficMonitorSub: 检测流媒体错走规则或连续异常大流量，及时提醒调整分流规则
+  monitorEnabledTitle: 启用连续大流量监控
+  monitorEnabledDesc: 按滑动时间窗持续监测各服务与主机的流量消耗与命中规则
+  monitorProxyOnlyTitle: 仅监控走代理流量
+  monitorProxyOnlyDesc: 忽略直连大流量，聚焦误走代理或兜底规则的流量异常
+  monitorNotifyTitle: 系统通知提醒
+  monitorNotifyDesc: 检测到规则异常或持续大流量时发送系统通知
+  monitorWindowLabel: 连续监测窗口
+  monitorWindowOpt: "%{secs} 秒"
+  monitorThresholdLabel: 触发流量阈值
+  monitorThresholdOpt: "%{mb} MB"
+  monitorCooldownLabel: 同类提醒冷却
+  monitorCooldownOpt: "%{mins} 分钟"
+  monitorIgnoredTitle: 已忽略提醒列表
+  monitorIgnoredEmpty: 暂无忽略项，可在流量异常提醒卡片中将正常大流量服务加入白名单
+  monitorUnignore: 恢复提醒
   dnsOverrideTitle: DNS 覆写
   dnsOverrideDesc: "启用自定义 DNS（%{mode} · %{ns} 个主上游 / %{fb} 个备用上游）"
   dnsConfigure: 配置 DNS
@@ -395,35 +461,128 @@ settings:
   logMaxDiskLabel: 磁盘轮转上限
   logDiskOpt: "%{mb} MB"
   aboutTitle: Stranger 1.0.0 · 原生网络工具
-  aboutDesc: "基于系统网络扩展与 mihomo 核心构建 · 自动同步仓库：github.com/%{repo}"
+  aboutDesc: "基于 Apple Network Extension 与 mihomo 核心构建 · 核心仓库：github.com/%{repo}"
+  desktopTitle: 桌面行为与菜单栏
+  desktopSub: 控制 macOS 开机启动与窗口关闭行为
+  launchAtLoginTitle: 开机自动启动
+  launchAtLoginDesc: 登录 macOS 时自动启动 Stranger
+  startMinimizedTitle: 静默启动到菜单栏
+  startMinimizedDesc: 启动后不主动弹出主窗口，仅驻留在顶部菜单栏
+  closeToTrayTitle: 关闭窗口时隐藏到菜单栏
+  closeToTrayDesc: 点击窗口关闭按钮时保持后台运行，点击菜单栏图标可重新唤出
+  autoCloseConnsTitle: 切换节点时自动断开旧连接
+  autoCloseConnsDesc: 在策略组切换代理节点后立即断开该分组下的存量连接，避免继续走旧节点
+  advancedKernelTitle: 端口与内核进阶参数
+  advancedKernelSub: 独立端口、代理鉴权、进程匹配模式、自定义 GeoX 镜像源与 TUN 排除路由
+  httpPortLabel: 独立 HTTP 端口（0=关闭）
+  socksPortLabel: 独立 SOCKS5 端口（0=关闭）
+  authLabel: 代理鉴权（user:pass，每行或逗号分隔）
+  authPlaceholder: "例：admin:secret（留空表示免密）"
+  findProcessModeLabel: 进程匹配模式
+  findProcessStrict: 严格（Strict，推荐）
+  findProcessAlways: 始终匹配（Always）
+  findProcessOff: 关闭（Off）
+  tunExcludedLabel: TUN 额外排除网段（CIDR，逗号分隔）
+  tunExcludedPlaceholder: "例：100.64.0.0/10, 172.30.0.0/16"
+  geoxTitle: 自定义 GeoX 数据库源（可选，留空使用默认源）
+  geoxMmdbLabel: MMDB 地址
+  geoxGeoipLabel: GeoIP.dat 地址
+  geoxGeositeLabel: GeoSite.dat 地址
+  geoxAsnLabel: ASN 地址
+  saveAdvancedKernel: 保存内核进阶参数
+  lanSyncTitle: 局域网扫码同步（macOS → iOS）
+  lanSyncSub: 同一 Wi-Fi 下直接点对点同步配置与覆写，无需 iCloud 或任何第三方云服务
+  lanSyncStartBtn: 生成同步二维码
+  lanSyncStopBtn: 停止共享
+  lanSyncScanBtn: 扫码同步（从 macOS 接收）
+  lanSyncManualBtn: 粘贴同步链接
+  lanSyncModalTitle: 局域网同步二维码
+  lanSyncModalSub: 请在 iOS 端「设置 → 局域网扫码同步」扫描下方二维码（5 分钟内有效）
+  lanSyncIncludeProfiles: 包含全部订阅与本地配置
+  lanSyncIncludeOverrides: 包含全部自定义 YAML 补丁
+  lanSyncIncludeSettings: 包含 DNS / Sniffer / Geo / 监控等设置
+  lanSyncCopyUrl: 复制同步链接
+  lanSyncUrlCopied: 已复制局域网同步链接
+  lanSyncServed: "iOS 已成功同步 %{count} 次"
+  lanSyncWaiting: "等待 iOS 扫码连接（%{ip}:%{port}）…"
+  lanSyncPullModalTitle: 从 macOS 接收局域网同步
+  lanSyncPullModalSub: 扫描 macOS 生成的二维码，或直接粘贴局域网同步链接
+  lanSyncUrlInputLabel: 同步链接
+  lanSyncUrlPlaceholder: "http://192.168.x.x:xxxxx/sync?token=..."
+  lanSyncPullConfirm: 立即同步导入
+  diagTitle: 排障与版本更新
+  diagSub: 快速定位本地配置、导出脱敏诊断信息或检查应用新版本
+  openConfigDir: 打开配置目录
+  openLogsDir: 打开日志目录
+  exportDiag: 复制脱敏诊断报告
+  checkUpdate: 检查更新
+  updateFoundTitle: "发现新版本 v%{version}"
+  updateDownloadInstall: 下载并重启安装
+  updateInstallQuitBtn: 退出时安装
+  updateOpenLink: 前往下载页
+  updateDownloading: "正在下载更新 %{pct}%…"
 traffic:
   range1d: 最近 1 天
   range3d: 最近 3 天
   range7d: 最近 7 天
+  byService: 按服务
   byHost: 按主机
   byProcess: 按进程
-  searchPlaceholder: 搜索主机或进程…
-  searchPlaceholderHostOnly: 搜索主机或域名…
+  filterAll: 全部
+  filterStreaming: 流媒体
+  filterProxied: 走代理
+  filterMatchProxy: MATCH 代理
+  searchPlaceholder: 搜索服务、主机、规则或进程…
+  searchPlaceholderHostOnly: 搜索服务、主机或规则…
   clearStats: 清空统计
   summaryTotal: 区间总流量
   summaryDownload: 区间总下载
   summaryUpload: 区间总上传
+  summaryProxy: 代理流量
+  summaryStreaming: 流媒体流量
+  summaryMatchProxy: "MATCH 代理 %{bytes}"
   summaryConnections: "共 %{count} 次连接"
   colRank: 排名
+  colService: 服务
   colHost: 主机
   colProcess: 进程
+  colCategory: 标签
   colTotal: 总流量
+  colProxy: 代理占比
+  colRule: 命中规则
   colDownload: 下载
   colUpload: 上传
   colShare: 占比
   colConnections: 连接数
+  tagStreaming: 流媒体
+  tagStreamingOverseas: 海外流媒体
+  tagStreamingDomestic: 国内流媒体
+  tagSuspectedStreaming: 疑似流媒体
   emptyTitle: 暂无流量统计数据
-  emptyDesc: 启动代理产生网络流量后，系统将按小时自动记录最近 7 天每个主机与进程的上传下载消耗，助您发现异常流量并优化分流规则。
-  emptyDescHostOnly: 启动代理产生网络流量后，系统将按小时自动记录最近 7 天每个主机的上传下载消耗，助您发现异常流量并优化分流规则。
+  emptyDesc: 启动代理产生网络流量后，系统将按小时自动记录最近 7 天各服务、主机与进程的上传下载与代理消耗，自动识别流媒体与异常流量。
+  emptyDescHostOnly: 启动代理产生网络流量后，系统将按小时自动记录最近 7 天各服务与主机的上传下载与代理消耗，自动识别流媒体与异常流量。
   copyRuleDirect: 复制直连规则
   copyRuleReject: 复制拦截规则
+  applyRuleDirect: 一键直连
+  applyRuleReject: 一键拦截
+  applyRuleSuggested: 一键应用建议规则
   ruleCopied: "已复制规则：%{rule}"
+  ruleApplied: "已添加前置规则并重载：%{rule}"
+  ruleApplyFailed: "应用规则失败：%{err}"
   statsCleared: 已清空流量统计
+  alertsTitle: "规则调整建议 (%{count})"
+  alertsSub: 检测到连续大流量或流媒体规则异常，建议检查并优化分流
+  alertsClearAll: 全部忽略
+  alertKindDomesticStreaming: 国内流媒体走代理
+  alertKindOverseasStreamingMatch: 海外流媒体命中兜底规则
+  alertKindMatchProxy: MATCH 兜底规则持续大流量
+  alertKindSustainedHigh: 连续异常大流量
+  alertWindowMeta: "%{secs} 秒内消耗 %{bytes}（均速 %{speed}）· 规则 %{rule} → %{policy}"
+  alertIgnoreForever: 不再提醒
+  alertDismiss: 忽略本次
+  alertIgnoredToast: "已将 %{target} 加入不再提醒列表"
+  alertUnignoredToast: "已恢复 %{target} 的异常提醒"
+  notifyTitle: 检测到流量规则异常
 
 contextMenu:
   addRuleDomainSuffix: 按域名后缀添加规则…

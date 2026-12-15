@@ -1,31 +1,129 @@
 import { Clipboard, Text, View } from "nsh";
 import { DataTable } from "nsh/base";
 import { t } from "nsh/i18n";
-import { formatBytes } from "../../api/native";
+import { formatBytes, formatSpeed } from "../../api/native";
 import {
   createTrafficController,
+  formatItemRuleSummary,
+  formatServiceTag,
   type GroupBy,
   type RangeOption,
   type TrafficTableRow,
 } from "../../features/traffic";
-import { showToast, supportsProcessRouting } from "../../store/appStore";
+import {
+  alertKindLabel,
+  applyTrafficRule,
+  dismissTrafficAlert,
+  ignoreTrafficAlertKey,
+  showToast,
+  supportsProcessRouting,
+} from "../../store/appStore";
+import type { TrafficAlertItem, TrafficFilter } from "../../types";
 import {
   ActionButton,
   type ContextMenuEntry,
   EmptyState,
+  Icon,
   MetricTile,
   openTableContextMenu,
   SegmentedControl,
+  StatusPill,
   TextField,
 } from "../../ui";
+
+function DesktopAlertsPanel(props: { alerts: () => TrafficAlertItem[] }) {
+  return (
+    <If when={props.alerts().length > 0}>
+      <View class="px-6 py-3 gap-2.5 border-b border-border bg-warning/8">
+        <View class="flex-row items-center justify-between gap-2">
+          <View class="flex-row items-center gap-2">
+            <Icon name="bolt" size={14} tone="warning" />
+            <Text class="text-xs font-semibold text-foreground">
+              {t("traffic.alertsTitle", { count: props.alerts().length })}
+            </Text>
+            <Text class="text-xs text-muted-foreground">{t("traffic.alertsSub")}</Text>
+          </View>
+          <ActionButton
+            label={t("traffic.alertsClearAll")}
+            size="sm"
+            onPress={() => void dismissTrafficAlert({ all: true })}
+          />
+        </View>
+
+        <View class="gap-2">
+          <Each of={props.alerts().slice(0, 3)} key={(a) => a.id}>
+            {(alert) => (
+              <View class="rounded-(--radius) border border-warning/35 bg-card px-3.5 py-2.5 flex-row items-center justify-between gap-3 flex-wrap">
+                <View class="flex-1 min-w-[260px] gap-1">
+                  <View class="flex-row items-center gap-2 flex-wrap">
+                    <StatusPill
+                      label={alertKindLabel(alert().kind)}
+                      tone={alert().severity === "high" ? "destructive" : "warning"}
+                    />
+                    <Text class="text-[13px] font-semibold text-foreground">
+                      {alert().titleTarget}
+                    </Text>
+                    <If when={alert().serviceCategory === "streaming"}>
+                      <StatusPill label={t("traffic.tagStreaming")} tone="primary" />
+                    </If>
+                    <If when={alert().suspectedStreaming}>
+                      <StatusPill label={t("traffic.tagSuspectedStreaming")} tone="neutral" />
+                    </If>
+                  </View>
+                  <Text class="text-xs text-muted-foreground tabular-nums">
+                    {t("traffic.alertWindowMeta", {
+                      secs: alert().windowSecs,
+                      bytes: formatBytes(alert().windowBytes),
+                      speed: formatSpeed(alert().avgBps),
+                      rule: alert().rule || "MATCH",
+                      policy: alert().policy || "DIRECT",
+                    })}
+                  </Text>
+                  <Text class="text-[11px] font-mono text-primary">{alert().suggestedRule}</Text>
+                </View>
+
+                <View class="flex-row items-center gap-1.5 flex-wrap">
+                  <ActionButton
+                    label={t("traffic.applyRuleSuggested")}
+                    variant="primary"
+                    size="sm"
+                    onPress={() => void applyTrafficRule(alert().suggestedRule, alert().id)}
+                  />
+                  <ActionButton
+                    label={t("traffic.alertIgnoreForever")}
+                    size="sm"
+                    onPress={() =>
+                      void ignoreTrafficAlertKey(alert().entityKey, alert().titleTarget)
+                    }
+                  />
+                  <ActionButton
+                    label={t("traffic.alertDismiss")}
+                    size="sm"
+                    onPress={() => void dismissTrafficAlert({ id: alert().id })}
+                  />
+                </View>
+              </View>
+            )}
+          </Each>
+        </View>
+      </View>
+    </If>
+  );
+}
 
 export function TrafficPage() {
   const ctrl = createTrafficController();
 
+  const proxyShareLabel = () => {
+    const r = ctrl.report();
+    if (r.totalBytes <= 0) return "0%";
+    return `${((r.proxyBytes * 100) / r.totalBytes).toFixed(1)}%`;
+  };
+
   return (
     <View class="flex-1 min-h-0 border-t border-border">
       <View class="min-h-12 py-2 px-6 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border">
-        <View class="flex-row items-center gap-2.5 flex-wrap">
+        <View class="flex-row items-center gap-2 flex-wrap">
           <SegmentedControl<RangeOption>
             compact
             options={[
@@ -40,20 +138,41 @@ export function TrafficPage() {
             }}
           />
 
-          <If when={supportsProcessRouting}>
-            <SegmentedControl<GroupBy>
-              compact
-              options={[
-                { value: "host", label: t("traffic.byHost") },
-                { value: "process", label: t("traffic.byProcess") },
-              ]}
-              value={ctrl.groupBy}
-              onChange={(v) => {
-                ctrl.selectedName.set(null);
-                ctrl.groupBy.set(v);
-              }}
-            />
-          </If>
+          <SegmentedControl<GroupBy>
+            compact
+            options={
+              supportsProcessRouting
+                ? [
+                    { value: "service", label: t("traffic.byService") },
+                    { value: "host", label: t("traffic.byHost") },
+                    { value: "process", label: t("traffic.byProcess") },
+                  ]
+                : [
+                    { value: "service", label: t("traffic.byService") },
+                    { value: "host", label: t("traffic.byHost") },
+                  ]
+            }
+            value={ctrl.groupBy}
+            onChange={(v) => {
+              ctrl.selectedName.set(null);
+              ctrl.groupBy.set(v);
+            }}
+          />
+
+          <SegmentedControl<TrafficFilter>
+            compact
+            options={[
+              { value: "all", label: t("traffic.filterAll") },
+              { value: "streaming", label: t("traffic.filterStreaming") },
+              { value: "proxied", label: t("traffic.filterProxied") },
+              { value: "match_proxy", label: t("traffic.filterMatchProxy") },
+            ]}
+            value={ctrl.filter}
+            onChange={(v) => {
+              ctrl.selectedName.set(null);
+              ctrl.filter.set(v);
+            }}
+          />
         </View>
 
         <View class="flex-row items-center gap-2 flex-1 justify-end">
@@ -84,6 +203,8 @@ export function TrafficPage() {
         </View>
       </View>
 
+      <DesktopAlertsPanel alerts={ctrl.alerts} />
+
       <View class="px-6 py-3 flex-row flex-wrap gap-3 border-b border-border bg-card/35">
         <MetricTile
           label={t("traffic.summaryTotal")}
@@ -94,14 +215,18 @@ export function TrafficPage() {
           icon="barChart"
         />
         <MetricTile
-          label={t("traffic.summaryDownload")}
-          value={formatBytes(ctrl.report().totalDownload)}
-          icon="arrowDown"
+          label={t("traffic.summaryProxy")}
+          value={formatBytes(ctrl.report().proxyBytes)}
+          sub={`${proxyShareLabel()} · ${t("traffic.summaryMatchProxy", {
+            bytes: formatBytes(ctrl.report().matchProxyBytes),
+          })}`}
+          icon="globe"
         />
         <MetricTile
-          label={t("traffic.summaryUpload")}
-          value={formatBytes(ctrl.report().totalUpload)}
-          icon="arrowUp"
+          label={t("traffic.summaryStreaming")}
+          value={formatBytes(ctrl.report().streamingBytes)}
+          sub={`↓ ${formatBytes(ctrl.report().totalDownload)} · ↑ ${formatBytes(ctrl.report().totalUpload)}`}
+          icon="play"
         />
       </View>
 
@@ -130,16 +255,28 @@ export function TrafficPage() {
             const item = ctrl.report().items[row];
             if (!item) return;
             ctrl.selectedName.set(item.name);
-            const isHost = ctrl.isHostMode();
+            const isProc = ctrl.isProcessMode();
             const menuItems: ContextMenuEntry[] = [
               {
                 type: "item",
-                id: isHost ? "copy-host" : "copy-proc",
-                label: isHost ? t("contextMenu.copyHost") : t("contextMenu.copyProcess"),
+                id: isProc ? "copy-proc" : "copy-host",
+                label: isProc ? t("contextMenu.copyProcess") : t("contextMenu.copyHost"),
                 onSelect: () => {
                   void Clipboard.writeText(item.name);
                   showToast(t("contextMenu.copied", { value: item.name }), "info");
                 },
+              },
+              {
+                type: "item",
+                id: "apply-direct",
+                label: t("traffic.applyRuleDirect"),
+                onSelect: () => void ctrl.applyRuleSnippet("DIRECT"),
+              },
+              {
+                type: "item",
+                id: "apply-reject",
+                label: t("traffic.applyRuleReject"),
+                onSelect: () => void ctrl.applyRuleSnippet("REJECT"),
               },
             ];
             openTableContextMenu(x, y, menuItems);
@@ -181,15 +318,42 @@ export function TrafficPage() {
       <If when={ctrl.selectedItem()}>
         {(item) => (
           <View class="border-t border-border bg-card px-6 py-3 flex-row items-center justify-between gap-3 flex-wrap">
-            <View class="gap-0.5 flex-1 min-w-[200px]">
-              <Text class="text-[13px] font-semibold text-foreground">{item().name}</Text>
+            <View class="gap-0.5 flex-1 min-w-[220px]">
+              <View class="flex-row items-center gap-2 flex-wrap">
+                <Text class="text-[13px] font-semibold text-foreground">{item().name}</Text>
+                <If when={formatServiceTag(item())}>
+                  <StatusPill label={formatServiceTag(item())} tone="primary" />
+                </If>
+                <If when={item().lastPolicy}>
+                  <StatusPill
+                    label={formatItemRuleSummary(item())}
+                    tone={item().proxyBytes > 0 ? "warning" : "success"}
+                  />
+                </If>
+              </View>
               <Text class="text-xs text-muted-foreground tabular-nums">
                 {t("traffic.colTotal")} {formatBytes(item().total)} ({item().sharePct.toFixed(1)}
-                %) · ↓ {formatBytes(item().download)} · ↑ {formatBytes(item().upload)} ·{" "}
+                %) · {t("traffic.summaryProxy")} {formatBytes(item().proxyBytes)} (
+                {item().proxyPct.toFixed(0)}%) · ↓ {formatBytes(item().download)} · ↑{" "}
+                {formatBytes(item().upload)} ·{" "}
                 {t("traffic.summaryConnections", { count: item().connections })}
               </Text>
             </View>
             <View class="flex-row items-center gap-2 flex-wrap">
+              <ActionButton
+                label={t("traffic.applyRuleDirect")}
+                variant="primary"
+                size="sm"
+                busy={ctrl.applyingRule()}
+                onPress={() => void ctrl.applyRuleSnippet("DIRECT")}
+              />
+              <ActionButton
+                label={t("traffic.applyRuleReject")}
+                variant="danger"
+                size="sm"
+                busy={ctrl.applyingRule()}
+                onPress={() => void ctrl.applyRuleSnippet("REJECT")}
+              />
               <ActionButton
                 label={t("traffic.copyRuleDirect")}
                 size="sm"
@@ -197,7 +361,6 @@ export function TrafficPage() {
               />
               <ActionButton
                 label={t("traffic.copyRuleReject")}
-                variant="danger"
                 size="sm"
                 onPress={() => void ctrl.copyRuleSnippet("REJECT")}
               />

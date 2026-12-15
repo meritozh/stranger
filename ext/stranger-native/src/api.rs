@@ -1,7 +1,9 @@
 use crate::{
-    config_merge, log_store, mihomo_client, models::*, storage, toolbox, traffic_stats,
+    config_merge, lan_sync, log_store, mihomo_client, models::*, storage, toolbox, traffic_monitor,
+    traffic_stats,
 };
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Duration;
 
 fn current_platform() -> &'static str {
@@ -28,11 +30,7 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
     let (tunnel_running, vpn_status) = (false, "unsupported".to_string());
 
-    let running = if settings.controller_mode == "remote" {
-        controller_reachable
-    } else {
-        tunnel_running || controller_reachable
-    };
+    let running = tunnel_running || controller_reachable;
 
     let mode = mihomo_client::get_json(settings, "/configs", 2)
         .ok()
@@ -44,10 +42,8 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
         controller_reachable,
         core_version: version,
         platform: current_platform().into(),
-        tun_enabled: settings.tun_enabled,
         vpn_on_demand: settings.vpn_on_demand,
         controller_url: settings.controller_base_url(),
-        controller_mode: settings.controller_mode.clone(),
         mode,
         vpn_status,
         data_dir: storage::data_dir().to_string_lossy().to_string(),
@@ -122,14 +118,89 @@ fn fetch_provider_direct(
     }))
 }
 
-fn fetch_remote_profile(url: &str) -> Result<(String, Option<SubscriptionInfo>, Option<String>), String> {
-    let agent = ureq::AgentBuilder::new()
+#[derive(Debug)]
+struct InsecureServerCertVerifier;
+
+impl rustls::client::danger::ServerCertVerifier for InsecureServerCertVerifier {
+    fn verify_server_cert(
+        &self,
+        _end_entity: &rustls::pki_types::CertificateDer<'_>,
+        _intermediates: &[rustls::pki_types::CertificateDer<'_>],
+        _server_name: &rustls::pki_types::ServerName<'_>,
+        _ocsp_response: &[u8],
+        _now: rustls::pki_types::UnixTime,
+    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+        Ok(rustls::client::danger::ServerCertVerified::assertion())
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        _message: &[u8],
+        _cert: &rustls::pki_types::CertificateDer<'_>,
+        _dss: &rustls::DigitallySignedStruct,
+    ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+        Ok(rustls::client::danger::HandshakeSignatureValid::assertion())
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+        vec![
+            rustls::SignatureScheme::RSA_PKCS1_SHA256,
+            rustls::SignatureScheme::RSA_PKCS1_SHA384,
+            rustls::SignatureScheme::RSA_PKCS1_SHA512,
+            rustls::SignatureScheme::ECDSA_NISTP256_SHA256,
+            rustls::SignatureScheme::ECDSA_NISTP384_SHA384,
+            rustls::SignatureScheme::ECDSA_NISTP521_SHA512,
+            rustls::SignatureScheme::RSA_PSS_SHA256,
+            rustls::SignatureScheme::RSA_PSS_SHA384,
+            rustls::SignatureScheme::RSA_PSS_SHA512,
+            rustls::SignatureScheme::ED25519,
+        ]
+    }
+}
+
+fn build_subscription_agent(proxy_url: Option<&str>, allow_insecure: bool) -> ureq::Agent {
+    let mut builder = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(20))
-        .build();
+        .timeout_read(Duration::from_secs(25));
+    if let Some(p) = proxy_url {
+        if let Ok(prx) = ureq::Proxy::new(p) {
+            builder = builder.proxy(prx);
+        }
+    }
+    if allow_insecure {
+        let cfg = rustls::ClientConfig::builder()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(InsecureServerCertVerifier))
+            .with_no_client_auth();
+        builder = builder.tls_config(Arc::new(cfg));
+    }
+    builder.build()
+}
+
+fn fetch_remote_profile_once(
+    url: &str,
+    proxy_url: Option<&str>,
+    user_agent: &str,
+    allow_insecure: bool,
+) -> Result<(String, Option<SubscriptionInfo>, Option<String>), String> {
+    let ua = if user_agent.trim().is_empty() {
+        "mihomo/1.19.34"
+    } else {
+        user_agent.trim()
+    };
+    let agent = build_subscription_agent(proxy_url, allow_insecure);
     let resp = agent
         .get(url)
-        .set("User-Agent", "mihomo/1.19.34")
+        .set("User-Agent", ua)
         .call()
         .map_err(|e| format!("拉取订阅失败: {e}"))?;
 
@@ -148,6 +219,195 @@ fn fetch_remote_profile(url: &str) -> Result<(String, Option<SubscriptionInfo>, 
     }
     let _ = config_merge::validate_yaml(&body)?;
     Ok((body, sub_info, suggested_name))
+}
+
+fn fetch_remote_profile(
+    settings: &AppSettings,
+    url: &str,
+    fetch_mode: &str,
+    user_agent: &str,
+    allow_insecure: bool,
+) -> Result<(String, Option<SubscriptionInfo>, Option<String>), String> {
+    let local_proxy = format!("http://127.0.0.1:{}", settings.mixed_port);
+    match fetch_mode.trim().to_ascii_lowercase().as_str() {
+        "direct" => fetch_remote_profile_once(url, None, user_agent, allow_insecure),
+        "proxy" => fetch_remote_profile_once(url, Some(&local_proxy), user_agent, allow_insecure),
+        _ => {
+            // "auto": try direct first; if that fails and local core is reachable, retry via local proxy
+            match fetch_remote_profile_once(url, None, user_agent, allow_insecure) {
+                Ok(ok) => Ok(ok),
+                Err(direct_err) => {
+                    if mihomo_client::get_version(settings).is_some() {
+                        fetch_remote_profile_once(url, Some(&local_proxy), user_agent, allow_insecure)
+                            .map_err(|proxy_err| format!("{direct_err}（代理回退失败：{proxy_err}）"))
+                    } else {
+                        Err(direct_err)
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn run_due_profile_updates() {
+    let settings = storage::load_settings();
+    let mut list = storage::load_profiles();
+    let now = storage::now_secs();
+    let mut updated_any = false;
+    let mut reload_needed = false;
+
+    for item in &mut list {
+        if item.kind != "remote" || item.update_interval_hours == 0 {
+            continue;
+        }
+        let interval_secs = (item.update_interval_hours as u64).saturating_mul(3600);
+        if now.saturating_sub(item.updated_at) < interval_secs {
+            continue;
+        }
+        let Some(ref url) = item.url else { continue };
+        if let Ok((yaml, sub_info, suggested)) = fetch_remote_profile(
+            &settings,
+            url,
+            &item.fetch_mode,
+            &item.user_agent,
+            item.allow_insecure,
+        ) {
+            if let Some(clean_name) = suggested {
+                if item.name.contains('%')
+                    || item.name.starts_with("UTF-8''")
+                    || item.name.starts_with("utf-8''")
+                {
+                    item.name = clean_name;
+                }
+            }
+            let (n, g, r) = config_merge::inspect_yaml_counts(&yaml);
+            let rp = config_merge::inspect_rule_provider_count(&yaml);
+            if storage::write_profile_yaml(&item.id, &yaml).is_ok() {
+                item.updated_at = storage::now_secs();
+                item.subscription_info = sub_info;
+                item.node_count = n;
+                item.group_count = g;
+                item.rule_provider_count = rp;
+                item.rule_count = r;
+                updated_any = true;
+                if profile_affects_runtime(&settings, &item.id) {
+                    reload_needed = true;
+                }
+            }
+        }
+    }
+
+    if updated_any {
+        let _ = storage::save_profiles(&list);
+        if reload_needed {
+            let _ = apply_config_if_running(&settings);
+        }
+    }
+}
+
+fn close_connections_for_group(settings: &AppSettings, group: &str) -> usize {
+    let Ok(resp) = mihomo_client::get_json(settings, "/connections", 3) else {
+        return 0;
+    };
+    let Some(arr) = resp.get("connections").and_then(|v| v.as_array()) else {
+        return 0;
+    };
+    let mut closed = 0usize;
+    for conn in arr {
+        let Some(id) = conn.get("id").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let matches_group = conn
+            .get("chains")
+            .and_then(|v| v.as_array())
+            .map(|chains| chains.iter().any(|c| c.as_str() == Some(group)))
+            .unwrap_or(false);
+        if matches_group {
+            let p = format!("/connections/{}", mihomo_client::percent_encode(id));
+            if mihomo_client::delete_req(settings, &p).is_ok() {
+                closed += 1;
+            }
+        }
+    }
+    closed
+}
+
+fn redact_url_for_diag(raw: &str) -> String {
+    if let Some((base, _)) = raw.split_once('?') {
+        format!("{base}?<redacted>")
+    } else {
+        raw.to_string()
+    }
+}
+
+fn build_diagnostic_report(settings: &AppSettings) -> String {
+    let status = build_core_status(settings);
+    let profiles = storage::load_profiles();
+    let overrides = storage::load_overrides();
+    let logs = log_store::snapshot(60);
+
+    let mut out = String::new();
+    out.push_str("=== Stranger Diagnostic Report (Sanitized) ===\n");
+    out.push_str(&format!("Timestamp: {}\n", storage::now_secs()));
+    out.push_str(&format!("Platform: {}\n", status.platform));
+    out.push_str(&format!("Core Running: {} (VPN: {}, Reachable: {})\n", status.running, status.vpn_status, status.controller_reachable));
+    out.push_str(&format!("Core Version: {}\n", status.core_version.as_deref().unwrap_or("unknown")));
+    out.push_str(&format!("Outbound Mode: {}\n", status.mode));
+    out.push_str(&format!(
+        "Ports: mixed={}, http={}, socks={}, controller={}, allow_lan={}, auth_entries={}\n",
+        settings.mixed_port,
+        settings.http_port,
+        settings.socks_port,
+        settings.controller_port,
+        settings.allow_lan,
+        settings.authentication.len()
+    ));
+    out.push_str(&format!(
+        "Options: ipv6={}, unified_delay={}, sniffer={}, geo_auto_update={} ({}h), find_process={}, auto_close_conns={}, dns_override={}\n",
+        settings.ipv6,
+        settings.unified_delay,
+        settings.sniffer_enabled,
+        settings.geo_auto_update,
+        settings.geo_update_interval,
+        settings.find_process_mode,
+        settings.auto_close_connections,
+        settings.dns_override_enabled
+    ));
+    out.push_str(&format!("Excluded TUN CIDRs: {:?}\n", settings.tun_excluded_routes));
+    out.push_str(&format!("Profiles ({}):\n", profiles.len()));
+    for p in &profiles {
+        let url_hint = p
+            .url
+            .as_deref()
+            .map(redact_url_for_diag)
+            .unwrap_or_else(|| "local".into());
+        out.push_str(&format!(
+            "  - [{}] {} (kind={}, nodes={}, groups={}, rules={}, auto={}h, fetch={}, url={})\n",
+            if settings.active_profile_id.as_deref() == Some(p.id.as_str()) { "*" } else { " " },
+            p.name,
+            p.kind,
+            p.node_count,
+            p.group_count,
+            p.rule_count,
+            p.update_interval_hours,
+            p.fetch_mode,
+            url_hint
+        ));
+    }
+    out.push_str(&format!("Custom YAML Patches ({}):\n", overrides.len()));
+    for o in &overrides {
+        out.push_str(&format!(
+            "  - [{}] {} (order={})\n",
+            if o.enabled { "ON" } else { "OFF" },
+            o.name,
+            o.order
+        ));
+    }
+    out.push_str(&format!("\nRecent Logs ({}):\n", logs.len()));
+    for l in logs.iter().rev().take(40) {
+        out.push_str(&format!("[{}] [{}] {}\n", l.ts, l.level, l.payload));
+    }
+    out
 }
 
 fn spawn_restore_proxy_selections(settings: AppSettings) {
@@ -199,25 +459,23 @@ fn profile_affects_runtime(settings: &AppSettings, profile_id: &str) -> bool {
 
 fn apply_config_if_running(settings: &AppSettings) -> Result<(), String> {
     let _ = config_merge::write_runtime_config(settings)?;
-    if settings.controller_mode == "local" {
-        let reachable = mihomo_client::get_version(settings).is_some();
-        if reachable {
-            let cfg_path = storage::runtime_config_path().to_string_lossy().to_string();
-            let _ = mihomo_client::reload_config_file(settings, &cfg_path);
-        }
-        #[cfg(any(target_os = "macos", target_os = "ios"))]
-        let tunnel_running = if crate::apple_runtime::is_vpn_running() {
-            let _ = crate::apple_runtime::send_reload_message();
-            true
-        } else {
-            false
-        };
-        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-        let tunnel_running = false;
+    let reachable = mihomo_client::get_version(settings).is_some();
+    if reachable {
+        let cfg_path = storage::runtime_config_path().to_string_lossy().to_string();
+        let _ = mihomo_client::reload_config_file(settings, &cfg_path);
+    }
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let tunnel_running = if crate::apple_runtime::is_vpn_running() {
+        let _ = crate::apple_runtime::send_reload_message();
+        true
+    } else {
+        false
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    let tunnel_running = false;
 
-        if reachable || tunnel_running {
-            spawn_restore_proxy_selections(settings.clone());
-        }
+    if reachable || tunnel_running {
+        spawn_restore_proxy_selections(settings.clone());
     }
     Ok(())
 }
@@ -239,32 +497,30 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/start" => {
-            if settings.controller_mode == "remote" {
-                mihomo_client::ensure_telemetry_collectors(&settings);
-                let _ = mihomo_client::get_version(&settings)
-                    .ok_or_else(|| format!("无法连接到远程控制器 {}", settings.controller_base_url()))?;
-            } else {
-                #[cfg(any(target_os = "macos", target_os = "ios"))]
-                {
-                    crate::apple_runtime::start_tunnel(&settings)?;
-                }
-                mihomo_client::ensure_telemetry_collectors(&settings);
-                spawn_restore_proxy_selections(settings.clone());
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            {
+                crate::apple_runtime::start_tunnel(&settings)?;
             }
+            mihomo_client::ensure_telemetry_collectors(&settings);
+            spawn_restore_proxy_selections(settings.clone());
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/stop" => {
-            if settings.controller_mode == "local" {
-                #[cfg(any(target_os = "macos", target_os = "ios"))]
-                {
-                    crate::apple_runtime::stop_tunnel()?;
-                }
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            {
+                crate::apple_runtime::stop_tunnel()?;
             }
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/reload" => {
             apply_config_if_running(&settings)?;
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
+        }
+        "/geo/update" => {
+            if mihomo_client::get_version(&settings).is_none() {
+                return Err("请先启动代理核心后再更新 GeoIP / GeoSite 数据库".into());
+            }
+            mihomo_client::post_json(&settings, "/configs/geo", json!({}), 45)?
         }
         "/core/mode" => {
             let mode = payload
@@ -299,9 +555,18 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let needs_full_reload = payload.get("ipv6").is_some()
                 || payload.get("controllerPort").is_some()
                 || payload.get("controllerSecret").is_some()
+                || payload.get("httpPort").is_some()
+                || payload.get("socksPort").is_some()
+                || payload.get("authentication").is_some()
+                || payload.get("findProcessMode").is_some()
+                || payload.get("tunExcludedRoutes").is_some()
                 || payload.get("dnsOverrideEnabled").is_some()
                 || payload.get("dnsOverride").is_some()
-                || payload.get("unifiedDelay").is_some();
+                || payload.get("unifiedDelay").is_some()
+                || payload.get("snifferEnabled").is_some()
+                || payload.get("geoAutoUpdate").is_some()
+                || payload.get("geoUpdateInterval").is_some()
+                || payload.get("geoxUrl").is_some();
 
             if mihomo_client::get_version(&updated).is_some() {
                 let _ = mihomo_client::patch_json(
@@ -309,6 +574,8 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     "/configs",
                     json!({
                         "mixed-port": updated.mixed_port,
+                        "port": updated.http_port,
+                        "socks-port": updated.socks_port,
                         "allow-lan": updated.allow_lan,
                         "ipv6": updated.ipv6,
                         "unified-delay": updated.unified_delay,
@@ -319,7 +586,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 if needs_full_reload {
                     let _ = apply_config_if_running(&updated);
                 }
-            } else if needs_full_reload && updated.controller_mode == "local" {
+            } else if needs_full_reload {
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
                 if crate::apple_runtime::is_vpn_running() {
                     let _ = apply_config_if_running(&updated);
@@ -347,19 +614,24 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             .map_err(|e| e.to_string())?
         }
 
-        // ---- 1d / 3d / 7d Traffic Consumption Stats ----
+        // ---- 1d / 3d / 7d Traffic Consumption Stats & Anomaly Alerts ----
         "/stats/traffic" => {
             let range_days = payload
                 .get("rangeDays")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(1) as u32;
-            #[cfg(target_os = "ios")]
-            let group_by = "host";
-            #[cfg(not(target_os = "ios"))]
-            let group_by = payload
+            let raw_group = payload
                 .get("groupBy")
                 .and_then(|v| v.as_str())
                 .unwrap_or("host");
+            #[cfg(target_os = "ios")]
+            let group_by = if raw_group == "service" { "service" } else { "host" };
+            #[cfg(not(target_os = "ios"))]
+            let group_by = raw_group;
+            let filter = payload
+                .get("filter")
+                .and_then(|v| v.as_str())
+                .unwrap_or("all");
             let sort_by = payload
                 .get("sortBy")
                 .and_then(|v| v.as_str())
@@ -372,12 +644,86 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .get("query")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let report = traffic_stats::query(range_days, group_by, sort_by, descending, query_text);
+            let report =
+                traffic_stats::query(range_days, group_by, filter, sort_by, descending, query_text);
             serde_json::to_value(report).map_err(|e| e.to_string())?
         }
         "/stats/clear" => {
             traffic_stats::clear();
             json!({ "ok": true })
+        }
+        "/traffic/alerts" => {
+            serde_json::to_value(traffic_monitor::list_alerts()).map_err(|e| e.to_string())?
+        }
+        "/traffic/alerts/dismiss" => {
+            let clear_all = payload.get("all").and_then(|v| v.as_bool()).unwrap_or(false);
+            let id = payload.get("id").and_then(|v| v.as_str());
+            serde_json::to_value(traffic_monitor::dismiss_alert(id, clear_all))
+                .map_err(|e| e.to_string())?
+        }
+        "/traffic/alerts/ignore" => {
+            let key = payload
+                .get("key")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "缺少忽略目标 key".to_string())?;
+            if !settings
+                .traffic_monitor
+                .ignored_keys
+                .iter()
+                .any(|k| k.eq_ignore_ascii_case(key))
+            {
+                settings.traffic_monitor.ignored_keys.push(key.to_string());
+                storage::save_settings(&settings)?;
+            }
+            let alerts = traffic_monitor::remove_alerts_for_key(key);
+            json!({
+                "ok": true,
+                "settings": settings,
+                "alerts": alerts.alerts,
+                "unreadCount": alerts.unread_count,
+            })
+        }
+        "/traffic/alerts/unignore" => {
+            let key = payload
+                .get("key")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .unwrap_or("");
+            settings
+                .traffic_monitor
+                .ignored_keys
+                .retain(|k| !k.eq_ignore_ascii_case(key));
+            storage::save_settings(&settings)?;
+            json!({
+                "ok": true,
+                "settings": settings,
+            })
+        }
+        "/traffic/rules/apply" => {
+            let rule = payload
+                .get("rule")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "分流规则不能为空".to_string())?;
+            let alert_id = payload.get("alertId").and_then(|v| v.as_str());
+            let (ovr_meta, overrides_list) = config_merge::upsert_traffic_rule_override(rule)?;
+            apply_config_if_running(&settings)?;
+            let alerts_res = if let Some(aid) = alert_id {
+                traffic_monitor::dismiss_alert(Some(aid), false)
+            } else {
+                traffic_monitor::list_alerts()
+            };
+            json!({
+                "ok": true,
+                "rule": rule,
+                "override": ovr_meta,
+                "overrides": overrides_list,
+                "alerts": alerts_res.alerts,
+                "unreadCount": alerts_res.unread_count,
+            })
         }
 
         // ---- Proxies & Providers (Live core first, automatic static YAML fallback when stopped) ----
@@ -511,7 +857,28 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             storage::save_settings(&settings)?;
             let path = format!("/proxies/{}", mihomo_client::percent_encode(group));
             let applied_live = mihomo_client::put_json(&settings, &path, json!({ "name": name })).is_ok();
-            json!({ "ok": true, "appliedLive": applied_live })
+            let closed_connections = if applied_live && settings.auto_close_connections {
+                close_connections_for_group(&settings, group)
+            } else {
+                0
+            };
+            json!({
+                "ok": true,
+                "appliedLive": applied_live,
+                "closedConnections": closed_connections,
+            })
+        }
+        "/cache/flush-fakeip" => {
+            if mihomo_client::get_version(&settings).is_none() {
+                return Err("请先启动代理核心后再清理 Fake-IP 缓存".into());
+            }
+            mihomo_client::post_json(&settings, "/cache/fakeip/flush", json!({}), 8)?
+        }
+        "/cache/flush-dns" => {
+            if mihomo_client::get_version(&settings).is_none() {
+                return Err("请先启动代理核心后再清理 DNS 缓存".into());
+            }
+            mihomo_client::post_json(&settings, "/cache/dns/flush", json!({}), 8)?
         }
         "/proxies/delay" => {
             let name = payload
@@ -641,8 +1008,28 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .and_then(|v| v.as_str())
                 .map(|s| s.trim())
                 .filter(|s| !s.is_empty());
+            let update_interval_hours = payload
+                .get("updateIntervalHours")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+            let fetch_mode = payload
+                .get("fetchMode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("auto")
+                .to_string();
+            let user_agent = payload
+                .get("userAgent")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let allow_insecure = payload
+                .get("allowInsecure")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
 
-            let (yaml, sub_info, suggested) = fetch_remote_profile(url)?;
+            let (yaml, sub_info, suggested) =
+                fetch_remote_profile(&settings, url, &fetch_mode, &user_agent, allow_insecure)?;
             let (node_count, group_count, rule_count) = config_merge::inspect_yaml_counts(&yaml);
             let rule_provider_count = config_merge::inspect_rule_provider_count(&yaml);
             let id = storage::generate_id("sub");
@@ -670,6 +1057,10 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 group_count,
                 rule_provider_count,
                 rule_count,
+                update_interval_hours,
+                fetch_mode,
+                user_agent,
+                allow_insecure,
             };
             let mut list = storage::load_profiles();
             list.push(meta.clone());
@@ -710,6 +1101,10 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 group_count,
                 rule_provider_count,
                 rule_count,
+                update_interval_hours: 0,
+                fetch_mode: "auto".into(),
+                user_agent: String::new(),
+                allow_insecure: false,
             };
             let mut list = storage::load_profiles();
             list.push(meta.clone());
@@ -724,12 +1119,50 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let active_id = config_merge::resolve_active_profile_id(&settings, &list);
             json!({ "profile": meta, "profiles": list, "activeProfileId": active_id })
         }
+        "/profiles/update-options" => {
+            let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
+            let mut list = storage::load_profiles();
+            let item = list.iter_mut().find(|p| p.id == id).ok_or("配置不存在")?;
+            if let Some(name) = payload.get("name").and_then(|v| v.as_str()).map(str::trim) {
+                if !name.is_empty() {
+                    item.name = name.to_string();
+                }
+            }
+            if let Some(url) = payload.get("url").and_then(|v| v.as_str()).map(str::trim) {
+                if !url.is_empty() && item.kind == "remote" {
+                    item.url = Some(url.to_string());
+                }
+            }
+            if let Some(hours) = payload.get("updateIntervalHours").and_then(|v| v.as_u64()) {
+                item.update_interval_hours = hours as u32;
+            }
+            if let Some(fm) = payload.get("fetchMode").and_then(|v| v.as_str()) {
+                item.fetch_mode = match fm {
+                    "direct" | "proxy" => fm.to_string(),
+                    _ => "auto".to_string(),
+                };
+            }
+            if let Some(ua) = payload.get("userAgent").and_then(|v| v.as_str()) {
+                item.user_agent = ua.trim().to_string();
+            }
+            if let Some(ins) = payload.get("allowInsecure").and_then(|v| v.as_bool()) {
+                item.allow_insecure = ins;
+            }
+            storage::save_profiles(&list)?;
+            json!({ "ok": true, "profiles": list })
+        }
         "/profiles/update" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
             let mut list = storage::load_profiles();
             let item = list.iter_mut().find(|p| p.id == id).ok_or("配置不存在")?;
             let url = item.url.clone().ok_or("本地配置不支持远程更新")?;
-            let (yaml, sub_info, suggested) = fetch_remote_profile(&url)?;
+            let (yaml, sub_info, suggested) = fetch_remote_profile(
+                &settings,
+                &url,
+                &item.fetch_mode,
+                &item.user_agent,
+                item.allow_insecure,
+            )?;
             if let Some(clean_name) = suggested {
                 if item.name.contains('%') || item.name.starts_with("UTF-8''") || item.name.starts_with("utf-8''") {
                     item.name = clean_name;
@@ -749,6 +1182,64 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 let _ = apply_config_if_running(&settings);
             }
             json!({ "profiles": list })
+        }
+        "/profiles/update-all" => {
+            let mut list = storage::load_profiles();
+            let mut updated_count = 0usize;
+            let mut failed: Vec<String> = Vec::new();
+            let mut reload_needed = false;
+            for item in &mut list {
+                if item.kind != "remote" {
+                    continue;
+                }
+                let Some(url) = item.url.clone() else { continue };
+                match fetch_remote_profile(
+                    &settings,
+                    &url,
+                    &item.fetch_mode,
+                    &item.user_agent,
+                    item.allow_insecure,
+                ) {
+                    Ok((yaml, sub_info, suggested)) => {
+                        if let Some(clean_name) = suggested {
+                            if item.name.contains('%')
+                                || item.name.starts_with("UTF-8''")
+                                || item.name.starts_with("utf-8''")
+                            {
+                                item.name = clean_name;
+                            }
+                        }
+                        let (n, g, r) = config_merge::inspect_yaml_counts(&yaml);
+                        let rp = config_merge::inspect_rule_provider_count(&yaml);
+                        if storage::write_profile_yaml(&item.id, &yaml).is_ok() {
+                            item.updated_at = storage::now_secs();
+                            item.subscription_info = sub_info;
+                            item.node_count = n;
+                            item.group_count = g;
+                            item.rule_provider_count = rp;
+                            item.rule_count = r;
+                            updated_count += 1;
+                            if profile_affects_runtime(&settings, &item.id) {
+                                reload_needed = true;
+                            }
+                        } else {
+                            failed.push(item.name.clone());
+                        }
+                    }
+                    Err(_) => failed.push(item.name.clone()),
+                }
+            }
+            storage::save_profiles(&list)?;
+            if reload_needed {
+                let _ = apply_config_if_running(&settings);
+            }
+            json!({
+                "ok": true,
+                "updatedCount": updated_count,
+                "failedCount": failed.len(),
+                "failedNames": failed,
+                "profiles": list,
+            })
         }
         "/profiles/get-content" => {
             let id = payload.get("id").and_then(|v| v.as_str()).ok_or("缺少 id")?;
@@ -948,6 +1439,69 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 .unwrap_or(true);
             let items = toolbox::probe_sites(&settings, use_proxy);
             json!({ "items": items })
+        }
+
+        // ---- LAN QR Sync (macOS -> iOS) ----
+        "/sync/lan/start" => {
+            let include_profiles = payload.get("includeProfiles").and_then(|v| v.as_bool()).unwrap_or(true);
+            let include_overrides = payload.get("includeOverrides").and_then(|v| v.as_bool()).unwrap_or(true);
+            let include_settings = payload.get("includeSettings").and_then(|v| v.as_bool()).unwrap_or(true);
+            let info = lan_sync::start_session(include_profiles, include_overrides, include_settings)?;
+            serde_json::to_value(info).map_err(|e| e.to_string())?
+        }
+        "/sync/lan/status" => {
+            serde_json::to_value(lan_sync::session_status()).map_err(|e| e.to_string())?
+        }
+        "/sync/lan/stop" => {
+            serde_json::to_value(lan_sync::stop_session()).map_err(|e| e.to_string())?
+        }
+        "/sync/lan/pull" => {
+            let url = payload
+                .get("url")
+                .and_then(|v| v.as_str())
+                .ok_or("缺少同步链接 url")?;
+            let res = lan_sync::pull_from_url(url)?;
+            let updated_settings = storage::load_settings();
+            let _ = apply_config_if_running(&updated_settings);
+            serde_json::to_value(res).map_err(|e| e.to_string())?
+        }
+        "/sync/lan/scan" => {
+            #[cfg(target_os = "ios")]
+            {
+                let scanned_url = crate::apple_runtime::scan_qr_code()?;
+                let res = lan_sync::pull_from_url(&scanned_url)?;
+                let updated_settings = storage::load_settings();
+                let _ = apply_config_if_running(&updated_settings);
+                serde_json::to_value(res).map_err(|e| e.to_string())?
+            }
+            #[cfg(not(target_os = "ios"))]
+            {
+                return Err("相机扫码仅在 iOS 设备上可用".into());
+            }
+        }
+
+        // ---- System Diagnostics & Folder Shortcuts ----
+        "/system/open-dir" => {
+            let kind = payload.get("kind").and_then(|v| v.as_str()).unwrap_or("config");
+            let dir = match kind {
+                "logs" => storage::data_dir().join("logs"),
+                _ => storage::data_dir(),
+            };
+            let _ = std::fs::create_dir_all(&dir);
+            let path_str = dir.to_string_lossy().to_string();
+            #[cfg(target_os = "macos")]
+            {
+                crate::apple_runtime::open_local_path(&path_str)?;
+                json!({ "ok": true, "path": path_str })
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                json!({ "ok": false, "path": path_str })
+            }
+        }
+        "/system/diagnostic-report" => {
+            let report = build_diagnostic_report(&settings);
+            json!({ "ok": true, "report": report })
         }
 
         _ => return Err(format!("未知原生路由: {route}")),

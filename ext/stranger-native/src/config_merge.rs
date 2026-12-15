@@ -1,4 +1,4 @@
-use crate::models::{AppSettings, MergePreview, ProfileMeta};
+use crate::models::{AppSettings, MergePreview, OverrideMeta, ProfileMeta};
 use crate::storage;
 use regex::Regex;
 use serde_yaml::{Mapping, Value};
@@ -340,6 +340,200 @@ fn ensure_provider_parent_dirs(root: &Mapping) {
     }
 }
 
+pub(crate) fn apply_sniffer_config(root: &mut Mapping, enabled: bool) {
+    let key = Value::String("sniffer".into());
+    if !enabled {
+        if let Some(Value::Mapping(existing)) = root.get_mut(&key) {
+            existing.insert(Value::String("enable".into()), Value::Bool(false));
+        } else {
+            let mut sniffer = Mapping::new();
+            sniffer.insert(Value::String("enable".into()), Value::Bool(false));
+            root.insert(key, Value::Mapping(sniffer));
+        }
+        return;
+    }
+
+    // If user already supplied a custom sniffer block, preserve its fine-tuned fields and ensure enable: true
+    if let Some(Value::Mapping(existing)) = root.get_mut(&key) {
+        existing.insert(Value::String("enable".into()), Value::Bool(true));
+        if !existing.contains_key(Value::String("parse-pure-ip".into())) {
+            existing.insert(Value::String("parse-pure-ip".into()), Value::Bool(true));
+        }
+        return;
+    }
+
+    let mut sniffer = Mapping::new();
+    sniffer.insert(Value::String("enable".into()), Value::Bool(true));
+    sniffer.insert(Value::String("force-dns-mapping".into()), Value::Bool(true));
+    sniffer.insert(Value::String("parse-pure-ip".into()), Value::Bool(true));
+    sniffer.insert(Value::String("override-destination".into()), Value::Bool(false));
+
+    let mut sniff = Mapping::new();
+    let mut http = Mapping::new();
+    http.insert(
+        Value::String("ports".into()),
+        Value::Sequence(vec![
+            Value::Number(serde_yaml::Number::from(80)),
+            Value::String("8080-8880".into()),
+        ]),
+    );
+    http.insert(Value::String("override-destination".into()), Value::Bool(true));
+    sniff.insert(Value::String("HTTP".into()), Value::Mapping(http));
+
+    let mut tls = Mapping::new();
+    tls.insert(
+        Value::String("ports".into()),
+        Value::Sequence(vec![
+            Value::Number(serde_yaml::Number::from(443)),
+            Value::Number(serde_yaml::Number::from(8443)),
+        ]),
+    );
+    sniff.insert(Value::String("TLS".into()), Value::Mapping(tls));
+
+    let mut quic = Mapping::new();
+    quic.insert(
+        Value::String("ports".into()),
+        Value::Sequence(vec![
+            Value::Number(serde_yaml::Number::from(443)),
+            Value::Number(serde_yaml::Number::from(8443)),
+        ]),
+    );
+    sniff.insert(Value::String("QUIC".into()), Value::Mapping(quic));
+
+    sniffer.insert(Value::String("sniff".into()), Value::Mapping(sniff));
+    sniffer.insert(
+        Value::String("skip-domain".into()),
+        Value::Sequence(vec![
+            Value::String("Mijia Cloud".into()),
+            Value::String("+.push.apple.com".into()),
+        ]),
+    );
+
+    root.insert(key, Value::Mapping(sniffer));
+}
+
+pub(crate) fn apply_geo_auto_update_config(
+    root: &mut Mapping,
+    enabled: bool,
+    interval_hours: u32,
+    geox: &crate::models::GeoxUrlConfig,
+) {
+    root.insert(
+        Value::String("geo-auto-update".into()),
+        Value::Bool(enabled),
+    );
+    if enabled {
+        let clamped = interval_hours.clamp(1, 2160);
+        root.insert(
+            Value::String("geo-update-interval".into()),
+            Value::Number(serde_yaml::Number::from(clamped)),
+        );
+    }
+
+    let entries = [
+        ("mmdb", geox.mmdb.trim()),
+        ("geoip", geox.geoip.trim()),
+        ("geosite", geox.geosite.trim()),
+        ("asn", geox.asn.trim()),
+    ];
+    if entries.iter().any(|(_, v)| !v.is_empty()) {
+        let key = Value::String("geox-url".into());
+        let mut map = match root.remove(&key) {
+            Some(Value::Mapping(m)) => m,
+            _ => Mapping::new(),
+        };
+        for (k, v) in entries {
+            if !v.is_empty() {
+                map.insert(Value::String(k.into()), Value::String(v.to_string()));
+            }
+        }
+        root.insert(key, Value::Mapping(map));
+    }
+}
+
+pub const TRAFFIC_RULES_OVERRIDE_ID: &str = "ovr_traffic_rules";
+
+fn rule_match_key(line: &str) -> Option<(String, String)> {
+    let parts: Vec<&str> = line.trim().split(',').map(str::trim).collect();
+    if parts.len() >= 3 {
+        Some((parts[0].to_ascii_uppercase(), parts[1].to_ascii_lowercase()))
+    } else {
+        None
+    }
+}
+
+pub fn merge_prepend_rule_yaml(existing_yaml: Option<&str>, rule_line: &str) -> Result<String, String> {
+    let trimmed = rule_line.trim();
+    if trimmed.is_empty() || !trimmed.contains(',') {
+        return Err("分流规则格式无效".into());
+    }
+
+    let mut root = if let Some(raw) = existing_yaml {
+        match serde_yaml::from_str::<Value>(raw) {
+            Ok(Value::Mapping(m)) => m,
+            _ => Mapping::new(),
+        }
+    } else {
+        Mapping::new()
+    };
+
+    let key = Value::String("prepend-rules".into());
+    let mut seq = match root.remove(&key) {
+        Some(Value::Sequence(s)) => s,
+        _ => Vec::new(),
+    };
+
+    let target_key = rule_match_key(trimmed);
+    seq.retain(|item| {
+        let Some(s) = item.as_str() else { return true };
+        if s.trim().eq_ignore_ascii_case(trimmed) {
+            return false;
+        }
+        if let (Some(tk), Some(ek)) = (&target_key, rule_match_key(s)) {
+            if tk == &ek {
+                return false;
+            }
+        }
+        true
+    });
+
+    seq.insert(0, Value::String(trimmed.to_string()));
+    root.insert(key, Value::Sequence(seq));
+
+    serde_yaml::to_string(&Value::Mapping(root))
+        .map_err(|e| format!("序列化流量规则覆写失败: {e}"))
+}
+
+pub fn upsert_traffic_rule_override(rule_line: &str) -> Result<(OverrideMeta, Vec<OverrideMeta>), String> {
+    let mut list = storage::load_overrides();
+    let now = storage::now_secs();
+    let existing_yaml = storage::read_override_yaml(TRAFFIC_RULES_OVERRIDE_ID).ok();
+    let next_yaml = merge_prepend_rule_yaml(existing_yaml.as_deref(), rule_line)?;
+    storage::write_override_yaml(TRAFFIC_RULES_OVERRIDE_ID, &next_yaml)?;
+
+    let meta = if let Some(existing) = list.iter_mut().find(|o| o.id == TRAFFIC_RULES_OVERRIDE_ID) {
+        existing.enabled = true;
+        existing.updated_at = now;
+        existing.clone()
+    } else {
+        let min_order = list.iter().map(|o| o.order).min().unwrap_or(0);
+        let created = OverrideMeta {
+            id: TRAFFIC_RULES_OVERRIDE_ID.to_string(),
+            name: "Traffic 分流规则".into(),
+            description: "由流量统计与异常监控一键添加的前置分流规则".into(),
+            enabled: true,
+            order: min_order - 1,
+            updated_at: now,
+        };
+        list.insert(0, created.clone());
+        created
+    };
+
+    list.sort_by_key(|o| o.order);
+    storage::save_overrides(&list)?;
+    Ok((meta, list))
+}
+
 pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, String> {
     let profiles = storage::load_profiles();
     let Some(active_id) = resolve_active_profile_id(settings, &profiles) else {
@@ -379,9 +573,47 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
         Value::String("mixed-port".into()),
         Value::Number(serde_yaml::Number::from(settings.mixed_port)),
     );
+    if settings.http_port > 0 {
+        root.insert(
+            Value::String("port".into()),
+            Value::Number(serde_yaml::Number::from(settings.http_port)),
+        );
+    } else {
+        root.remove(Value::String("port".into()));
+    }
+    if settings.socks_port > 0 {
+        root.insert(
+            Value::String("socks-port".into()),
+            Value::Number(serde_yaml::Number::from(settings.socks_port)),
+        );
+    } else {
+        root.remove(Value::String("socks-port".into()));
+    }
+    let clean_auth: Vec<Value> = settings
+        .authentication
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && s.contains(':'))
+        .map(|s| Value::String(s.to_string()))
+        .collect();
+    if !clean_auth.is_empty() {
+        root.insert(
+            Value::String("authentication".into()),
+            Value::Sequence(clean_auth),
+        );
+    }
     root.insert(
         Value::String("allow-lan".into()),
         Value::Bool(settings.allow_lan),
+    );
+    let fpm = match settings.find_process_mode.trim().to_ascii_lowercase().as_str() {
+        "always" => "always",
+        "off" => "off",
+        _ => "strict",
+    };
+    root.insert(
+        Value::String("find-process-mode".into()),
+        Value::String(fpm.into()),
     );
     root.insert(Value::String("ipv6".into()), Value::Bool(settings.ipv6));
     root.insert(
@@ -447,24 +679,43 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
         root.insert(Value::String("dns".into()), Value::Mapping(dns));
     }
 
-    if settings.tun_enabled {
-        let mut tun = Mapping::new();
-        tun.insert(Value::String("enable".into()), Value::Bool(true));
-        // Sandboxed Apple NEPacketTunnelProvider (macOS & iOS) runs safely on userspace gVisor stack;
-        // system routing and utun fd lifecycle are owned directly by NEPacketTunnelProvider.
-        tun.insert(Value::String("stack".into()), Value::String("gvisor".into()));
-        tun.insert(Value::String("auto-route".into()), Value::Bool(false));
+    apply_sniffer_config(&mut root, settings.sniffer_enabled);
+    apply_geo_auto_update_config(
+        &mut root,
+        settings.geo_auto_update,
+        settings.geo_update_interval,
+        &settings.geox_url,
+    );
+
+    // Always run via Apple NEPacketTunnelProvider (userspace gVisor stack);
+    // utun fd lifecycle & system routing are owned by PacketTunnelProvider.
+    let mut tun = Mapping::new();
+    tun.insert(Value::String("enable".into()), Value::Bool(true));
+    tun.insert(Value::String("stack".into()), Value::String("gvisor".into()));
+    tun.insert(Value::String("auto-route".into()), Value::Bool(false));
+    tun.insert(
+        Value::String("auto-detect-interface".into()),
+        Value::Bool(false),
+    );
+    let dns_hijack = vec![Value::String("any:53".into())];
+    tun.insert(
+        Value::String("dns-hijack".into()),
+        Value::Sequence(dns_hijack),
+    );
+    let excluded: Vec<Value> = settings
+        .tun_excluded_routes
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty() && s.contains('/'))
+        .map(|s| Value::String(s.to_string()))
+        .collect();
+    if !excluded.is_empty() {
         tun.insert(
-            Value::String("auto-detect-interface".into()),
-            Value::Bool(false),
+            Value::String("route-exclude-address".into()),
+            Value::Sequence(excluded),
         );
-        let dns_hijack = vec![Value::String("any:53".into())];
-        tun.insert(
-            Value::String("dns-hijack".into()),
-            Value::Sequence(dns_hijack),
-        );
-        root.insert(Value::String("tun".into()), Value::Mapping(tun));
     }
+    root.insert(Value::String("tun".into()), Value::Mapping(tun));
 
     #[cfg(target_os = "ios")]
     apply_ios_runtime_sanitization(&mut root);
@@ -1094,6 +1345,10 @@ append-rules:
                 group_count: 1,
                 rule_provider_count: 0,
                 rule_count: 1,
+                update_interval_hours: 0,
+                fetch_mode: "auto".into(),
+                user_agent: String::new(),
+                allow_insecure: false,
             },
             ProfileMeta {
                 id: "p2".into(),
@@ -1106,6 +1361,10 @@ append-rules:
                 group_count: 2,
                 rule_provider_count: 0,
                 rule_count: 2,
+                update_interval_hours: 0,
+                fetch_mode: "auto".into(),
+                user_agent: String::new(),
+                allow_insecure: false,
             },
         ];
 
@@ -1157,6 +1416,85 @@ rules:
         assert_eq!(
             root[Value::String("dns".into())]["use-hosts"],
             Value::Bool(false)
+        );
+    }
+
+    #[test]
+    fn sniffer_defaults_enabled_and_respects_disable_flag() {
+        let mut root = parse_map("mode: rule
+");
+        apply_sniffer_config(&mut root, true);
+        let sniffer = root[Value::String("sniffer".into())].as_mapping().unwrap();
+        assert_eq!(sniffer[Value::String("enable".into())], Value::Bool(true));
+        assert_eq!(sniffer[Value::String("parse-pure-ip".into())], Value::Bool(true));
+        let sniff = sniffer[Value::String("sniff".into())].as_mapping().unwrap();
+        assert!(sniff.contains_key(Value::String("TLS".into())));
+        assert!(sniff.contains_key(Value::String("QUIC".into())));
+
+        apply_sniffer_config(&mut root, false);
+        assert_eq!(
+            root[Value::String("sniffer".into())]["enable"],
+            Value::Bool(false)
+        );
+    }
+
+    #[test]
+    fn geo_auto_update_defaults_enabled_and_preserves_custom_geox_url() {
+        let mut root = parse_map(
+            r#"
+mode: rule
+geox-url:
+  mmdb: "https://mirror.example.com/country.mmdb"
+"#,
+        );
+        let empty_geox = crate::models::GeoxUrlConfig::default();
+        apply_geo_auto_update_config(&mut root, true, 168, &empty_geox);
+        assert_eq!(root[Value::String("geo-auto-update".into())], Value::Bool(true));
+        assert_eq!(
+            root[Value::String("geo-update-interval".into())],
+            Value::Number(serde_yaml::Number::from(168))
+        );
+        assert_eq!(
+            root[Value::String("geox-url".into())]["mmdb"],
+            Value::String("https://mirror.example.com/country.mmdb".into())
+        );
+
+        let override_geox = crate::models::GeoxUrlConfig {
+            geosite: "https://cdn.example.com/geosite.dat".into(),
+            ..Default::default()
+        };
+        apply_geo_auto_update_config(&mut root, true, 72, &override_geox);
+        assert_eq!(
+            root[Value::String("geox-url".into())]["geosite"],
+            Value::String("https://cdn.example.com/geosite.dat".into())
+        );
+        assert_eq!(
+            root[Value::String("geox-url".into())]["mmdb"],
+            Value::String("https://mirror.example.com/country.mmdb".into())
+        );
+
+        apply_geo_auto_update_config(&mut root, false, 168, &empty_geox);
+        assert_eq!(root[Value::String("geo-auto-update".into())], Value::Bool(false));
+    }
+
+    #[test]
+    fn merge_prepend_rule_replaces_same_matcher_and_deduplicates() {
+        let y1 = merge_prepend_rule_yaml(None, "DOMAIN-SUFFIX,bilivideo.com,DIRECT").unwrap();
+        let y2 = merge_prepend_rule_yaml(Some(&y1), "DOMAIN-SUFFIX,googlevideo.com,PROXY").unwrap();
+        let y3 = merge_prepend_rule_yaml(Some(&y2), "DOMAIN-SUFFIX,bilivideo.com,REJECT").unwrap();
+        let root = parse_map(&y3);
+        let rules: Vec<&str> = root[Value::String("prepend-rules".into())]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(
+            rules,
+            vec![
+                "DOMAIN-SUFFIX,bilivideo.com,REJECT",
+                "DOMAIN-SUFFIX,googlevideo.com,PROXY"
+            ]
         );
     }
 }

@@ -1,6 +1,7 @@
-import { computed, signal } from "nsh";
+import { computed, Picker, signal } from "nsh";
 import { t } from "nsh/i18n";
 import { api } from "../api/native";
+import type { ProfileFetchMode, ProfileMeta } from "../types";
 import {
   activeProfileId,
   overrides,
@@ -40,6 +41,18 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
   const showUrlModal = signal(false);
   const urlInput = signal("");
   const nameInput = signal("");
+  const urlIntervalHours = signal<"0" | "6" | "12" | "24" | "72" | "168">("24");
+  const urlFetchMode = signal<ProfileFetchMode>("auto");
+  const urlUserAgent = signal("");
+  const urlAllowInsecure = signal(false);
+
+  const editingSubId = signal<string | null>(null);
+  const optName = signal("");
+  const optUrl = signal("");
+  const optIntervalHours = signal<"0" | "6" | "12" | "24" | "72" | "168">("0");
+  const optFetchMode = signal<ProfileFetchMode>("auto");
+  const optUserAgent = signal("");
+  const optAllowInsecure = signal(false);
 
   const showCreateModal = signal<"profile" | "override" | null>(null);
   const createName = signal("");
@@ -96,6 +109,51 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     }
   };
 
+  const normalizeIntervalOption = (
+    h?: number,
+  ): "0" | "6" | "12" | "24" | "72" | "168" => {
+    if (!h || h <= 0) return "0";
+    if (h <= 6) return "6";
+    if (h <= 12) return "12";
+    if (h <= 24) return "24";
+    if (h <= 72) return "72";
+    return "168";
+  };
+
+  const openSubOptionsModal = (p: ProfileMeta) => {
+    editingSubId.set(p.id);
+    optName.set(p.name);
+    optUrl.set(p.url ?? "");
+    optIntervalHours.set(normalizeIntervalOption(p.updateIntervalHours));
+    optFetchMode.set(p.fetchMode ?? "auto");
+    optUserAgent.set(p.userAgent ?? "");
+    optAllowInsecure.set(Boolean(p.allowInsecure));
+  };
+
+  const handleSaveSubOptions = async () => {
+    const id = editingSubId();
+    if (!id) return;
+    busy.set("sub-options");
+    try {
+      const res = await api.updateProfileOptions({
+        id,
+        name: optName().trim() || undefined,
+        url: optUrl().trim() || undefined,
+        updateIntervalHours: Number(optIntervalHours()),
+        fetchMode: optFetchMode(),
+        userAgent: optUserAgent().trim(),
+        allowInsecure: optAllowInsecure(),
+      });
+      profiles.set(res.profiles);
+      editingSubId.set(null);
+      showToast(t("toast.profileOptionsSaved"), "success");
+    } catch (err) {
+      showToast(String(err), "error");
+    } finally {
+      busy.set(null);
+    }
+  };
+
   const handleImportUrl = async () => {
     const url = urlInput().trim();
     if (!url) {
@@ -104,7 +162,14 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     }
     busy.set("import-url");
     try {
-      const res = await api.importProfileUrl(url, nameInput().trim() || undefined);
+      const res = await api.importProfileUrl({
+        url,
+        name: nameInput().trim() || undefined,
+        updateIntervalHours: Number(urlIntervalHours()),
+        fetchMode: urlFetchMode(),
+        userAgent: urlUserAgent().trim() || undefined,
+        allowInsecure: urlAllowInsecure(),
+      });
       animateLayout("ease");
       profiles.set(res.profiles);
       if (res.activeProfileId !== undefined) {
@@ -113,7 +178,59 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
       showUrlModal.set(false);
       urlInput.set("");
       nameInput.set("");
+      urlUserAgent.set("");
+      urlAllowInsecure.set(false);
       showToast(t("toast.subImported"), "success");
+      await Promise.all([refreshProxies(), refreshRules()]);
+    } catch (err) {
+      showToast(String(err), "error");
+    } finally {
+      busy.set(null);
+    }
+  };
+
+  const handleImportLocalFile = async () => {
+    busy.set("import-file");
+    try {
+      const picked = await Picker.pickFiles({
+        multiple: false,
+        filters: [{ name: "YAML", extensions: ["yaml", "yml"] }],
+      });
+      const first = picked[0];
+      if (!first || !first.file) return;
+      const content = await first.file.text();
+      const cleanName = first.name.replace(/.(ya?ml)$/i, "").trim() || t("profiles.defaultLocalName");
+      const res = await api.importProfileLocal(cleanName, content);
+      animateLayout("ease");
+      profiles.set(res.profiles);
+      if (res.activeProfileId !== undefined) {
+        activeProfileId.set(res.activeProfileId);
+      }
+      showToast(t("toast.localFileImported", { name: cleanName }), "success");
+      await Promise.all([refreshProxies(), refreshRules()]);
+    } catch (err) {
+      showToast(String(err), "error");
+    } finally {
+      busy.set(null);
+    }
+  };
+
+  const handleUpdateAllProfiles = async () => {
+    busy.set("update-all");
+    try {
+      const res = await api.updateAllProfiles();
+      profiles.set(res.profiles);
+      if (res.failedCount > 0) {
+        showToast(
+          t("toast.profilesAllUpdatedPartial", {
+            updated: res.updatedCount,
+            failed: res.failedCount,
+          }),
+          "info",
+        );
+      } else {
+        showToast(t("toast.profilesAllUpdated", { updated: res.updatedCount }), "success");
+      }
       await Promise.all([refreshProxies(), refreshRules()]);
     } catch (err) {
       showToast(String(err), "error");
@@ -307,6 +424,21 @@ export function createProfilesController(options: ProfilesControllerOptions = {}
     showUrlModal,
     urlInput,
     nameInput,
+    urlIntervalHours,
+    urlFetchMode,
+    urlUserAgent,
+    urlAllowInsecure,
+    editingSubId,
+    optName,
+    optUrl,
+    optIntervalHours,
+    optFetchMode,
+    optUserAgent,
+    optAllowInsecure,
+    openSubOptionsModal,
+    handleSaveSubOptions,
+    handleImportLocalFile,
+    handleUpdateAllProfiles,
     showCreateModal,
     createName,
     createDesc,

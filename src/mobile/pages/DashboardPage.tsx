@@ -74,14 +74,9 @@ export function DashboardPage() {
                 />
               </View>
               <Text class="text-xs text-muted-foreground">
-                {appSettings().controllerMode === "remote"
-                  ? t("dashboard.currentConfig", {
-                      profile: ctrl.configLabel(),
-                      url: coreStatus().controllerUrl,
-                    })
-                  : t("dashboard.currentProfileOnly", {
-                      profile: ctrl.configLabel(),
-                    })}
+                {t("dashboard.currentProfileOnly", {
+                  profile: ctrl.configLabel(),
+                })}
               </Text>
             </View>
 

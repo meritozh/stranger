@@ -14,6 +14,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private var activeControllerAddr: String = "127.0.0.1:9090"
     private var activeControllerSecret: String = ""
     private var activeIpv6Enabled: Bool = true
+    private var activeExcludedCidrs: [String] = []
     private var gcTimer: DispatchSourceTimer?
 
     private func resolveAppGroup(options: [String: NSObject]?) -> String {
@@ -80,8 +81,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
         activeControllerSecret = initialHints?.secret ?? optSecret ?? protoSecret ?? ""
         activeIpv6Enabled = initialHints?.ipv6 ?? optIpv6 ?? protoIpv6 ?? true
+        activeExcludedCidrs = initialHints?.excludedCidrs ?? []
 
-        let settings = buildNetworkSettings(ipv6Enabled: activeIpv6Enabled)
+        let settings = buildNetworkSettings(ipv6Enabled: activeIpv6Enabled, extraExcludedCidrs: activeExcludedCidrs)
         setTunnelNetworkSettings(settings) { [weak self] error in
             guard let self = self else { return }
             if let error = error {
@@ -145,7 +147,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 }
                 activeControllerSecret = hints.secret ?? ""
                 let nextIpv6 = hints.ipv6 ?? activeIpv6Enabled
-                let ipv6Changed = (nextIpv6 != activeIpv6Enabled)
+                let nextExcluded = hints.excludedCidrs
+                let networkSettingsChanged = (nextIpv6 != activeIpv6Enabled) || (nextExcluded != activeExcludedCidrs)
 
                 let finishReload = { [weak self] in
                     guard let self = self else {
@@ -170,8 +173,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                     }
                 }
 
-                if ipv6Changed {
-                    let settings = buildNetworkSettings(ipv6Enabled: nextIpv6)
+                if networkSettingsChanged {
+                    let settings = buildNetworkSettings(ipv6Enabled: nextIpv6, extraExcludedCidrs: nextExcluded)
                     setTunnelNetworkSettings(settings) { [weak self] error in
                         guard let self = self else {
                             completionHandler?("{\"ok\":false,\"error\":\"tunnel released\"}".data(using: .utf8))
@@ -184,6 +187,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                             return
                         }
                         self.activeIpv6Enabled = nextIpv6
+                        self.activeExcludedCidrs = nextExcluded
                         finishReload()
                     }
                 } else {
@@ -211,40 +215,87 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return s
     }
 
-    private func parseRuntimeHints(from yaml: String) -> (controllerAddr: String?, secret: String?, ipv6: Bool?) {
+    private func parseRuntimeHints(from yaml: String) -> (controllerAddr: String?, secret: String?, ipv6: Bool?, excludedCidrs: [String]) {
         var controllerAddr: String?
         var secret: String?
         var ipv6: Bool?
+        var excludedCidrs: [String] = []
+        var inTun = false
+        var inExcludeList = false
 
         for rawLine in yaml.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
             let line = String(rawLine)
-            if line.hasPrefix(" ") || line.hasPrefix("\t") {
-                continue
-            }
             let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty || trimmed.hasPrefix("#") {
                 continue
             }
-            if trimmed.hasPrefix("external-controller:") {
-                let val = unquoteYamlScalar(String(trimmed.dropFirst("external-controller:".count)))
-                if !val.isEmpty {
-                    controllerAddr = val
+
+            let isTopLevel = !line.hasPrefix(" ") && !line.hasPrefix("\t")
+            if isTopLevel {
+                inTun = (trimmed == "tun:" || trimmed.hasPrefix("tun:"))
+                inExcludeList = false
+                if trimmed.hasPrefix("external-controller:") {
+                    let val = unquoteYamlScalar(String(trimmed.dropFirst("external-controller:".count)))
+                    if !val.isEmpty {
+                        controllerAddr = val
+                    }
+                } else if trimmed.hasPrefix("secret:") {
+                    secret = unquoteYamlScalar(String(trimmed.dropFirst("secret:".count)))
+                } else if trimmed.hasPrefix("ipv6:") {
+                    let val = unquoteYamlScalar(String(trimmed.dropFirst("ipv6:".count))).lowercased()
+                    if val == "true" || val == "yes" || val == "1" {
+                        ipv6 = true
+                    } else if val == "false" || val == "no" || val == "0" {
+                        ipv6 = false
+                    }
                 }
-            } else if trimmed.hasPrefix("secret:") {
-                secret = unquoteYamlScalar(String(trimmed.dropFirst("secret:".count)))
-            } else if trimmed.hasPrefix("ipv6:") {
-                let val = unquoteYamlScalar(String(trimmed.dropFirst("ipv6:".count))).lowercased()
-                if val == "true" || val == "yes" || val == "1" {
-                    ipv6 = true
-                } else if val == "false" || val == "no" || val == "0" {
-                    ipv6 = false
+                continue
+            }
+
+            if inTun {
+                if trimmed.hasPrefix("route-exclude-address:") {
+                    let rest = trimmed.dropFirst("route-exclude-address:".count).trimmingCharacters(in: .whitespaces)
+                    if rest.hasPrefix("[") && rest.hasSuffix("]") {
+                        let inner = rest.dropFirst().dropLast()
+                        for part in inner.split(separator: ",") {
+                            let c = unquoteYamlScalar(String(part))
+                            if !c.isEmpty { excludedCidrs.append(c) }
+                        }
+                        inExcludeList = false
+                    } else {
+                        inExcludeList = true
+                    }
+                } else if inExcludeList {
+                    if trimmed.hasPrefix("-") {
+                        let c = unquoteYamlScalar(String(trimmed.dropFirst()))
+                        if !c.isEmpty { excludedCidrs.append(c) }
+                    } else {
+                        inExcludeList = false
+                    }
                 }
             }
         }
-        return (controllerAddr, secret, ipv6)
+        return (controllerAddr, secret, ipv6, excludedCidrs)
     }
 
-    private func buildNetworkSettings(ipv6Enabled: Bool) -> NEPacketTunnelNetworkSettings {
+    private func ipv4RouteFromCidr(_ cidr: String) -> NEIPv4Route? {
+        let parts = cidr.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/")
+        guard parts.count == 2,
+              let prefixLen = Int(parts[1]),
+              prefixLen >= 0 && prefixLen <= 32 else {
+            return nil
+        }
+        let ipStr = String(parts[0])
+        var addr = in_addr()
+        guard inet_pton(AF_INET, ipStr, &addr) == 1 else {
+            return nil
+        }
+        let maskHost: UInt32 = prefixLen == 0 ? 0 : (~UInt32(0) << UInt32(32 - prefixLen))
+        let maskStr = "\((maskHost >> 24) & 0xff).\((maskHost >> 16) & 0xff).\((maskHost >> 8) & 0xff).\(maskHost & 0xff)"
+        return NEIPv4Route(destinationAddress: ipStr, subnetMask: maskStr)
+    }
+
+    private func buildNetworkSettings(ipv6Enabled: Bool, extraExcludedCidrs: [String]) -> NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "198.18.0.1")
         #if os(iOS)
         settings.mtu = 4064
@@ -254,13 +305,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
         let ipv4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.0.0"])
         ipv4.includedRoutes = [NEIPv4Route.default()]
-        ipv4.excludedRoutes = [
+        var excluded: [NEIPv4Route] = [
             NEIPv4Route(destinationAddress: "10.0.0.0", subnetMask: "255.0.0.0"),
             NEIPv4Route(destinationAddress: "127.0.0.0", subnetMask: "255.0.0.0"),
             NEIPv4Route(destinationAddress: "169.254.0.0", subnetMask: "255.255.0.0"),
             NEIPv4Route(destinationAddress: "172.16.0.0", subnetMask: "255.240.0.0"),
             NEIPv4Route(destinationAddress: "192.168.0.0", subnetMask: "255.255.0.0"),
         ]
+        for cidr in extraExcludedCidrs {
+            if let r = ipv4RouteFromCidr(cidr) {
+                excluded.append(r)
+            }
+        }
+        ipv4.excludedRoutes = excluded
         settings.ipv4Settings = ipv4
 
         if ipv6Enabled {

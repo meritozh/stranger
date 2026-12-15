@@ -1,15 +1,39 @@
 import { Scroll, View } from "nsh";
 import { t } from "nsh/i18n";
 import type { createProfilesController } from "../features/profiles";
+import type { ProfileFetchMode } from "../types";
 import {
   ActionButton,
   CodeEditor,
+  Divider,
   ModalDialog,
   SectionHeader,
+  SelectRow,
   TextField,
+  ToggleRow,
 } from "../ui";
 
 type ProfilesController = ReturnType<typeof createProfilesController>;
+type IntervalOpt = "0" | "6" | "12" | "24" | "72" | "168";
+
+function intervalOptions(): Array<{ value: IntervalOpt; label: string }> {
+  return [
+    { value: "0", label: t("profiles.intervalOff") },
+    { value: "6", label: t("profiles.intervalHours", { hours: 6 }) },
+    { value: "12", label: t("profiles.intervalHours", { hours: 12 }) },
+    { value: "24", label: t("profiles.intervalHours", { hours: 24 }) },
+    { value: "72", label: t("profiles.intervalDays", { days: 3 }) },
+    { value: "168", label: t("profiles.intervalDays", { days: 7 }) },
+  ];
+}
+
+function fetchModeOptions(): Array<{ value: ProfileFetchMode; label: string }> {
+  return [
+    { value: "auto", label: t("profiles.fetchModeAuto") },
+    { value: "direct", label: t("profiles.fetchModeDirect") },
+    { value: "proxy", label: t("profiles.fetchModeProxy") },
+  ];
+}
 
 export function ProfileModals(props: {
   ctrl: ProfilesController;
@@ -22,54 +46,62 @@ export function ProfileModals(props: {
       <ModalDialog
         open={props.ctrl.showUrlModal()}
         onClose={() => props.ctrl.showUrlModal.set(false)}
+        maxWidthClass="max-w-xl"
         accessibilityLabel={t("profiles.importModalTitle")}
       >
         <SectionHeader
           title={t("profiles.importModalTitle")}
           subtitle={t("profiles.importModalSub")}
         />
-        <If
-          when={isDesktop()}
-          else={
-            <Scroll
-              class="flex-1 min-h-0"
-              keyboardDismissMode="on-drag"
-              contentClass="gap-3 pb-[env(keyboard-inset-height)]"
-            >
-              <TextField
-                label={t("profiles.subUrlLabel")}
-                value={props.ctrl.urlInput()}
-                onChange={(v) => props.ctrl.urlInput.set(v)}
-                placeholder={t("profiles.subUrlPlaceholder")}
-                keyboardType="url"
-                returnKeyType="next"
-              />
-              <TextField
-                label={t("profiles.remarkLabel")}
-                value={props.ctrl.nameInput()}
-                onChange={(v) => props.ctrl.nameInput.set(v)}
-                placeholder={t("profiles.remarkPlaceholder")}
-                returnKeyType="done"
-                onSubmit={() => void props.ctrl.handleImportUrl()}
-              />
-            </Scroll>
-          }
+        <Scroll
+          class={isDesktop() ? "max-h-[420px]" : "flex-1 min-h-0"}
+          keyboardDismissMode="on-drag"
+          contentClass={isDesktop() ? "gap-3" : "gap-3 pb-[env(keyboard-inset-height)]"}
         >
-          <View class="gap-3">
-            <TextField
-              label={t("profiles.subUrlLabel")}
-              value={props.ctrl.urlInput()}
-              onChange={(v) => props.ctrl.urlInput.set(v)}
-              placeholder={t("profiles.subUrlPlaceholder")}
-            />
-            <TextField
-              label={t("profiles.remarkLabel")}
-              value={props.ctrl.nameInput()}
-              onChange={(v) => props.ctrl.nameInput.set(v)}
-              placeholder={t("profiles.remarkPlaceholder")}
-            />
-          </View>
-        </If>
+          <TextField
+            label={t("profiles.subUrlLabel")}
+            value={props.ctrl.urlInput()}
+            onChange={(v) => props.ctrl.urlInput.set(v)}
+            placeholder={t("profiles.subUrlPlaceholder")}
+            keyboardType="url"
+            returnKeyType="next"
+          />
+          <TextField
+            label={t("profiles.remarkLabel")}
+            value={props.ctrl.nameInput()}
+            onChange={(v) => props.ctrl.nameInput.set(v)}
+            placeholder={t("profiles.remarkPlaceholder")}
+          />
+          <Divider />
+          <SelectRow<IntervalOpt>
+            stackOnMobile
+            title={t("profiles.updateIntervalLabel")}
+            options={intervalOptions()}
+            value={props.ctrl.urlIntervalHours}
+            onChange={(v) => props.ctrl.urlIntervalHours.set(v)}
+            widthClass={isDesktop() ? "w-44" : "w-full"}
+          />
+          <SelectRow<ProfileFetchMode>
+            stackOnMobile
+            title={t("profiles.fetchModeLabel")}
+            options={fetchModeOptions()}
+            value={props.ctrl.urlFetchMode}
+            onChange={(v) => props.ctrl.urlFetchMode.set(v)}
+            widthClass={isDesktop() ? "w-56" : "w-full"}
+          />
+          <TextField
+            label={t("profiles.userAgentLabel")}
+            value={props.ctrl.urlUserAgent()}
+            onChange={(v) => props.ctrl.urlUserAgent.set(v)}
+            placeholder={t("profiles.userAgentPlaceholder")}
+          />
+          <ToggleRow
+            title={t("profiles.allowInsecureTitle")}
+            description={t("profiles.allowInsecureDesc")}
+            checked={props.ctrl.urlAllowInsecure()}
+            onChange={(v) => props.ctrl.urlAllowInsecure.set(v)}
+          />
+        </Scroll>
         <If
           when={isDesktop()}
           else={
@@ -103,6 +135,102 @@ export function ProfileModals(props: {
               variant="primary"
               busy={props.ctrl.busy() === "import-url"}
               onPress={() => void props.ctrl.handleImportUrl()}
+            />
+          </View>
+        </If>
+      </ModalDialog>
+
+      <ModalDialog
+        open={props.ctrl.editingSubId() !== null}
+        onClose={() => props.ctrl.editingSubId.set(null)}
+        maxWidthClass="max-w-xl"
+        accessibilityLabel={t("profiles.subOptionsTitle")}
+      >
+        <SectionHeader
+          title={t("profiles.subOptionsTitle")}
+          subtitle={t("profiles.subOptionsSub")}
+        />
+        <Scroll
+          class={isDesktop() ? "max-h-[420px]" : "flex-1 min-h-0"}
+          keyboardDismissMode="on-drag"
+          contentClass={isDesktop() ? "gap-3" : "gap-3 pb-[env(keyboard-inset-height)]"}
+        >
+          <TextField
+            label={t("profiles.remarkLabel")}
+            value={props.ctrl.optName()}
+            onChange={(v) => props.ctrl.optName.set(v)}
+            placeholder={t("profiles.remarkPlaceholder")}
+          />
+          <TextField
+            label={t("profiles.subUrlLabel")}
+            value={props.ctrl.optUrl()}
+            onChange={(v) => props.ctrl.optUrl.set(v)}
+            placeholder={t("profiles.subUrlPlaceholder")}
+            keyboardType="url"
+          />
+          <Divider />
+          <SelectRow<IntervalOpt>
+            stackOnMobile
+            title={t("profiles.updateIntervalLabel")}
+            options={intervalOptions()}
+            value={props.ctrl.optIntervalHours}
+            onChange={(v) => props.ctrl.optIntervalHours.set(v)}
+            widthClass={isDesktop() ? "w-44" : "w-full"}
+          />
+          <SelectRow<ProfileFetchMode>
+            stackOnMobile
+            title={t("profiles.fetchModeLabel")}
+            options={fetchModeOptions()}
+            value={props.ctrl.optFetchMode}
+            onChange={(v) => props.ctrl.optFetchMode.set(v)}
+            widthClass={isDesktop() ? "w-56" : "w-full"}
+          />
+          <TextField
+            label={t("profiles.userAgentLabel")}
+            value={props.ctrl.optUserAgent()}
+            onChange={(v) => props.ctrl.optUserAgent.set(v)}
+            placeholder={t("profiles.userAgentPlaceholder")}
+          />
+          <ToggleRow
+            title={t("profiles.allowInsecureTitle")}
+            description={t("profiles.allowInsecureDesc")}
+            checked={props.ctrl.optAllowInsecure()}
+            onChange={(v) => props.ctrl.optAllowInsecure.set(v)}
+          />
+        </Scroll>
+        <If
+          when={isDesktop()}
+          else={
+            <View class="flex-row items-center gap-2 pt-1">
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("common.cancel")}
+                  onPress={() => props.ctrl.editingSubId.set(null)}
+                />
+              </View>
+              <View class="flex-1">
+                <ActionButton
+                  fullWidth
+                  label={t("common.save")}
+                  variant="primary"
+                  busy={props.ctrl.busy() === "sub-options"}
+                  onPress={() => void props.ctrl.handleSaveSubOptions()}
+                />
+              </View>
+            </View>
+          }
+        >
+          <View class="flex-row justify-end gap-2">
+            <ActionButton
+              label={t("common.cancel")}
+              onPress={() => props.ctrl.editingSubId.set(null)}
+            />
+            <ActionButton
+              label={t("common.save")}
+              variant="primary"
+              busy={props.ctrl.busy() === "sub-options"}
+              onPress={() => void props.ctrl.handleSaveSubOptions()}
             />
           </View>
         </If>
