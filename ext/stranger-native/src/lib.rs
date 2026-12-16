@@ -1,33 +1,37 @@
-//! Unified native Rust runtime module for Stranger (macOS Apple Silicon + iOS).
-//! Both platforms drive mihomo exclusively via Apple's NEPacketTunnelProvider extension
-//! linked with LibMihomo.xcframework (matching Stash's architecture).
+//! Unified native Rust runtime module for Stranger (macOS Apple Silicon + iOS)
+//! and shared core library for the standalone `stranger` CLI binary.
 
-mod api;
-#[cfg(any(target_os = "macos", target_os = "ios"))]
-mod apple_runtime;
-mod config_merge;
-mod lan_sync;
-mod log_store;
-mod mihomo_client;
-mod models;
-mod service_classifier;
-mod storage;
-mod toolbox;
-mod traffic_monitor;
-mod traffic_stats;
+pub mod api;
+#[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
+pub mod apple_runtime;
+pub mod cli_install;
+pub mod config_merge;
+pub mod lan_sync;
+pub mod log_store;
+pub mod mihomo_client;
+pub mod models;
+pub mod service_classifier;
+pub mod storage;
+pub mod toolbox;
+pub mod traffic_monitor;
+pub mod traffic_stats;
 
+#[cfg(feature = "nsh")]
 use nsh_core::prelude::*;
 
 /// Exports StrangerCore to TSX (`import { StrangerCore } from "stranger-native"`).
+#[cfg(feature = "nsh")]
 #[native_module("stranger-native")]
 fn native(registry: &mut Registry) {
     registry.module::<StrangerCore>();
 }
 
 /// Asynchronous native bridge to PacketTunnel, mihomo controller, config store, and diagnostics.
+#[cfg(feature = "nsh")]
 #[module]
 pub struct StrangerCore;
 
+#[cfg(feature = "nsh")]
 #[module]
 impl StrangerCore {
     /// Dispatches a native command by route with a JSON body and returns a JSON response.
@@ -40,10 +44,16 @@ impl StrangerCore {
     /// Returns the compiled native platform identifier ("macos" | "ios" | "other").
     pub fn platform() -> String {
         #[cfg(target_os = "macos")]
-        { "macos".to_owned() }
+        {
+            "macos".to_owned()
+        }
         #[cfg(target_os = "ios")]
-        { "ios".to_owned() }
+        {
+            "ios".to_owned()
+        }
         #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-        { "other".to_owned() }
+        {
+            "other".to_owned()
+        }
     }
 }

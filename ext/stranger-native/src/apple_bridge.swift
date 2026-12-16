@@ -5,6 +5,7 @@ import CoreGraphics
 import ImageIO
 #if os(macOS)
 import AppKit
+import CryptoKit
 #elseif os(iOS)
 import UIKit
 import AVFoundation
@@ -458,5 +459,368 @@ public func stranger_apple_scan_qr(
     return status
     #else
     return -1
+    #endif
+}
+
+// MARK: - macOS One-Click CLI Install / Check / Uninstall (Zero Residue)
+
+#if os(macOS)
+private let strangerCliBinaryName = "stranger"
+private let strangerCliMarker = Data("STRANGER_CLI_BINARY_V1".utf8)
+
+private func sha256Hex(_ data: Data) -> String {
+    let digest = SHA256.hash(data: data)
+    return digest.map { String(format: "%02x", $0) }.joined()
+}
+
+private func writeCliAtomically(bytes: Data, into dirURL: URL) throws -> URL {
+    let fm = FileManager.default
+    let targetURL = dirURL.appendingPathComponent(strangerCliBinaryName)
+    let tmpURL = dirURL.appendingPathComponent(".\(strangerCliBinaryName).tmp.\(ProcessInfo.processInfo.processIdentifier).\(Int(Date().timeIntervalSince1970 * 1000))")
+
+    try bytes.write(to: tmpURL, options: [.atomic])
+    try fm.setAttributes([.posixPermissions: NSNumber(value: Int16(0o755))], ofItemAtPath: tmpURL.path)
+
+    if fm.fileExists(atPath: targetURL.path) {
+        _ = try fm.replaceItemAt(targetURL, withItemAt: tmpURL, backupItemName: nil, options: [])
+    } else {
+        try fm.moveItem(at: tmpURL, to: targetURL)
+    }
+    return targetURL
+}
+
+private func createBookmarkBase64(for dirURL: URL) -> String {
+    if let data = try? dirURL.bookmarkData(
+        options: .withSecurityScope,
+        includingResourceValuesForKeys: nil,
+        relativeTo: nil
+    ) {
+        return data.base64EncodedString()
+    }
+    if let data = try? dirURL.bookmarkData(
+        options: [],
+        includingResourceValuesForKeys: nil,
+        relativeTo: nil
+    ) {
+        return data.base64EncodedString()
+    }
+    return ""
+}
+
+private func resolveBookmarkedDir(_ bookmarkB64: String) -> URL? {
+    guard !bookmarkB64.isEmpty, let data = Data(base64Encoded: bookmarkB64) else {
+        return nil
+    }
+    var stale = false
+    if let url = try? URL(
+        resolvingBookmarkData: data,
+        options: [.withSecurityScope],
+        relativeTo: nil,
+        bookmarkDataIsStale: &stale
+    ) {
+        return url
+    }
+    if let url = try? URL(
+        resolvingBookmarkData: data,
+        options: [],
+        relativeTo: nil,
+        bookmarkDataIsStale: &stale
+    ) {
+        return url
+    }
+    return nil
+}
+
+private func verifyOwnedCliBinary(at targetURL: URL, expectedSha: String) -> Bool {
+    guard let data = try? Data(contentsOf: targetURL) else {
+        return false
+    }
+    if !expectedSha.isEmpty && sha256Hex(data).lowercased() == expectedSha.lowercased() {
+        return true
+    }
+    return data.range(of: strangerCliMarker) != nil
+}
+#endif
+
+@_cdecl("stranger_apple_pick_and_write_cli")
+public func stranger_apple_pick_and_write_cli(
+    _ srcBytes: UnsafePointer<UInt8>?,
+    _ srcLen: Int32,
+    _ defaultDirPtr: UnsafePointer<CChar>?,
+    _ promptPtr: UnsafePointer<CChar>?,
+    _ buttonTitlePtr: UnsafePointer<CChar>?,
+    _ outJsonBuf: UnsafeMutablePointer<CChar>?,
+    _ outJsonLen: Int32,
+    _ errBuf: UnsafeMutablePointer<CChar>?,
+    _ errLen: Int32
+) -> Int32 {
+    #if os(macOS)
+    guard let srcBytes = srcBytes, srcLen > 0 else {
+        _ = writeCString("CLI 二进制内容为空", to: errBuf, capacity: errLen)
+        return -1
+    }
+    let payload = Data(bytes: srcBytes, count: Int(srcLen))
+    let defaultDir = defaultDirPtr.map { String(cString: $0) } ?? "/opt/homebrew/bin"
+    let promptText = promptPtr.map { String(cString: $0) } ?? "请选择安装 stranger CLI 的目录"
+    let buttonText = buttonTitlePtr.map { String(cString: $0) } ?? "安装到此目录"
+
+    let sem = DispatchSemaphore(value: 0)
+    var rc: Int32 = -1
+    var jsonOut = ""
+    var errOut = ""
+
+    DispatchQueue.main.async {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.message = promptText
+        panel.prompt = buttonText
+
+        let candidates = [
+            defaultDir,
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+            (NSHomeDirectory() as NSString).appendingPathComponent(".local/bin"),
+            NSHomeDirectory(),
+        ]
+        for candidate in candidates {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir), isDir.boolValue {
+                panel.directoryURL = URL(fileURLWithPath: candidate, isDirectory: true)
+                break
+            }
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        let response = panel.runModal()
+        guard response == .OK, let dirURL = panel.url else {
+            rc = -2
+            errOut = "已取消安装"
+            sem.signal()
+            return
+        }
+
+        let accessed = dirURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                dirURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        do {
+            let targetURL = try writeCliAtomically(bytes: payload, into: dirURL)
+            let bookmarkB64 = createBookmarkBase64(for: dirURL)
+            let obj: [String: String] = [
+                "dirPath": dirURL.path,
+                "installPath": targetURL.path,
+                "bookmarkBase64": bookmarkB64,
+            ]
+            if let encoded = try? JSONSerialization.data(withJSONObject: obj),
+               let str = String(data: encoded, encoding: .utf8) {
+                jsonOut = str
+                rc = 0
+            } else {
+                errOut = "序列化安装结果失败"
+                rc = -3
+            }
+        } catch {
+            errOut = "写入 \(dirURL.path)/\(strangerCliBinaryName) 失败: \(error.localizedDescription)（如目录需要管理员权限，建议改选 /opt/homebrew/bin 或 ~/.local/bin）"
+            rc = -4
+        }
+        sem.signal()
+    }
+
+    _ = sem.wait(timeout: .now() + .seconds(300))
+    if rc == 0 {
+        return writeCString(jsonOut, to: outJsonBuf, capacity: outJsonLen) >= 0 ? 0 : -5
+    }
+    _ = writeCString(errOut, to: errBuf, capacity: errLen)
+    return rc
+    #else
+    _ = writeCString("仅支持 macOS", to: errBuf, capacity: errLen)
+    return -1
+    #endif
+}
+
+@_cdecl("stranger_apple_write_cli_with_bookmark")
+public func stranger_apple_write_cli_with_bookmark(
+    _ bookmarkPtr: UnsafePointer<CChar>?,
+    _ srcBytes: UnsafePointer<UInt8>?,
+    _ srcLen: Int32,
+    _ errBuf: UnsafeMutablePointer<CChar>?,
+    _ errLen: Int32
+) -> Int32 {
+    #if os(macOS)
+    guard let bookmarkPtr = bookmarkPtr, let srcBytes = srcBytes, srcLen > 0 else {
+        _ = writeCString("参数无效", to: errBuf, capacity: errLen)
+        return -1
+    }
+    let b64 = String(cString: bookmarkPtr)
+    guard let dirURL = resolveBookmarkedDir(b64) else {
+        _ = writeCString("目录授权已失效", to: errBuf, capacity: errLen)
+        return -2
+    }
+    let payload = Data(bytes: srcBytes, count: Int(srcLen))
+    let accessed = dirURL.startAccessingSecurityScopedResource()
+    defer {
+        if accessed {
+            dirURL.stopAccessingSecurityScopedResource()
+        }
+    }
+    do {
+        _ = try writeCliAtomically(bytes: payload, into: dirURL)
+        return 0
+    } catch {
+        _ = writeCString("更新 CLI 失败: \(error.localizedDescription)", to: errBuf, capacity: errLen)
+        return -3
+    }
+    #else
+    return -1
+    #endif
+}
+
+/// Returns: 1 = exists (writes sha256 to outShaBuf), 0 = confirmed missing, -1 = cannot determine (e.g. bookmark stale)
+@_cdecl("stranger_apple_check_cli_with_bookmark")
+public func stranger_apple_check_cli_with_bookmark(
+    _ bookmarkPtr: UnsafePointer<CChar>?,
+    _ installPathPtr: UnsafePointer<CChar>?,
+    _ outShaBuf: UnsafeMutablePointer<CChar>?,
+    _ outShaLen: Int32
+) -> Int32 {
+    #if os(macOS)
+    let b64 = bookmarkPtr.map { String(cString: $0) } ?? ""
+    let fallbackPath = installPathPtr.map { String(cString: $0) } ?? ""
+
+    if let dirURL = resolveBookmarkedDir(b64) {
+        let accessed = dirURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                dirURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        let targetURL = dirURL.appendingPathComponent(strangerCliBinaryName)
+        if !FileManager.default.fileExists(atPath: targetURL.path) {
+            return 0
+        }
+        if let data = try? Data(contentsOf: targetURL) {
+            _ = writeCString(sha256Hex(data), to: outShaBuf, capacity: outShaLen)
+        }
+        return 1
+    }
+
+    if !fallbackPath.isEmpty {
+        let targetURL = URL(fileURLWithPath: fallbackPath)
+        if FileManager.default.fileExists(atPath: targetURL.path) {
+            if let data = try? Data(contentsOf: targetURL) {
+                _ = writeCString(sha256Hex(data), to: outShaBuf, capacity: outShaLen)
+            }
+            return 1
+        }
+        // Inside App Sandbox without bookmark we might not see the file; return -1 so caller keeps receipt.
+        let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+        return isSandboxed ? -1 : 0
+    }
+    return 0
+    #else
+    return 0
+    #endif
+}
+
+@_cdecl("stranger_apple_uninstall_cli_with_bookmark")
+public func stranger_apple_uninstall_cli_with_bookmark(
+    _ bookmarkPtr: UnsafePointer<CChar>?,
+    _ expectedShaPtr: UnsafePointer<CChar>?,
+    _ installPathPtr: UnsafePointer<CChar>?,
+    _ dirPathPtr: UnsafePointer<CChar>?,
+    _ errBuf: UnsafeMutablePointer<CChar>?,
+    _ errLen: Int32
+) -> Int32 {
+    #if os(macOS)
+    let b64 = bookmarkPtr.map { String(cString: $0) } ?? ""
+    let expectedSha = expectedShaPtr.map { String(cString: $0) } ?? ""
+    let installPath = installPathPtr.map { String(cString: $0) } ?? ""
+    let dirPath = dirPathPtr.map { String(cString: $0) } ?? ""
+
+    let removeInsideDir: (URL) -> (Int32, String) = { dirURL in
+        let accessed = dirURL.startAccessingSecurityScopedResource()
+        defer {
+            if accessed {
+                dirURL.stopAccessingSecurityScopedResource()
+            }
+        }
+        let targetURL = dirURL.appendingPathComponent(strangerCliBinaryName)
+        guard FileManager.default.fileExists(atPath: targetURL.path) else {
+            return (0, "")
+        }
+        guard verifyOwnedCliBinary(at: targetURL, expectedSha: expectedSha) else {
+            return (-4, "目标文件 \(targetURL.path) 不是由 Stranger 安装的 CLI，已中止删除以防误删")
+        }
+        do {
+            try FileManager.default.removeItem(at: targetURL)
+            return (0, "")
+        } catch {
+            return (-5, "删除 \(targetURL.path) 失败: \(error.localizedDescription)")
+        }
+    }
+
+    // 1. Primary path: resolve saved security-scoped bookmark (zero prompt, true one-click uninstall)
+    if let dirURL = resolveBookmarkedDir(b64) {
+        let (rc, err) = removeInsideDir(dirURL)
+        if rc == 0 {
+            return 0
+        }
+        _ = writeCString(err, to: errBuf, capacity: errLen)
+        return rc
+    }
+
+    // 2. Unsandboxed dev fallback: direct path removal
+    let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+    if !isSandboxed && !installPath.isEmpty {
+        let parentURL = URL(fileURLWithPath: installPath).deletingLastPathComponent()
+        let (rc, err) = removeInsideDir(parentURL)
+        if rc == 0 {
+            return 0
+        }
+        _ = writeCString(err, to: errBuf, capacity: errLen)
+        return rc
+    }
+
+    // 3. Sandboxed fallback if bookmark was invalidated: ask user once to authorize the install directory
+    let sem = DispatchSemaphore(value: 0)
+    var rc: Int32 = -1
+    var errOut = ""
+    DispatchQueue.main.async {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.showsHiddenFiles = true
+        panel.message = "目录授权已过期，请确认 \(dirPath.isEmpty ? "CLI 所在目录" : dirPath) 以彻底卸载 stranger CLI"
+        panel.prompt = "授权并卸载"
+        if !dirPath.isEmpty {
+            panel.directoryURL = URL(fileURLWithPath: dirPath, isDirectory: true)
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let dirURL = panel.url else {
+            rc = -2
+            errOut = "已取消卸载"
+            sem.signal()
+            return
+        }
+        let res = removeInsideDir(dirURL)
+        rc = res.0
+        errOut = res.1
+        sem.signal()
+    }
+    _ = sem.wait(timeout: .now() + .seconds(300))
+    if rc != 0 {
+        _ = writeCString(errOut, to: errBuf, capacity: errLen)
+    }
+    return rc
+    #else
+    return 0
     #endif
 }

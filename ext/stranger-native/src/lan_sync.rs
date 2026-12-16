@@ -267,7 +267,7 @@ fn spawn_sync_server(
 }
 
 fn build_qr_data_url(url: &str) -> String {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
     {
         if let Ok(b64) = crate::apple_runtime::generate_qr_png_base64(url) {
             return format!("data:image/png;base64,{b64}");

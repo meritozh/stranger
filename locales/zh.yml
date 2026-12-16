@@ -521,6 +521,25 @@ settings:
   updateInstallQuitBtn: 退出时安装
   updateOpenLink: 前往下载页
   updateDownloading: "正在下载更新 %{pct}%…"
+  cliTitle: 命令行工具（stranger CLI）
+  cliSub: 一键安装独立本地 CLI，供终端与 AI Agent 读写配置、管理覆写和查看流量；不开放新端口、不修改 shell 配置，卸载后零残留
+  cliStatusInstalled: "已安装 v%{version}"
+  cliStatusOutdated: 有新版本可更新
+  cliStatusNotInstalled: 未安装
+  cliInstallPathLabel: 已安装路径
+  cliPathHint: "提示：%{dir} 未在默认 PATH 中，如需全局调用请将该目录加入 shell PATH（Stranger 不会擅自修改你的 rc 文件）"
+  cliNotBundledHint: 当前开发构建未内置 CLI 二进制，请先运行 ./scripts/build-cli.sh 后重新构建应用。
+  cliInstallBtn: 一键安装 CLI
+  cliUpdateBtn: 一键更新 CLI
+  cliUninstallBtn: 彻底卸载 CLI
+  cliCopyExampleBtn: 复制示例命令
+  cliCopyPathBtn: 复制 PATH 导出命令
+  cliInstalledToast: "stranger CLI 已安装到 %{path}"
+  cliInstallFailedToast: "安装 CLI 失败：%{err}"
+  cliUninstalledToast: 已彻底卸载 stranger CLI，无残留文件
+  cliUninstallFailedToast: "卸载 CLI 失败：%{err}"
+  cliPathCopiedToast: 已复制 PATH 导出命令
+  cliExampleCopiedToast: 已复制示例命令（stranger status --json）
 traffic:
   range1d: 最近 1 天
   range3d: 最近 3 天

@@ -1,4 +1,4 @@
-#![cfg(any(target_os = "macos", target_os = "ios"))]
+#![cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
 
 use crate::models::AppSettings;
 use crate::storage;
@@ -32,6 +32,42 @@ unsafe extern "C" {
     ) -> c_int;
     fn stranger_apple_open_path(path: *const c_char) -> c_int;
     fn stranger_apple_scan_qr(out_buf: *mut c_char, out_len: c_int) -> c_int;
+    #[cfg(target_os = "macos")]
+    fn stranger_apple_pick_and_write_cli(
+        src_bytes: *const u8,
+        src_len: c_int,
+        default_dir: *const c_char,
+        prompt: *const c_char,
+        button_title: *const c_char,
+        out_json_buf: *mut c_char,
+        out_json_len: c_int,
+        err_buf: *mut c_char,
+        err_len: c_int,
+    ) -> c_int;
+    #[cfg(target_os = "macos")]
+    fn stranger_apple_write_cli_with_bookmark(
+        bookmark_b64: *const c_char,
+        src_bytes: *const u8,
+        src_len: c_int,
+        err_buf: *mut c_char,
+        err_len: c_int,
+    ) -> c_int;
+    #[cfg(target_os = "macos")]
+    fn stranger_apple_check_cli_with_bookmark(
+        bookmark_b64: *const c_char,
+        install_path: *const c_char,
+        out_sha_buf: *mut c_char,
+        out_sha_len: c_int,
+    ) -> c_int;
+    #[cfg(target_os = "macos")]
+    fn stranger_apple_uninstall_cli_with_bookmark(
+        bookmark_b64: *const c_char,
+        expected_sha: *const c_char,
+        install_path: *const c_char,
+        dir_path: *const c_char,
+        err_buf: *mut c_char,
+        err_len: c_int,
+    ) -> c_int;
 }
 
 pub fn app_group_container() -> Option<PathBuf> {
@@ -175,4 +211,149 @@ pub fn scan_qr_code() -> Result<String, String> {
         .to_string_lossy()
         .to_string();
     Ok(val)
+}
+
+#[cfg(target_os = "macos")]
+pub fn pick_and_write_cli(
+    bytes: &[u8],
+    default_dir: &str,
+    prompt: &str,
+    button_title: &str,
+) -> Result<(String, String, String), String> {
+    let c_dir = CString::new(default_dir).map_err(|e| e.to_string())?;
+    let c_prompt = CString::new(prompt).map_err(|e| e.to_string())?;
+    let c_button = CString::new(button_title).map_err(|e| e.to_string())?;
+    let mut out_json = vec![0u8; 64 * 1024];
+    let mut err_buf = [0u8; 1024];
+    let rc = unsafe {
+        stranger_apple_pick_and_write_cli(
+            bytes.as_ptr(),
+            bytes.len() as c_int,
+            c_dir.as_ptr(),
+            c_prompt.as_ptr(),
+            c_button.as_ptr(),
+            out_json.as_mut_ptr() as *mut c_char,
+            out_json.len() as c_int,
+            err_buf.as_mut_ptr() as *mut c_char,
+            err_buf.len() as c_int,
+        )
+    };
+    if rc != 0 {
+        let msg = unsafe { CStr::from_ptr(err_buf.as_ptr() as *const c_char) }
+            .to_string_lossy()
+            .to_string();
+        return Err(if msg.is_empty() {
+            format!("安装 CLI 失败 (code={rc})")
+        } else {
+            msg
+        });
+    }
+    let raw = unsafe { CStr::from_ptr(out_json.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .to_string();
+    let v: serde_json::Value = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+    let dir_path = v
+        .get("dirPath")
+        .and_then(|x| x.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let install_path = v
+        .get("installPath")
+        .and_then(|x| x.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let bookmark = v
+        .get("bookmarkBase64")
+        .and_then(|x| x.as_str())
+        .unwrap_or_default()
+        .to_string();
+    Ok((dir_path, install_path, bookmark))
+}
+
+#[cfg(target_os = "macos")]
+pub fn write_cli_with_bookmark(bookmark_b64: &str, bytes: &[u8]) -> Result<(), String> {
+    let c_bm = CString::new(bookmark_b64).map_err(|e| e.to_string())?;
+    let mut err_buf = [0u8; 1024];
+    let rc = unsafe {
+        stranger_apple_write_cli_with_bookmark(
+            c_bm.as_ptr(),
+            bytes.as_ptr(),
+            bytes.len() as c_int,
+            err_buf.as_mut_ptr() as *mut c_char,
+            err_buf.len() as c_int,
+        )
+    };
+    if rc != 0 {
+        let msg = unsafe { CStr::from_ptr(err_buf.as_ptr() as *const c_char) }
+            .to_string_lossy()
+            .to_string();
+        return Err(if msg.is_empty() {
+            format!("更新 CLI 失败 (code={rc})")
+        } else {
+            msg
+        });
+    }
+    Ok(())
+}
+
+/// Returns `None` if confirmed missing, `Some(Some(sha))` if present with hash,
+/// `Some(None)` if unable to read (e.g. sandboxed without bookmark) so receipt is preserved.
+#[cfg(target_os = "macos")]
+pub fn check_cli_with_bookmark(bookmark_b64: &str, install_path: &str) -> Option<Option<String>> {
+    let c_bm = CString::new(bookmark_b64).ok()?;
+    let c_path = CString::new(install_path).ok()?;
+    let mut sha_buf = [0u8; 128];
+    let rc = unsafe {
+        stranger_apple_check_cli_with_bookmark(
+            c_bm.as_ptr(),
+            c_path.as_ptr(),
+            sha_buf.as_mut_ptr() as *mut c_char,
+            sha_buf.len() as c_int,
+        )
+    };
+    if rc == 0 {
+        None
+    } else if rc > 0 {
+        let sha = unsafe { CStr::from_ptr(sha_buf.as_ptr() as *const c_char) }
+            .to_string_lossy()
+            .to_string();
+        Some(if sha.is_empty() { None } else { Some(sha) })
+    } else {
+        Some(None)
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn uninstall_cli_with_bookmark(
+    bookmark_b64: &str,
+    expected_sha: &str,
+    install_path: &str,
+    dir_path: &str,
+) -> Result<(), String> {
+    let c_bm = CString::new(bookmark_b64).map_err(|e| e.to_string())?;
+    let c_sha = CString::new(expected_sha).map_err(|e| e.to_string())?;
+    let c_path = CString::new(install_path).map_err(|e| e.to_string())?;
+    let c_dir = CString::new(dir_path).map_err(|e| e.to_string())?;
+    let mut err_buf = [0u8; 1024];
+    let rc = unsafe {
+        stranger_apple_uninstall_cli_with_bookmark(
+            c_bm.as_ptr(),
+            c_sha.as_ptr(),
+            c_path.as_ptr(),
+            c_dir.as_ptr(),
+            err_buf.as_mut_ptr() as *mut c_char,
+            err_buf.len() as c_int,
+        )
+    };
+    if rc != 0 {
+        let msg = unsafe { CStr::from_ptr(err_buf.as_ptr() as *const c_char) }
+            .to_string_lossy()
+            .to_string();
+        return Err(if msg.is_empty() {
+            format!("卸载 CLI 失败 (code={rc})")
+        } else {
+            msg
+        });
+    }
+    Ok(())
 }

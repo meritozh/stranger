@@ -602,6 +602,114 @@ export function SettingsPage() {
           </View>
         </Card>
 
+        <If when={ctrl.cliStatus()?.supported}>
+          <Card class="gap-3">
+            <SectionHeader
+              title={t("settings.cliTitle")}
+              subtitle={t("settings.cliSub")}
+              right={
+                <StatusPill
+                  label={
+                    ctrl.cliStatus()?.installed
+                      ? ctrl.cliStatus()?.needsUpdate
+                        ? t("settings.cliStatusOutdated")
+                        : t("settings.cliStatusInstalled", {
+                            version:
+                              ctrl.cliStatus()?.installedVersion ??
+                              ctrl.cliStatus()?.bundledVersion ??
+                              ctrl.currentVersion,
+                          })
+                      : t("settings.cliStatusNotInstalled")
+                  }
+                  tone={
+                    ctrl.cliStatus()?.installed
+                      ? ctrl.cliStatus()?.needsUpdate
+                        ? "warning"
+                        : "success"
+                      : "neutral"
+                  }
+                />
+              }
+            />
+
+            <If when={ctrl.cliStatus()?.installed && ctrl.cliStatus()?.installPath}>
+              <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1">
+                <Text class="text-xs font-medium text-foreground">
+                  {t("settings.cliInstallPathLabel")}
+                </Text>
+                <Text class="text-[11px] text-muted-foreground">
+                  {ctrl.cliStatus()?.installPath ?? ""}
+                </Text>
+                <If when={!ctrl.cliStatus()?.pathInEnv}>
+                  <Text class="text-[11px] text-warning pt-1">
+                    {t("settings.cliPathHint", {
+                      dir: ctrl.cliStatus()?.dirPath ?? "~/.local/bin",
+                    })}
+                  </Text>
+                </If>
+              </View>
+            </If>
+
+            <If when={!ctrl.cliStatus()?.bundled}>
+              <View class="rounded-(--radius) border border-border bg-surface-elevated p-3 gap-0.5">
+                <Text class="text-xs text-muted-foreground">
+                  {t("settings.cliNotBundledHint")}
+                </Text>
+              </View>
+            </If>
+
+            <View class="flex-row items-center gap-2 flex-wrap">
+              <If
+                when={ctrl.cliStatus()?.installed}
+                else={
+                  <ActionButton
+                    label={t("settings.cliInstallBtn")}
+                    icon="terminal"
+                    variant="primary"
+                    size="sm"
+                    disabled={!ctrl.cliStatus()?.bundled}
+                    busy={ctrl.cliBusy()}
+                    onPress={() => void ctrl.handleInstallCli()}
+                  />
+                }
+              >
+                <If when={ctrl.cliStatus()?.needsUpdate}>
+                  <ActionButton
+                    label={t("settings.cliUpdateBtn")}
+                    icon="refresh"
+                    variant="primary"
+                    size="sm"
+                    disabled={!ctrl.cliStatus()?.bundled}
+                    busy={ctrl.cliBusy()}
+                    onPress={() => void ctrl.handleInstallCli()}
+                  />
+                </If>
+                <ActionButton
+                  label={t("settings.cliUninstallBtn")}
+                  icon="x"
+                  variant="danger"
+                  size="sm"
+                  busy={ctrl.cliBusy()}
+                  onPress={() => void ctrl.handleUninstallCli()}
+                />
+                <ActionButton
+                  label={t("settings.cliCopyExampleBtn")}
+                  icon="terminal"
+                  size="sm"
+                  onPress={() => void ctrl.handleCopyCliQuickstart()}
+                />
+                <If when={!ctrl.cliStatus()?.pathInEnv}>
+                  <ActionButton
+                    label={t("settings.cliCopyPathBtn")}
+                    size="sm"
+                    onPress={() => void ctrl.handleCopyCliPathExport()}
+                  />
+                </If>
+              </If>
+            </View>
+          </Card>
+        </If>
+
         <Card class="gap-3">
           <SectionHeader
             title={t("settings.diagTitle")}

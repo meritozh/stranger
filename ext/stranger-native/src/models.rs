@@ -352,6 +352,23 @@ pub struct TelemetrySnapshot {
     pub traffic_alert_count: usize,
     #[serde(default)]
     pub latest_alert_id: Option<String>,
+    #[serde(default)]
+    pub config_fingerprint: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliInstallStatus {
+    pub supported: bool,
+    pub bundled: bool,
+    pub installed: bool,
+    pub needs_update: bool,
+    pub install_path: Option<String>,
+    pub dir_path: Option<String>,
+    pub installed_version: Option<String>,
+    pub bundled_version: String,
+    pub path_in_env: bool,
+    pub suggested_dir: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

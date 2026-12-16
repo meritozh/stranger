@@ -168,6 +168,20 @@ export interface TelemetrySnapshot {
   logs: LogEntry[];
   trafficAlertCount?: number;
   latestAlertId?: string | null;
+  configFingerprint?: number;
+}
+
+export interface CliInstallStatus {
+  supported: boolean;
+  bundled: boolean;
+  installed: boolean;
+  needsUpdate: boolean;
+  installPath: string | null;
+  dirPath: string | null;
+  installedVersion: string | null;
+  bundledVersion: string;
+  pathInEnv: boolean;
+  suggestedDir: string;
 }
 
 export interface MergePreview {

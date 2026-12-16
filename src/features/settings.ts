@@ -21,6 +21,7 @@ import {
   updateAppSettings,
 } from "../store/appStore";
 import type {
+  CliInstallStatus,
   DnsEnhancedMode,
   DnsOverrideConfig,
   LanSyncSessionInfo,
@@ -93,6 +94,24 @@ export function createSettingsController() {
   const availableUpdate = signal<AppUpdate | null>(null);
   const downloadingUpdate = signal(false);
   const downloadPct = signal(0);
+
+  // macOS Standalone CLI (one-click install / update / uninstall with zero residue)
+  const cliStatus = signal<CliInstallStatus | null>(null);
+  const cliBusy = signal(false);
+
+  const refreshCliStatus = async () => {
+    if (isIOS) return;
+    try {
+      const st = await api.cliStatus();
+      cliStatus.set(st);
+    } catch {
+      // ignore if unsupported in headless env
+    }
+  };
+
+  if (!isIOS) {
+    void refreshCliStatus();
+  }
 
   let currentVersion = "1.0.0";
   try {
@@ -379,6 +398,55 @@ export function createSettingsController() {
     }
   };
 
+  const handleInstallCli = async () => {
+    if (cliBusy()) return;
+    cliBusy.set(true);
+    try {
+      const st = await api.installCli();
+      cliStatus.set(st);
+      showToast(
+        t("settings.cliInstalledToast", { path: st.installPath ?? "stranger" }),
+        "success",
+      );
+    } catch (err) {
+      const msg = String(err);
+      if (!msg.includes("已取消")) {
+        showToast(t("settings.cliInstallFailedToast", { err: msg }), "error");
+      }
+    } finally {
+      cliBusy.set(false);
+    }
+  };
+
+  const handleUninstallCli = async () => {
+    if (cliBusy()) return;
+    cliBusy.set(true);
+    try {
+      const st = await api.uninstallCli();
+      cliStatus.set(st);
+      showToast(t("settings.cliUninstalledToast"), "success");
+    } catch (err) {
+      const msg = String(err);
+      if (!msg.includes("已取消")) {
+        showToast(t("settings.cliUninstallFailedToast", { err: msg }), "error");
+      }
+    } finally {
+      cliBusy.set(false);
+    }
+  };
+
+  const handleCopyCliPathExport = async () => {
+    const dir = cliStatus()?.dirPath;
+    if (!dir) return;
+    await Clipboard.writeText(`export PATH="${dir}:$PATH"`);
+    showToast(t("settings.cliPathCopiedToast"), "success");
+  };
+
+  const handleCopyCliQuickstart = async () => {
+    await Clipboard.writeText("stranger status --json");
+    showToast(t("settings.cliExampleCopiedToast"), "success");
+  };
+
   return {
     currentVersion,
     mixedPortText,
@@ -434,5 +502,12 @@ export function createSettingsController() {
     handleCheckUpdate,
     handleDownloadAndInstall,
     handleOpenUpdateUrl,
+    cliStatus,
+    cliBusy,
+    refreshCliStatus,
+    handleInstallCli,
+    handleUninstallCli,
+    handleCopyCliPathExport,
+    handleCopyCliQuickstart,
   };
 }

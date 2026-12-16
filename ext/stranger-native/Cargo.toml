@@ -6,8 +6,19 @@ publish = false
 
 [workspace]
 
+[features]
+default = ["nsh"]
+nsh = ["dep:nsh-core"]
+cli = ["dep:clap"]
+
+[[bin]]
+name = "stranger"
+path = "src/bin/stranger.rs"
+required-features = ["cli"]
+
 [dependencies]
-nsh-core = "0.9.0"
+clap = { version = "4", features = ["derive"], optional = true }
+nsh-core = { version = "0.9.0", optional = true }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

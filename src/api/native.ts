@@ -2,6 +2,7 @@ import { t } from "nsh/i18n";
 import { StrangerCore } from "stranger-native";
 import type {
   AppSettings,
+  CliInstallStatus,
   ConnectionsResponse,
   CoreStatus,
   DnsQueryResult,
@@ -210,6 +211,10 @@ export const api = {
   openSystemDir: (kind: "config" | "logs") =>
     nativeCall<{ ok: boolean; path: string }>("/system/open-dir", { kind }),
   diagnosticReport: () => nativeCall<{ ok: boolean; report: string }>("/system/diagnostic-report"),
+
+  cliStatus: () => nativeCall<CliInstallStatus>("/cli/status"),
+  installCli: () => nativeCall<CliInstallStatus>("/cli/install"),
+  uninstallCli: () => nativeCall<CliInstallStatus>("/cli/uninstall"),
 };
 
 export function formatBytes(bytes: number): string {

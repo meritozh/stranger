@@ -521,6 +521,25 @@ settings:
   updateInstallQuitBtn: Install on Quit
   updateOpenLink: Open Download Page
   updateDownloading: "Downloading update %{pct}%…"
+  cliTitle: Command-Line Tool (stranger CLI)
+  cliSub: One-click standalone CLI for terminal and AI agents to read/write configs, overrides, and traffic. Opens no extra ports, never edits shell rc files, and uninstalls with zero residue
+  cliStatusInstalled: "Installed v%{version}"
+  cliStatusOutdated: Update Available
+  cliStatusNotInstalled: Not Installed
+  cliInstallPathLabel: Installed Binary
+  cliPathHint: "Note: %{dir} is not in standard PATH. Add it to your shell PATH if needed (Stranger does not modify your shell rc files)."
+  cliNotBundledHint: This dev build does not embed the CLI binary yet. Run ./scripts/build-cli.sh and rebuild the app.
+  cliInstallBtn: Install CLI
+  cliUpdateBtn: Update CLI
+  cliUninstallBtn: Uninstall CLI
+  cliCopyExampleBtn: Copy Example
+  cliCopyPathBtn: Copy PATH Export
+  cliInstalledToast: "Installed stranger CLI to %{path}"
+  cliInstallFailedToast: "CLI install failed: %{err}"
+  cliUninstalledToast: Uninstalled stranger CLI with zero residue
+  cliUninstallFailedToast: "CLI uninstall failed: %{err}"
+  cliPathCopiedToast: Copied PATH export command
+  cliExampleCopiedToast: Copied example command (stranger status --json)
 traffic:
   range1d: 24h
   range3d: 3 Days

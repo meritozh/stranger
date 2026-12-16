@@ -353,7 +353,13 @@ pub fn telemetry_snapshot(settings: &AppSettings) -> TelemetrySnapshot {
         logs: log_store::snapshot(max_entries),
         traffic_alert_count,
         latest_alert_id,
+        config_fingerprint: storage::config_fingerprint(),
     }
+}
+
+/// Fetches a single snapshot of live connections directly from mihomo without spawning collectors.
+pub fn fetch_live_connections(settings: &AppSettings) -> Result<Value, String> {
+    get_json(settings, "/connections", 4)
 }
 
 // ---- Per-Connection Speed & Closed-History Tracker (Stash-style Connections Monitor) ----

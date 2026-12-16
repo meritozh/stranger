@@ -10,7 +10,12 @@ import {
   View,
 } from "nsh";
 import type { JSX } from "nsh";
+import { isAvailable as mobileAvailable } from "nsh/mobile";
+import { Switch as SystemSwitch } from "nsh-system-controls";
 import { triggerSelectionHaptic } from "./layout";
+
+const useSystemSwitch =
+  mobileAvailable && (platform.os === "ios" || platform.os === "android");
 
 const TRACK_W = platform.desktop ? 50 : 52;
 const TRACK_H = platform.desktop ? 26 : 30;
@@ -21,11 +26,11 @@ const TRAVEL = TRACK_W - INSET * 2 - KNOB_W; // 18pt
 
 /**
  * Apple macOS 27 / iOS 27 Liquid Glass Toggle Switch:
- * - Sleek elongated capsule knob (28×22pt in 50×26pt track, exact 2pt inset).
- * - Native UI-thread Animated.spring glide across the track.
- * - On press or drag, the white knob dissolves into a clear refractive
- *   NSGlassEffectView / UIGlassEffect lens ("clear interactive") and swells smoothly.
- * - Supports tap, click-and-drag across the track, and keyboard Space/Enter.
+ * - On iOS & Android (when native mobile controls are available), renders the
+ *   platform's native system `Switch` from `nsh-system-controls` (`UISwitch`
+ *   with Liquid Glass on iOS 26+, Material 3 Switch on Android).
+ * - On macOS / desktop / headless tests, renders the custom Liquid Glass
+ *   morphing capsule knob with UI-thread spring glide and drag support.
  */
 export function ToggleSwitch(props: {
   checked: boolean;
@@ -33,6 +38,17 @@ export function ToggleSwitch(props: {
   accessibilityLabel?: string;
   onChange: (checked: boolean) => void;
 }) {
+  if (useSystemSwitch) {
+    return (
+      <SystemSwitch
+        checked={props.checked}
+        disabled={props.disabled}
+        accessibilityLabel={props.accessibilityLabel}
+        class="accent-success"
+        onChange={({ checked }) => props.onChange(checked)}
+      />
+    );
+  }
   const translateX = createAnimatedValue(props.checked ? TRAVEL : 0);
   const lensScale = createAnimatedValue(1);
   const solidOpacity = createAnimatedValue(1);

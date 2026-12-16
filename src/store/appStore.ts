@@ -351,6 +351,8 @@ export async function refreshRules() {
   }
 }
 
+let lastConfigFingerprint: number | null = null;
+
 export async function refreshTelemetry() {
   try {
     const [snap, st] = await Promise.all([api.telemetrySnapshot(), api.status()]);
@@ -359,6 +361,12 @@ export async function refreshTelemetry() {
     const shouldSyncAlerts =
       nextCount !== trafficAlertCount() ||
       (nextLatest !== null && nextLatest !== lastNotifiedAlertId);
+    const nextFp = snap.configFingerprint ?? null;
+    const configChangedExternally =
+      nextFp !== null && lastConfigFingerprint !== null && nextFp !== lastConfigFingerprint;
+    if (nextFp !== null) {
+      lastConfigFingerprint = nextFp;
+    }
     batch(() => {
       telemetry.set(snap);
       coreStatus.set(st);
@@ -366,6 +374,9 @@ export async function refreshTelemetry() {
     });
     if (shouldSyncAlerts) {
       void refreshTrafficAlerts(true);
+    }
+    if (configChangedExternally) {
+      void refreshStatusAndSettings();
     }
   } catch {
     // ignore transient poll failures

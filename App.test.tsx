@@ -141,6 +141,7 @@ describe("Stranger App", () => {
     expect(app.shows("开机自动启动")).toBe(true);
     expect(app.shows("端口与内核进阶参数")).toBe(true);
     expect(app.shows("局域网扫码同步（macOS → iOS）")).toBe(true);
+    expect(app.shows("命令行工具（stranger CLI）")).toBe(true);
     expect(app.shows("排障与版本更新")).toBe(true);
     expect(app.shows("远程控制器")).toBe(false);
 

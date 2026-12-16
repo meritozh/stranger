@@ -5,6 +5,7 @@ pre_build = [
 ]
 pre_build_macos = [
   "./scripts/prepare-icon.sh macos",
+  "./scripts/build-cli.sh",
 ]
 pre_build_ios = [
   "./scripts/prepare-icon.sh ios",

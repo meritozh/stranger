@@ -1,7 +1,23 @@
 use crate::models::{AppSettings, OverrideMeta, ProfileMeta, ProviderSubMeta, SubscriptionInfo};
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(all(not(feature = "nsh"), target_os = "macos"))]
+const APP_GROUP_ID: &str = "group.io.augite.stranger";
+
+static DATA_DIR_OVERRIDE: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+static CONFIG_PROCESS_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+
+fn data_dir_override_slot() -> &'static Mutex<Option<PathBuf>> {
+    DATA_DIR_OVERRIDE.get_or_init(|| Mutex::new(None))
+}
+
+pub fn set_data_dir_override(path: PathBuf) {
+    let mut guard = data_dir_override_slot().lock().unwrap();
+    *guard = Some(path);
+}
 
 pub fn now_secs() -> u64 {
     SystemTime::now()
@@ -18,14 +34,84 @@ pub fn generate_id(prefix: &str) -> String {
     format!("{prefix}_{:x}", nanos)
 }
 
+/// Checks if the macOS App Group container exists on disk but cannot be accessed due to TCC.
+pub fn check_data_dir_access() -> Result<PathBuf, String> {
+    if let Some(custom) = data_dir_override_slot().lock().unwrap().clone() {
+        fs::create_dir_all(&custom)
+            .map_err(|e| format!("无法访问指定数据目录 {}: {e}", custom.display()))?;
+        return Ok(custom);
+    }
+    if let Ok(env_dir) = std::env::var("STRANGER_DATA_DIR") {
+        let trimmed = env_dir.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            fs::create_dir_all(&p)
+                .map_err(|e| format!("无法访问 STRANGER_DATA_DIR ({}): {e}", p.display()))?;
+            return Ok(p);
+        }
+    }
+
+    #[cfg(all(not(feature = "nsh"), target_os = "macos"))]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let group_root = PathBuf::from(&home)
+                .join("Library")
+                .join("Group Containers")
+                .join(APP_GROUP_ID);
+            let group_stranger = group_root.join("Stranger");
+            match fs::read_dir(&group_stranger) {
+                Ok(_) => return Ok(group_stranger),
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    return Err(format!(
+                        "无权访问 Stranger 数据目录 {}（macOS App Data 权限受限）。请在系统弹窗中允许当前终端访问，或在「系统设置 → 隐私与安全性 → 完全磁盘访问权限 / App 管理」中授权，或使用 --data-dir 指定目录。",
+                        group_stranger.display()
+                    ));
+                }
+                Err(_) => {}
+            }
+        }
+    }
+
+    Ok(data_dir())
+}
+
 pub fn data_dir() -> PathBuf {
+    if let Some(custom) = data_dir_override_slot().lock().unwrap().clone() {
+        let _ = fs::create_dir_all(&custom);
+        return custom;
+    }
+
+    if let Ok(env_dir) = std::env::var("STRANGER_DATA_DIR") {
+        let trimmed = env_dir.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            let _ = fs::create_dir_all(&p);
+            return p;
+        }
+    }
+
     // Prefer Apple App Group shared container so PacketTunnel.appex & main app share runtime.yaml
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
     {
         if let Some(group_dir) = crate::apple_runtime::app_group_container() {
             let p = group_dir.join("Stranger");
             if fs::create_dir_all(&p).is_ok() && fs::read_dir(&p).is_ok() {
                 return p;
+            }
+        }
+    }
+
+    // Standalone macOS CLI: locate the signed app's App Group container directly on disk first.
+    #[cfg(all(not(feature = "nsh"), target_os = "macos"))]
+    {
+        if let Ok(home) = std::env::var("HOME") {
+            let group_stranger = PathBuf::from(&home)
+                .join("Library")
+                .join("Group Containers")
+                .join(APP_GROUP_ID)
+                .join("Stranger");
+            if group_stranger.is_dir() && fs::read_dir(&group_stranger).is_ok() {
+                return group_stranger;
             }
         }
     }
@@ -45,6 +131,78 @@ pub fn data_dir() -> PathBuf {
     let fallback = std::env::temp_dir().join("stranger-data");
     let _ = fs::create_dir_all(&fallback);
     fallback
+}
+
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {e}"))?;
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file");
+    let tmp_path = path.with_file_name(format!(".{file_name}.tmp.{}.{nanos}", std::process::id()));
+    fs::write(&tmp_path, bytes).map_err(|e| format!("写入临时文件失败: {e}"))?;
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("原子替换文件失败: {e}"));
+    }
+    Ok(())
+}
+
+pub fn lock_file_path() -> PathBuf {
+    data_dir().join(".stranger.lock")
+}
+
+/// Serializes configuration mutations across threads and across GUI/CLI processes.
+pub fn with_config_lock<T, F: FnOnce() -> Result<T, String>>(f: F) -> Result<T, String> {
+    let proc_lock = CONFIG_PROCESS_LOCK.get_or_init(|| Mutex::new(()));
+    let _proc_guard = proc_lock.lock().unwrap_or_else(|e| e.into_inner());
+
+    let lock_path = lock_file_path();
+    let file_guard = OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .open(&lock_path)
+        .ok();
+    if let Some(ref file) = file_guard {
+        let _ = file.lock();
+    }
+    let res = f();
+    if let Some(ref file) = file_guard {
+        let _ = file.unlock();
+    }
+    res
+}
+
+pub fn cli_install_receipt_path() -> PathBuf {
+    data_dir().join("cli_install.json")
+}
+
+/// Lightweight metadata fingerprint so the GUI detects external CLI config edits.
+pub fn config_fingerprint() -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for path in [settings_path(), profiles_index_path(), overrides_index_path()] {
+        if let Ok(meta) = fs::metadata(&path) {
+            let len = meta.len();
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos() as u64)
+                .unwrap_or(0);
+            for v in [len, mtime] {
+                hash ^= v;
+                hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+    }
+    hash
 }
 
 pub fn profiles_dir() -> PathBuf {
@@ -178,7 +336,7 @@ pub fn load_settings() -> AppSettings {
 
 pub fn save_settings(settings: &AppSettings) -> Result<(), String> {
     let raw = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(settings_path(), raw).map_err(|e| e.to_string())
+    write_atomic(&settings_path(), raw.as_bytes())
 }
 
 pub fn load_profiles() -> Vec<ProfileMeta> {
@@ -206,7 +364,7 @@ pub fn load_profiles() -> Vec<ProfileMeta> {
 
 pub fn save_profiles(list: &[ProfileMeta]) -> Result<(), String> {
     let raw = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
-    fs::write(profiles_index_path(), raw).map_err(|e| e.to_string())
+    write_atomic(&profiles_index_path(), raw.as_bytes())
 }
 
 pub fn profile_yaml_path(id: &str) -> PathBuf {
@@ -218,7 +376,8 @@ pub fn read_profile_yaml(id: &str) -> Result<String, String> {
 }
 
 pub fn write_profile_yaml(id: &str, content: &str) -> Result<(), String> {
-    fs::write(profile_yaml_path(id), content).map_err(|e| format!("写入配置失败: {e}"))
+    write_atomic(&profile_yaml_path(id), content.as_bytes())
+        .map_err(|e| format!("写入配置失败: {e}"))
 }
 
 pub fn load_overrides() -> Vec<OverrideMeta> {
@@ -234,7 +393,7 @@ pub fn load_overrides() -> Vec<OverrideMeta> {
 
 pub fn save_overrides(list: &[OverrideMeta]) -> Result<(), String> {
     let raw = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
-    fs::write(overrides_index_path(), raw).map_err(|e| e.to_string())
+    write_atomic(&overrides_index_path(), raw.as_bytes())
 }
 
 pub fn override_yaml_path(id: &str) -> PathBuf {
@@ -246,7 +405,8 @@ pub fn read_override_yaml(id: &str) -> Result<String, String> {
 }
 
 pub fn write_override_yaml(id: &str, content: &str) -> Result<(), String> {
-    fs::write(override_yaml_path(id), content).map_err(|e| format!("写入覆写失败: {e}"))
+    write_atomic(&override_yaml_path(id), content.as_bytes())
+        .map_err(|e| format!("写入覆写失败: {e}"))
 }
 
 pub fn parse_subscription_userinfo(header: &str) -> Option<SubscriptionInfo> {
@@ -290,7 +450,7 @@ pub fn save_provider_meta(
     map: &std::collections::HashMap<String, ProviderSubMeta>,
 ) -> Result<(), String> {
     let raw = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
-    fs::write(provider_meta_path(), raw).map_err(|e| e.to_string())
+    write_atomic(&provider_meta_path(), raw.as_bytes())
 }
 
 pub fn remove_file_if_exists(path: &Path) {
@@ -367,3 +527,32 @@ const PRESET_OVERRIDE_DNS: &str = r#"dns:
     - https://1.1.1.1/dns-query
     - https://dns.google/dns-query
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_atomic_replaces_target_cleanly_without_leftover_tmp() {
+        let dir = std::env::temp_dir().join(format!(
+            "stranger-atomic-test-{}",
+            generate_id("t")
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("settings.json");
+
+        write_atomic(&target, b"{\"v\":1}").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "{\"v\":1}");
+
+        write_atomic(&target, b"{\"v\":2}").unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), "{\"v\":2}");
+
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .collect();
+        assert_eq!(entries.len(), 1, "no temporary files should remain");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

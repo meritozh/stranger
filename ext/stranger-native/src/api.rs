@@ -1,6 +1,6 @@
 use crate::{
-    config_merge, lan_sync, log_store, mihomo_client, models::*, storage, toolbox, traffic_monitor,
-    traffic_stats,
+    cli_install, config_merge, lan_sync, log_store, mihomo_client, models::*, storage, toolbox,
+    traffic_monitor, traffic_stats,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -19,7 +19,7 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
     let version = mihomo_client::get_version(settings);
     let controller_reachable = version.is_some();
 
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
     let (tunnel_running, vpn_status) = {
         (
             crate::apple_runtime::is_vpn_running(),
@@ -27,8 +27,15 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
         )
     };
 
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-    let (tunnel_running, vpn_status) = (false, "unsupported".to_string());
+    #[cfg(not(all(feature = "nsh", any(target_os = "macos", target_os = "ios"))))]
+    let (tunnel_running, vpn_status) = (
+        false,
+        if controller_reachable {
+            "running".to_string()
+        } else {
+            "stopped".to_string()
+        },
+    );
 
     let running = tunnel_running || controller_reachable;
 
@@ -340,7 +347,7 @@ fn redact_url_for_diag(raw: &str) -> String {
     }
 }
 
-fn build_diagnostic_report(settings: &AppSettings) -> String {
+pub fn build_diagnostic_report(settings: &AppSettings) -> String {
     let status = build_core_status(settings);
     let profiles = storage::load_profiles();
     let overrides = storage::load_overrides();
@@ -457,30 +464,94 @@ fn profile_affects_runtime(settings: &AppSettings, profile_id: &str) -> bool {
     config_merge::resolve_active_profile_id(settings, &profiles).as_deref() == Some(profile_id)
 }
 
-fn apply_config_if_running(settings: &AppSettings) -> Result<(), String> {
+pub fn restore_proxy_selections_now(settings: &AppSettings) {
+    if settings.selected_proxies.is_empty() {
+        return;
+    }
+    if mihomo_client::get_version(settings).is_none() {
+        return;
+    }
+    for (grp, node) in &settings.selected_proxies {
+        if grp.trim().is_empty() || node.trim().is_empty() {
+            continue;
+        }
+        let p = format!("/proxies/{}", mihomo_client::percent_encode(grp));
+        let _ = mihomo_client::put_json(settings, &p, json!({ "name": node }));
+    }
+}
+
+pub fn apply_config_if_running(settings: &AppSettings) -> Result<(), String> {
+    let _ = apply_config_sync(settings, false)?;
+    Ok(())
+}
+
+/// Writes `runtime.yaml` and hot-reloads mihomo (and PacketTunnel when running inside the app).
+/// Returns `Ok(true)` if the live core was reloaded.
+pub fn apply_config_sync(settings: &AppSettings, sync_restore: bool) -> Result<bool, String> {
     let _ = config_merge::write_runtime_config(settings)?;
     let reachable = mihomo_client::get_version(settings).is_some();
     if reachable {
         let cfg_path = storage::runtime_config_path().to_string_lossy().to_string();
-        let _ = mihomo_client::reload_config_file(settings, &cfg_path);
+        mihomo_client::reload_config_file(settings, &cfg_path)?;
     }
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
     let tunnel_running = if crate::apple_runtime::is_vpn_running() {
         let _ = crate::apple_runtime::send_reload_message();
         true
     } else {
         false
     };
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    #[cfg(not(all(feature = "nsh", any(target_os = "macos", target_os = "ios"))))]
     let tunnel_running = false;
 
     if reachable || tunnel_running {
-        spawn_restore_proxy_selections(settings.clone());
+        if sync_restore {
+            restore_proxy_selections_now(settings);
+        } else {
+            spawn_restore_proxy_selections(settings.clone());
+        }
     }
-    Ok(())
+    Ok(reachable || tunnel_running)
+}
+
+fn is_mutating_route(route: &str) -> bool {
+    matches!(
+        route,
+        "/core/mode"
+            | "/settings/update"
+            | "/traffic/alerts/ignore"
+            | "/traffic/alerts/unignore"
+            | "/traffic/rules/apply"
+            | "/proxies/select"
+            | "/profiles/activate"
+            | "/profiles/import-url"
+            | "/profiles/import-local"
+            | "/profiles/update-options"
+            | "/profiles/update"
+            | "/profiles/update-all"
+            | "/profiles/save-content"
+            | "/profiles/delete"
+            | "/overrides/create"
+            | "/overrides/toggle"
+            | "/overrides/move"
+            | "/overrides/save-content"
+            | "/overrides/delete"
+            | "/sync/lan/pull"
+            | "/sync/lan/scan"
+            | "/cli/install"
+            | "/cli/uninstall"
+    )
 }
 
 pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
+    if is_mutating_route(route) {
+        storage::with_config_lock(|| dispatch_inner(route, body))
+    } else {
+        dispatch_inner(route, body)
+    }
+}
+
+fn dispatch_inner(route: &str, body: &str) -> Result<String, String> {
     storage::ensure_initialized();
     let payload: Value = if body.trim().is_empty() {
         json!({})
@@ -493,20 +564,22 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
     let result: Value = match route {
         // ---- Core & PacketTunnel Extension ----
         "/status" => {
+            #[cfg(feature = "nsh")]
             mihomo_client::ensure_telemetry_collectors(&settings);
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/start" => {
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
             {
                 crate::apple_runtime::start_tunnel(&settings)?;
             }
+            #[cfg(feature = "nsh")]
             mihomo_client::ensure_telemetry_collectors(&settings);
             spawn_restore_proxy_selections(settings.clone());
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/stop" => {
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
             {
                 crate::apple_runtime::stop_tunnel()?;
             }
@@ -548,7 +621,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             let updated: AppSettings =
                 serde_json::from_value(merged).map_err(|e| format!("设置格式无效: {e}"))?;
             storage::save_settings(&updated)?;
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
             if payload.get("vpnOnDemand").is_some() {
                 crate::apple_runtime::sync_on_demand(updated.vpn_on_demand);
             }
@@ -587,12 +660,13 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                     let _ = apply_config_if_running(&updated);
                 }
             } else if needs_full_reload {
-                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
                 if crate::apple_runtime::is_vpn_running() {
                     let _ = apply_config_if_running(&updated);
                 }
             }
             log_store::enforce_limits(updated.log_max_entries, updated.log_max_disk_mb);
+            #[cfg(feature = "nsh")]
             mihomo_client::ensure_telemetry_collectors(&updated);
             serde_json::to_value(&updated).map_err(|e| e.to_string())?
         }
@@ -1466,7 +1540,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             serde_json::to_value(res).map_err(|e| e.to_string())?
         }
         "/sync/lan/scan" => {
-            #[cfg(target_os = "ios")]
+            #[cfg(all(feature = "nsh", target_os = "ios"))]
             {
                 let scanned_url = crate::apple_runtime::scan_qr_code()?;
                 let res = lan_sync::pull_from_url(&scanned_url)?;
@@ -1474,7 +1548,7 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
                 let _ = apply_config_if_running(&updated_settings);
                 serde_json::to_value(res).map_err(|e| e.to_string())?
             }
-            #[cfg(not(target_os = "ios"))]
+            #[cfg(not(all(feature = "nsh", target_os = "ios")))]
             {
                 return Err("相机扫码仅在 iOS 设备上可用".into());
             }
@@ -1489,12 +1563,12 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
             };
             let _ = std::fs::create_dir_all(&dir);
             let path_str = dir.to_string_lossy().to_string();
-            #[cfg(target_os = "macos")]
+            #[cfg(all(feature = "nsh", target_os = "macos"))]
             {
                 crate::apple_runtime::open_local_path(&path_str)?;
                 json!({ "ok": true, "path": path_str })
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(not(all(feature = "nsh", target_os = "macos")))]
             {
                 json!({ "ok": false, "path": path_str })
             }
@@ -1502,6 +1576,19 @@ pub fn dispatch(route: &str, body: &str) -> Result<String, String> {
         "/system/diagnostic-report" => {
             let report = build_diagnostic_report(&settings);
             json!({ "ok": true, "report": report })
+        }
+
+        // ---- macOS Standalone CLI Install / Uninstall (Zero Residue) ----
+        "/cli/status" => {
+            serde_json::to_value(cli_install::status()).map_err(|e| e.to_string())?
+        }
+        "/cli/install" => {
+            let st = cli_install::install()?;
+            serde_json::to_value(st).map_err(|e| e.to_string())?
+        }
+        "/cli/uninstall" => {
+            let st = cli_install::uninstall()?;
+            serde_json::to_value(st).map_err(|e| e.to_string())?
         }
 
         _ => return Err(format!("未知原生路由: {route}")),
