@@ -80,7 +80,7 @@ export function createConnectionsController() {
     }
   };
 
-  const tableColumns = computed<DataTableColumn[]>(() => [
+  const tableColumns = computed((): DataTableColumn[] => [
     { key: "seq", title: t("connections.colId"), width: 54, align: "end", sortable: true },
     ...(supportsProcessRouting
       ? [{ key: "process", title: t("connections.colProcess"), width: 150, sortable: true }]

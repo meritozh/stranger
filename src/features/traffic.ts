@@ -144,7 +144,7 @@ export function createTrafficController() {
     void fetchStats(false);
   });
 
-  const columns = computed<DataTableColumn[]>(() => {
+  const columns = computed((): DataTableColumn[] => {
     const g = effectiveGroupBy();
     const nameTitle =
       g === "process"
