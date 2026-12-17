@@ -127,16 +127,15 @@ export function ConnectionsPage() {
         <List<ConnectionItem>
           each={ctrl.filteredConnections()}
           keyExtractor={(c) => c.id}
-          estimatedItemSize={84}
+          estimatedItemSize={78}
           keyboardDismissMode="on-drag"
           refreshing={ctrl.refreshing()}
           onRefresh={() => void ctrl.handleRefresh()}
           class="flex-1 min-h-0"
-          contentClass="px-4 pt-3 gap-2.5"
           contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
           scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
           empty={
-            <View class="pt-4">
+            <View class="px-4 pt-4">
               <EmptyState
                 icon="activity"
                 title={t("connections.emptyTitle")}
@@ -156,10 +155,8 @@ export function ConnectionsPage() {
                 triggerSelectionHaptic();
                 ctrl.selectedConnId.set(c().id);
               }}
-              class={`rounded-(--radius-card) border p-3.5 gap-1.5 active:bg-accent transition-colors duration-150 ${
-                ctrl.selectedConnId() === c().id
-                  ? "border-primary bg-primary/8"
-                  : "border-border bg-card"
+              class={`px-4 py-3 gap-1.5 border-b border-border active:bg-accent transition-colors duration-150 ${
+                ctrl.selectedConnId() === c().id ? "bg-primary/8" : "bg-transparent"
               }`}
             >
               <View class="flex-row items-center justify-between gap-2">

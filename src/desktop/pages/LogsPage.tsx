@@ -7,7 +7,7 @@ import {
   type LogFilter,
   logLevelToneClass,
 } from "../../features/logs";
-import { ActionButton, Card, EmptyState, SelectField, TextField } from "../../ui";
+import { ActionButton, EmptyState, SelectField, TextField } from "../../ui";
 
 export function LogsPage() {
   const ctrl = createLogsController();
@@ -44,21 +44,23 @@ export function LogsPage() {
         </View>
       </View>
 
-      <Scroll class="flex-1" contentClass="px-6 py-4 pb-10">
+      <Scroll class="flex-1" contentClass="pb-10">
         <If
           when={ctrl.filteredLogs().length > 0}
           else={
-            <EmptyState
-              icon="terminal"
-              title={t("logs.emptyTitle")}
-              description={t("logs.emptyDesc")}
-            />
+            <View class="px-6 py-4">
+              <EmptyState
+                icon="terminal"
+                title={t("logs.emptyTitle")}
+                description={t("logs.emptyDesc")}
+              />
+            </View>
           }
         >
-          <Card class="p-3 bg-code-bg gap-1">
+          <View>
             <Each of={ctrl.filteredLogs()} key={(l) => l.id}>
               {(entry) => (
-                <View class="flex-row items-start gap-2.5 py-1.5 border-b border-border">
+                <View class="flex-row items-start gap-2.5 px-6 py-2 border-b border-border">
                   <Text
                     class="text-[11px] text-muted-foreground tabular-nums w-16"
                     style={{ fontFamily: "Menlo" }}
@@ -72,7 +74,7 @@ export function LogsPage() {
                     {entry().level}
                   </Text>
                   <Text
-                    class="flex-1 text-xs text-code-foreground"
+                    class="flex-1 min-w-0 text-xs text-foreground"
                     style={{ fontFamily: "Menlo" }}
                   >
                     {entry().payload}
@@ -80,7 +82,7 @@ export function LogsPage() {
                 </View>
               )}
             </Each>
-          </Card>
+          </View>
         </If>
       </Scroll>
 

@@ -43,6 +43,8 @@ mode:
 status:
   running: Running
   stopped: Stopped
+  starting: Starting…
+  stopping: Stopping…
   processing: Working…
   connected: Connected
   connecting: Connecting
@@ -99,6 +101,8 @@ toast:
   initFailed: "Initialization failed: %{err}"
   coreStarted: Proxy tunnel started
   coreStopped: Proxy tunnel stopped
+  coreStartFailed: Proxy tunnel did not finish starting; check your profile or VPN permissions
+  coreStopFailed: Proxy tunnel is still stopping; please check status shortly
   modeSwitched: "Switched to %{mode} mode"
   modeSwitchFailed: "Failed to switch mode: %{err}"
   nodeSelected: "%{group} → %{name}"
@@ -147,6 +151,8 @@ toast:
 dashboard:
   heroActive: Network Protected
   heroIdle: Proxy Stopped
+  heroStarting: Starting Proxy
+  heroStopping: Stopping Proxy
   tunnelRunning: Tunnel Active
   currentConfig: "Profile: %{profile} · Controller: %{url}"
   currentProfileOnly: "Profile: %{profile}"

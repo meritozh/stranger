@@ -14,11 +14,12 @@ import { extractProxyGroups, formatSpeed } from "../api/native";
 import {
   activeTab,
   appSettings,
-  busyAction,
   copyTerminalProxyCommand,
   coreStatus,
+  coreTransition,
   flushFakeIpCacheAction,
   handleToolbarRefresh,
+  isCoreBusy,
   profiles,
   proxiesMap,
   registerTrafficNavigator,
@@ -239,18 +240,20 @@ function DesktopShellContent() {
 
   const trayKey = computed(() => {
     const st = coreStatus();
+    const transition = coreTransition();
     const groups = extractProxyGroups(proxiesMap(), st.mode)
       .filter((g) => g.selectable)
       .slice(0, 8)
       .map((g) => `${g.name}:${g.now}:${g.all.length}`)
       .join(",");
-    return `${locale()}|${st.running}|${st.mode}|${groups}`;
+    return `${locale()}|${st.running}|${transition ?? ""}|${st.mode}|${groups}`;
   });
 
   effect(() => {
     if (!desktopAvailable || platform.os !== "macos") return;
     trayKey();
     const st = coreStatus();
+    const transition = coreTransition();
     const selectableGroups = extractProxyGroups(proxiesMap(), st.mode)
       .filter((g) => g.selectable && g.all.length > 0)
       .slice(0, 8);
@@ -273,7 +276,15 @@ function DesktopShellContent() {
           onSelect: () => showMainWindow(),
         },
         {
-          label: st.running ? t("tray.stopCore") : t("tray.startCore"),
+          label:
+            transition === "starting"
+              ? t("status.starting")
+              : transition === "stopping"
+                ? t("status.stopping")
+                : st.running
+                  ? t("tray.stopCore")
+                  : t("tray.startCore"),
+          disabled: transition !== null,
           onSelect: () => void toggleCoreRunning(),
         },
         { type: "separator" },
@@ -376,11 +387,21 @@ function DesktopShellContent() {
                 <View class="flex-row items-center gap-1.5">
                   <View
                     class={`size-1.5 rounded-full ${
-                      coreStatus().running ? "bg-success" : "bg-muted-foreground/45"
+                      coreTransition() !== null
+                        ? "bg-warning"
+                        : coreStatus().running
+                          ? "bg-success"
+                          : "bg-muted-foreground/45"
                     }`}
                   />
                   <Text class="text-xs font-medium text-muted-foreground">
-                    {coreStatus().running ? t("status.running") : t("status.stopped")}
+                    {coreTransition() === "starting"
+                      ? t("status.starting")
+                      : coreTransition() === "stopping"
+                        ? t("status.stopping")
+                        : coreStatus().running
+                          ? t("status.running")
+                          : t("status.stopped")}
                   </Text>
                 </View>
                 <Text class="text-[11px] text-muted-foreground tabular-nums">
@@ -452,8 +473,10 @@ function DesktopShellContent() {
         />
 
         <ToolbarStatusButton
+          testID="toolbar-core-toggle"
           running={coreStatus().running}
-          busy={busyAction() === "start" || busyAction() === "stop"}
+          busy={isCoreBusy()}
+          transition={coreTransition()}
           onPress={() => void toggleCoreRunning()}
         />
       </View>

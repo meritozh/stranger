@@ -22,6 +22,7 @@ import type { TrafficAlertItem, TrafficFilter } from "../../types";
 import {
   ActionButton,
   type ContextMenuEntry,
+  Divider,
   EmptyState,
   Icon,
   MetricTile,
@@ -50,57 +51,62 @@ function DesktopAlertsPanel(props: { alerts: () => TrafficAlertItem[] }) {
           />
         </View>
 
-        <View class="gap-2">
+        <View>
           <Each of={props.alerts().slice(0, 3)} key={(a) => a.id}>
-            {(alert) => (
-              <View class="rounded-(--radius) border border-warning/35 bg-card px-3.5 py-2.5 flex-row items-center justify-between gap-3 flex-wrap">
-                <View class="flex-1 min-w-[260px] gap-1">
-                  <View class="flex-row items-center gap-2 flex-wrap">
-                    <StatusPill
-                      label={alertKindLabel(alert().kind)}
-                      tone={alert().severity === "high" ? "destructive" : "warning"}
-                    />
-                    <Text class="text-[13px] font-semibold text-foreground">
-                      {alert().titleTarget}
+            {(alert, idx) => (
+              <View>
+                <If when={idx() > 0}>
+                  <Divider />
+                </If>
+                <View class="py-2.5 flex-row items-center justify-between gap-3 flex-wrap">
+                  <View class="flex-1 min-w-[260px] gap-1">
+                    <View class="flex-row items-center gap-2 flex-wrap">
+                      <StatusPill
+                        label={alertKindLabel(alert().kind)}
+                        tone={alert().severity === "high" ? "destructive" : "warning"}
+                      />
+                      <Text class="text-[13px] font-semibold text-foreground">
+                        {alert().titleTarget}
+                      </Text>
+                      <If when={alert().serviceCategory === "streaming"}>
+                        <StatusPill label={t("traffic.tagStreaming")} tone="primary" />
+                      </If>
+                      <If when={alert().suspectedStreaming}>
+                        <StatusPill label={t("traffic.tagSuspectedStreaming")} tone="neutral" />
+                      </If>
+                    </View>
+                    <Text class="text-xs text-muted-foreground tabular-nums">
+                      {t("traffic.alertWindowMeta", {
+                        secs: alert().windowSecs,
+                        bytes: formatBytes(alert().windowBytes),
+                        speed: formatSpeed(alert().avgBps),
+                        rule: alert().rule || "MATCH",
+                        policy: alert().policy || "DIRECT",
+                      })}
                     </Text>
-                    <If when={alert().serviceCategory === "streaming"}>
-                      <StatusPill label={t("traffic.tagStreaming")} tone="primary" />
-                    </If>
-                    <If when={alert().suspectedStreaming}>
-                      <StatusPill label={t("traffic.tagSuspectedStreaming")} tone="neutral" />
-                    </If>
+                    <Text class="text-[11px] font-mono text-primary">{alert().suggestedRule}</Text>
                   </View>
-                  <Text class="text-xs text-muted-foreground tabular-nums">
-                    {t("traffic.alertWindowMeta", {
-                      secs: alert().windowSecs,
-                      bytes: formatBytes(alert().windowBytes),
-                      speed: formatSpeed(alert().avgBps),
-                      rule: alert().rule || "MATCH",
-                      policy: alert().policy || "DIRECT",
-                    })}
-                  </Text>
-                  <Text class="text-[11px] font-mono text-primary">{alert().suggestedRule}</Text>
-                </View>
 
-                <View class="flex-row items-center gap-1.5 flex-wrap">
-                  <ActionButton
-                    label={t("traffic.applyRuleSuggested")}
-                    variant="primary"
-                    size="sm"
-                    onPress={() => void applyTrafficRule(alert().suggestedRule, alert().id)}
-                  />
-                  <ActionButton
-                    label={t("traffic.alertIgnoreForever")}
-                    size="sm"
-                    onPress={() =>
-                      void ignoreTrafficAlertKey(alert().entityKey, alert().titleTarget)
-                    }
-                  />
-                  <ActionButton
-                    label={t("traffic.alertDismiss")}
-                    size="sm"
-                    onPress={() => void dismissTrafficAlert({ id: alert().id })}
-                  />
+                  <View class="flex-row items-center gap-1.5 flex-wrap">
+                    <ActionButton
+                      label={t("traffic.applyRuleSuggested")}
+                      variant="primary"
+                      size="sm"
+                      onPress={() => void applyTrafficRule(alert().suggestedRule, alert().id)}
+                    />
+                    <ActionButton
+                      label={t("traffic.alertIgnoreForever")}
+                      size="sm"
+                      onPress={() =>
+                        void ignoreTrafficAlertKey(alert().entityKey, alert().titleTarget)
+                      }
+                    />
+                    <ActionButton
+                      label={t("traffic.alertDismiss")}
+                      size="sm"
+                      onPress={() => void dismissTrafficAlert({ id: alert().id })}
+                    />
+                  </View>
                 </View>
               </View>
             )}

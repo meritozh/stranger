@@ -7,8 +7,9 @@ import { ThroughputChartCard } from "../../components/ThroughputChartCard";
 import { createDashboardController } from "../../features/dashboard";
 import {
   appSettings,
-  busyAction,
   coreStatus,
+  coreTransition,
+  isCoreBusy,
   switchOutboundMode,
   telemetry,
   toggleCoreRunning,
@@ -18,6 +19,7 @@ import type { OutboundMode } from "../../types";
 import {
   ActionButton,
   Card,
+  Divider,
   MetricTile,
   mobileScrollbarBottomInset,
   mobileScrollBottomPadding,
@@ -58,19 +60,33 @@ export function DashboardPage() {
             <View class="gap-1">
               <View class="flex-row items-center justify-between gap-2 flex-wrap">
                 <Text class="text-lg font-bold text-foreground">
-                  {coreStatus().running
-                    ? t("dashboard.heroActive")
-                    : t("dashboard.heroIdle")}
+                  {coreTransition() === "starting"
+                    ? t("dashboard.heroStarting")
+                    : coreTransition() === "stopping"
+                      ? t("dashboard.heroStopping")
+                      : coreStatus().running
+                        ? t("dashboard.heroActive")
+                        : t("dashboard.heroIdle")}
                 </Text>
                 <StatusPill
                   label={
-                    coreStatus().running
-                      ? coreStatus().coreVersion
-                        ? `mihomo ${coreStatus().coreVersion}`
-                        : t("dashboard.tunnelRunning")
-                      : formatVpnStatus(coreStatus().vpnStatus)
+                    coreTransition() === "starting"
+                      ? t("status.connecting")
+                      : coreTransition() === "stopping"
+                        ? t("status.disconnecting")
+                        : coreStatus().running
+                          ? coreStatus().coreVersion
+                            ? `mihomo ${coreStatus().coreVersion}`
+                            : t("dashboard.tunnelRunning")
+                          : formatVpnStatus(coreStatus().vpnStatus)
                   }
-                  tone={coreStatus().running ? "success" : "neutral"}
+                  tone={
+                    coreTransition() !== null
+                      ? "warning"
+                      : coreStatus().running
+                        ? "success"
+                        : "neutral"
+                  }
                 />
               </View>
               <Text class="text-xs text-muted-foreground">
@@ -81,15 +97,37 @@ export function DashboardPage() {
             </View>
 
             <ActionButton
+              testID="dashboard-core-toggle"
               fullWidth
               label={
-                coreStatus().running
-                  ? t("dashboard.stopProxy")
-                  : t("dashboard.startProxy")
+                coreTransition() === "starting"
+                  ? t("status.starting")
+                  : coreTransition() === "stopping"
+                    ? t("status.stopping")
+                    : coreStatus().running
+                      ? t("dashboard.stopProxy")
+                      : t("dashboard.startProxy")
               }
-              icon={coreStatus().running ? "stop" : "play"}
-              variant={coreStatus().running ? "danger" : "primary"}
-              busy={busyAction() === "start" || busyAction() === "stop"}
+              icon={
+                coreTransition() === "starting"
+                  ? "play"
+                  : coreTransition() === "stopping"
+                    ? "stop"
+                    : coreStatus().running
+                      ? "stop"
+                      : "play"
+              }
+              variant={
+                coreTransition() === "starting"
+                  ? "primary"
+                  : coreTransition() === "stopping"
+                    ? "danger"
+                    : coreStatus().running
+                      ? "danger"
+                      : "primary"
+              }
+              disabled={isCoreBusy()}
+              busy={isCoreBusy()}
               onPress={() => {
                 triggerSelectionHaptic();
                 void toggleCoreRunning();
@@ -178,8 +216,20 @@ export function DashboardPage() {
             subtitle={t("dashboard.extensionSub")}
             right={
               <StatusPill
-                label={formatVpnStatus(coreStatus().vpnStatus)}
-                tone={coreStatus().running ? "success" : "neutral"}
+                label={
+                  coreTransition() === "starting"
+                    ? t("status.connecting")
+                    : coreTransition() === "stopping"
+                      ? t("status.disconnecting")
+                      : formatVpnStatus(coreStatus().vpnStatus)
+                }
+                tone={
+                  coreTransition() !== null
+                    ? "warning"
+                    : coreStatus().running
+                      ? "success"
+                      : "neutral"
+                }
               />
             }
           />
@@ -212,26 +262,31 @@ export function DashboardPage() {
                 </Text>
               }
             >
-              <View class="gap-2">
+              <View>
                 <Each of={ctrl.topGroups()} key={(g) => g.name}>
-                  {(g) => (
-                    <Button
-                      onPress={() => navigateMobile("proxies")}
-                      class="min-h-[48px] flex-row items-center justify-between gap-2 rounded-(--radius) border border-border bg-surface-elevated px-3 py-2.5 active:bg-accent transition-colors duration-150"
-                    >
-                      <View class="flex-1 min-w-0 gap-0.5">
-                        <Text class="line-clamp-1 text-xs font-semibold text-foreground">
-                          {g().name}
-                        </Text>
-                        <Text class="text-[11px] text-muted-foreground">
-                          {t("dashboard.groupNodesCount", {
-                            type: g().type,
-                            count: g().all.length,
-                          })}
-                        </Text>
-                      </View>
-                      <StatusPill label={g().now || "-"} tone="primary" />
-                    </Button>
+                  {(g, idx) => (
+                    <View>
+                      <If when={idx() > 0}>
+                        <Divider />
+                      </If>
+                      <Button
+                        onPress={() => navigateMobile("proxies")}
+                        class="min-h-[46px] flex-row items-center justify-between gap-2 px-1 py-2.5 active:bg-accent transition-colors duration-150"
+                      >
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="line-clamp-1 text-xs font-semibold text-foreground">
+                            {g().name}
+                          </Text>
+                          <Text class="text-[11px] text-muted-foreground">
+                            {t("dashboard.groupNodesCount", {
+                              type: g().type,
+                              count: g().all.length,
+                            })}
+                          </Text>
+                        </View>
+                        <StatusPill label={g().now || "-"} tone="primary" />
+                      </Button>
+                    </View>
                   )}
                 </Each>
               </View>
@@ -258,19 +313,24 @@ export function DashboardPage() {
                 </Text>
               }
             >
-              <View class="gap-2">
+              <View>
                 <Each of={ctrl.enabledOverrides()} key={(o) => o.id}>
-                  {(o) => (
-                    <View class="flex-row items-center justify-between rounded-(--radius) border border-border bg-surface-elevated px-3 py-2">
-                      <View class="flex-1 gap-0.5">
-                        <Text class="text-xs font-semibold text-foreground">
-                          {o().name}
-                        </Text>
-                        <Text class="text-[11px] text-muted-foreground">
-                          {o().description || t("dashboard.customOverrideDesc")}
-                        </Text>
+                  {(o, idx) => (
+                    <View>
+                      <If when={idx() > 0}>
+                        <Divider />
+                      </If>
+                      <View class="flex-row items-center justify-between px-1 py-2.5">
+                        <View class="flex-1 gap-0.5">
+                          <Text class="text-xs font-semibold text-foreground">
+                            {o().name}
+                          </Text>
+                          <Text class="text-[11px] text-muted-foreground">
+                            {o().description || t("dashboard.customOverrideDesc")}
+                          </Text>
+                        </View>
+                        <StatusPill label={t("status.enabled")} tone="success" />
                       </View>
-                      <StatusPill label={t("status.enabled")} tone="success" />
                     </View>
                   )}
                 </Each>

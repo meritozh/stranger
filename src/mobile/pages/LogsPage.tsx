@@ -80,14 +80,13 @@ export function LogsPage() {
         <List<LogEntry>
           each={ctrl.filteredLogs()}
           keyExtractor={(l) => String(l.id)}
-          estimatedItemSize={56}
+          estimatedItemSize={52}
           keyboardDismissMode="on-drag"
           class="flex-1 min-h-0"
-          contentClass="px-4 pt-3 gap-2"
           contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
           scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
           empty={
-            <View class="pt-4">
+            <View class="px-4 pt-4">
               <EmptyState
                 icon="terminal"
                 title={t("logs.emptyTitle")}
@@ -97,7 +96,7 @@ export function LogsPage() {
           }
         >
           {(entry) => (
-            <View class="rounded-(--radius) border border-border bg-code-bg px-3 py-2.5 gap-1">
+            <View class="px-4 py-2.5 gap-1 border-b border-border">
               <View class="flex-row items-center justify-between gap-2">
                 <Text
                   class={`text-[11px] font-bold uppercase ${logLevelToneClass(entry().level)}`}
@@ -112,7 +111,7 @@ export function LogsPage() {
                   {formatEpochClock(entry().ts)}
                 </Text>
               </View>
-              <Text class="text-xs text-code-foreground" style={{ fontFamily: "Menlo" }}>
+              <Text class="text-xs text-foreground" style={{ fontFamily: "Menlo" }}>
                 {entry().payload}
               </Text>
             </View>

@@ -32,6 +32,7 @@ export function ActionButton(props: {
   fullWidth?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  testID?: string;
   onPress?: () => void;
 }) {
   const variant = () => props.variant ?? "secondary";
@@ -100,8 +101,16 @@ export function ActionButton(props: {
     }
   };
 
+  const displayLabel = () => {
+    if (!props.busy) return props.label;
+    return props.label.endsWith("…") || props.label.endsWith("...")
+      ? props.label
+      : `${props.label}…`;
+  };
+
   return (
     <BaseButton
+      testID={props.testID}
       disabled={props.disabled || props.busy}
       busy={props.busy}
       onPress={props.onPress}
@@ -115,7 +124,7 @@ export function ActionButton(props: {
           tone={iconTone()}
         />
       </If>
-      <Text class={textClass()}>{props.busy ? `${props.label}…` : props.label}</Text>
+      <Text class={textClass()}>{displayLabel()}</Text>
     </BaseButton>
   );
 }
@@ -151,22 +160,42 @@ export function IconButton(props: {
 export function ToolbarStatusButton(props: {
   running: boolean;
   busy?: boolean;
+  transition?: "starting" | "stopping" | null;
+  testID?: string;
   onPress: () => void;
 }) {
+  const isBusy = () => Boolean(props.busy || props.transition);
+  const statusLabel = () => {
+    if (props.transition === "starting") return t("status.starting");
+    if (props.transition === "stopping") return t("status.stopping");
+    if (props.busy) return t("status.processing");
+    return props.running ? t("status.running") : t("status.stopped");
+  };
+  const a11yLabel = () => {
+    if (props.transition === "starting") return t("status.starting");
+    if (props.transition === "stopping") return t("status.stopping");
+    return props.running ? t("dashboard.stopProxy") : t("dashboard.startProxy");
+  };
+  const dotClass = () => {
+    if (isBusy()) return "bg-warning";
+    return props.running ? "bg-success" : "bg-muted-foreground/50";
+  };
+
   return (
     <BaseButton
-      disabled={props.busy}
-      busy={props.busy}
-      accessibilityLabel={props.running ? t("dashboard.stopProxy") : t("dashboard.startProxy")}
+      testID={props.testID}
+      disabled={isBusy()}
+      busy={isBusy()}
+      accessibilityLabel={a11yLabel()}
       onPress={props.onPress}
       style={GLASS_INTERACTIVE}
       class={`${
         platform.desktop ? "h-8 text-xs" : "h-10"
       } px-3.5 rounded-full flex-row items-center justify-center gap-2 transition-transform duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45`}
     >
-      <View class={`size-2 rounded-full ${props.running ? "bg-success" : "bg-muted-foreground/50"}`} />
+      <View class={`size-2 rounded-full ${dotClass()}`} />
       <Text class={`${platform.desktop ? "text-xs" : "text-[13px]"} font-semibold text-foreground`}>
-        {props.busy ? t("status.processing") : props.running ? t("status.running") : t("status.stopped")}
+        {statusLabel()}
       </Text>
     </BaseButton>
   );

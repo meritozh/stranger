@@ -2,9 +2,10 @@ import { type JSX, View } from "nsh";
 import { type NavPageProps } from "nsh/base";
 import { t } from "nsh/i18n";
 import {
-  busyAction,
   coreStatus,
+  coreTransition,
   handleToolbarRefresh,
+  isCoreBusy,
   toggleCoreRunning,
 } from "../../store/appStore";
 import { IconButton, ToolbarStatusButton, triggerSelectionHaptic } from "../../ui";
@@ -17,16 +18,39 @@ export function standardMobileHeaderRightItems(
   extraItems: HeaderItem[] = [],
 ): HeaderItem[] {
   const running = coreStatus().running;
-  const busy = busyAction() === "start" || busyAction() === "stop";
+  const transition = coreTransition();
+  const busy = transition !== null;
   return [
     {
       key: "core-toggle",
-      symbol: running ? "stop.circle.fill" : "play.circle.fill",
-      title: running ? t("status.running") : t("status.stopped"),
-      label: running ? t("dashboard.stopProxy") : t("dashboard.startProxy"),
+      symbol:
+        transition === "starting"
+          ? "play.circle.fill"
+          : transition === "stopping"
+            ? "stop.circle.fill"
+            : running
+              ? "stop.circle.fill"
+              : "play.circle.fill",
+      title:
+        transition === "starting"
+          ? t("status.starting")
+          : transition === "stopping"
+            ? t("status.stopping")
+            : running
+              ? t("status.running")
+              : t("status.stopped"),
+      label:
+        transition === "starting"
+          ? t("status.starting")
+          : transition === "stopping"
+            ? t("status.stopping")
+            : running
+              ? t("dashboard.stopProxy")
+              : t("dashboard.startProxy"),
       disabled: busy,
       sharesBackground: false,
       onPress: () => {
+        if (isCoreBusy()) return;
         triggerSelectionHaptic();
         void toggleCoreRunning();
       },
@@ -51,8 +75,10 @@ export function StandardHeaderActionsFallback(props: { extraRight?: JSX.Element 
         onPress={handleToolbarRefresh}
       />
       <ToolbarStatusButton
+        testID="toolbar-core-toggle"
         running={coreStatus().running}
-        busy={busyAction() === "start" || busyAction() === "stop"}
+        busy={isCoreBusy()}
+        transition={coreTransition()}
         onPress={() => {
           triggerSelectionHaptic();
           void toggleCoreRunning();

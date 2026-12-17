@@ -1,4 +1,4 @@
-import { batch, cleanup, Clipboard, effect, Notifications, platform, setColorScheme, signal } from "nsh";
+import { batch, cleanup, Clipboard, computed, effect, Notifications, platform, setColorScheme, signal } from "nsh";
 import { setLocale, t } from "nsh/i18n";
 import { api, formatBytes, formatSpeed } from "../api/native";
 import type {
@@ -138,9 +138,22 @@ export const rulesSource = signal<"live" | "config">("config");
 export const trafficAlerts = signal<TrafficAlertItem[]>([]);
 export const trafficAlertCount = signal(0);
 
+export type CoreTransition = "starting" | "stopping" | null;
+
 export const busyAction = signal<string | null>(null);
+export const corePendingAction = signal<CoreTransition>(null);
+export const coreTransition = computed<CoreTransition>(() => {
+  const pending = corePendingAction();
+  if (pending) return pending;
+  const vpn = coreStatus().vpnStatus;
+  if (vpn === "connecting" || vpn === "reasserting") return "starting";
+  if (vpn === "disconnecting") return "stopping";
+  return null;
+});
+export const isCoreBusy = computed(() => coreTransition() !== null);
 export const toastNotice = signal<ToastNotice | null>(null);
 
+let coreStatusEpoch = 0;
 let toastSeq = 1;
 let toastTimer: number | undefined;
 let lastNotifiedAlertId: string | null = null;
@@ -301,8 +314,11 @@ export async function refreshStatusAndSettings() {
     });
     setColorScheme(cfg.theme);
     applyLanguage(cfg.language ?? "system");
+    const statusEpoch = coreStatusEpoch;
     const st = await api.status();
-    coreStatus.set(st);
+    if (statusEpoch === coreStatusEpoch) {
+      coreStatus.set(st);
+    }
     await Promise.all([refreshProxies(), refreshRules(), refreshTrafficAlerts(false)]);
   } catch (err) {
     showToast(t("toast.initFailed", { err: String(err) }), "error");
@@ -355,6 +371,7 @@ let lastConfigFingerprint: number | null = null;
 
 export async function refreshTelemetry() {
   try {
+    const statusEpoch = coreStatusEpoch;
     const [snap, st] = await Promise.all([api.telemetrySnapshot(), api.status()]);
     const nextCount = snap.trafficAlertCount ?? 0;
     const nextLatest = snap.latestAlertId ?? null;
@@ -369,7 +386,9 @@ export async function refreshTelemetry() {
     }
     batch(() => {
       telemetry.set(snap);
-      coreStatus.set(st);
+      if (statusEpoch === coreStatusEpoch) {
+        coreStatus.set(st);
+      }
       trafficAlertCount.set(nextCount);
     });
     if (shouldSyncAlerts) {
@@ -383,25 +402,151 @@ export async function refreshTelemetry() {
   }
 }
 
-export async function toggleCoreRunning() {
-  if (busyAction()) return;
-  const currentlyRunning = coreStatus().running;
-  busyAction.set(currentlyRunning ? "stop" : "start");
-  try {
-    const st = currentlyRunning ? await api.stopCore() : await api.startCore();
-    coreStatus.set(st);
-    if (st.running) {
-      showToast(t("toast.coreStarted"), "success");
-      await Promise.all([refreshProxies(), refreshRules(), refreshTelemetry()]);
+const CORE_POLL_INTERVAL_MS = 250;
+const CORE_START_TIMEOUT_MS = 20_000;
+const CORE_STOP_TIMEOUT_MS = 15_000;
+const CORE_START_UNOBSERVED_GRACE_MS = 2_500;
+const CORE_STOP_CONTROLLER_GRACE_MS = 1_500;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isAppleTunnelPlatform(st: CoreStatus): boolean {
+  return st.platform === "macos" || st.platform === "ios";
+}
+
+function isTunnelDisconnected(st: CoreStatus): boolean {
+  return (
+    st.vpnStatus === "disconnected" ||
+    st.vpnStatus === "unconfigured" ||
+    st.vpnStatus === "stopped"
+  );
+}
+
+function isStartSettled(st: CoreStatus): boolean {
+  if (st.vpnStatus === "connected" || st.vpnStatus === "running") return true;
+  return !isAppleTunnelPlatform(st);
+}
+
+function isStopSettled(st: CoreStatus): boolean {
+  if (!st.running && !st.controllerReachable && isTunnelDisconnected(st)) {
+    return true;
+  }
+  return !isAppleTunnelPlatform(st);
+}
+
+function setAuthoritativeCoreStatus(st: CoreStatus) {
+  coreStatusEpoch += 1;
+  coreStatus.set(st);
+}
+
+async function waitForCoreTransition(
+  action: "starting" | "stopping",
+  initial: CoreStatus,
+): Promise<CoreStatus> {
+  let latest = initial;
+  const startedAt = Date.now();
+
+  if (action === "starting") {
+    if (latest.lastError || isStartSettled(latest)) return latest;
+    let sawTransitional =
+      latest.vpnStatus === "connecting" || latest.vpnStatus === "reasserting";
+
+    while (Date.now() - startedAt < CORE_START_TIMEOUT_MS) {
+      await sleep(CORE_POLL_INTERVAL_MS);
+      try {
+        latest = await api.status();
+        setAuthoritativeCoreStatus(latest);
+      } catch {
+        continue;
+      }
+
+      if (latest.vpnStatus === "connecting" || latest.vpnStatus === "reasserting") {
+        sawTransitional = true;
+        if (latest.lastError) return latest;
+        continue;
+      }
+      if (isStartSettled(latest) || latest.lastError) {
+        return latest;
+      }
+      if (sawTransitional && isTunnelDisconnected(latest)) {
+        return latest;
+      }
+      if (!sawTransitional && Date.now() - startedAt >= CORE_START_UNOBSERVED_GRACE_MS) {
+        return latest;
+      }
+    }
+    return latest;
+  }
+
+  if (isStopSettled(latest)) return latest;
+  let disconnectedAt: number | null = isTunnelDisconnected(latest) ? startedAt : null;
+
+  while (Date.now() - startedAt < CORE_STOP_TIMEOUT_MS) {
+    await sleep(CORE_POLL_INTERVAL_MS);
+    try {
+      latest = await api.status();
+      setAuthoritativeCoreStatus(latest);
+    } catch {
+      continue;
+    }
+
+    if (isStopSettled(latest)) {
+      return latest;
+    }
+    if (isTunnelDisconnected(latest)) {
+      if (disconnectedAt === null) {
+        disconnectedAt = Date.now();
+      } else if (Date.now() - disconnectedAt >= CORE_STOP_CONTROLLER_GRACE_MS) {
+        return latest;
+      }
     } else {
-      showToast(t("toast.coreStopped"), "info");
-      connections.set([]);
-      await Promise.all([refreshProxies(), refreshRules()]);
+      disconnectedAt = null;
+    }
+  }
+  return latest;
+}
+
+export async function toggleCoreRunning() {
+  if (isCoreBusy()) return;
+  const currentlyRunning = coreStatus().running;
+  const action: "starting" | "stopping" = currentlyRunning ? "stopping" : "starting";
+  coreStatusEpoch += 1;
+  corePendingAction.set(action);
+  try {
+    const initial =
+      action === "stopping" ? await api.stopCore() : await api.startCore();
+    setAuthoritativeCoreStatus(initial);
+    const st = await waitForCoreTransition(action, initial);
+    setAuthoritativeCoreStatus(st);
+
+    if (action === "starting") {
+      if (
+        st.vpnStatus === "connected" ||
+        st.vpnStatus === "running" ||
+        (!isAppleTunnelPlatform(st) && st.running)
+      ) {
+        showToast(t("toast.coreStarted"), "success");
+        await Promise.all([refreshProxies(), refreshRules(), refreshTelemetry()]);
+      } else if (st.lastError) {
+        showToast(st.lastError, "error");
+      } else {
+        showToast(t("toast.coreStartFailed"), "error");
+      }
+    } else {
+      if (!st.running || isTunnelDisconnected(st)) {
+        connections.set([]);
+        await Promise.all([refreshProxies(), refreshRules()]);
+        showToast(t("toast.coreStopped"), "info");
+      } else {
+        showToast(t("toast.coreStopFailed"), "error");
+      }
     }
   } catch (err) {
     showToast(String(err), "error");
   } finally {
-    busyAction.set(null);
+    corePendingAction.set(null);
   }
 }
 
@@ -512,6 +657,9 @@ export async function flushDnsCacheAction() {
 }
 
 export function traySummaryText(): string {
+  const transition = coreTransition();
+  if (transition === "starting") return t("status.starting");
+  if (transition === "stopping") return t("status.stopping");
   const st = coreStatus();
   if (!st.running) return t("tray.summaryStopped");
   const modeLabel =

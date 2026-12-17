@@ -100,26 +100,24 @@ export function RulesPage() {
             />
           }
         >
-          <Card class="p-0 overflow-hidden">
-            <View>
-              <Each of={ctrl.filteredRules()} key={(r, i) => `${i}-${r.type}-${r.payload}`}>
-                {(r) => (
-                  <View class="flex-row items-center justify-between gap-3 px-4 py-3 border-b border-border">
-                    <View class="flex-1 min-w-0 gap-0.5">
-                      <Text class="line-clamp-1 text-xs font-semibold text-foreground">
-                        {r().payload || t("rules.globalFallback")}
-                      </Text>
-                      <Text class="text-[11px] text-muted-foreground">
-                        {r().type}
-                        {r().size ? ` · ${t("rules.ruleItemsCount", { count: r().size! })}` : ""}
-                      </Text>
-                    </View>
-                    <StatusPill label={r().proxy} tone={ruleProxyTone(r().proxy)} />
+          <View class="border-t border-border">
+            <Each of={ctrl.filteredRules()} key={(r, i) => `${i}-${r.type}-${r.payload}`}>
+              {(r) => (
+                <View class="flex-row items-center justify-between gap-3 px-1 py-3 border-b border-border">
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="line-clamp-1 text-xs font-semibold text-foreground">
+                      {r().payload || t("rules.globalFallback")}
+                    </Text>
+                    <Text class="text-[11px] text-muted-foreground">
+                      {r().type}
+                      {r().size ? ` · ${t("rules.ruleItemsCount", { count: r().size! })}` : ""}
+                    </Text>
                   </View>
-                )}
-              </Each>
-            </View>
-          </Card>
+                  <StatusPill label={r().proxy} tone={ruleProxyTone(r().proxy)} />
+                </View>
+              )}
+            </Each>
+          </View>
         </If>
       </Scroll>
     </NavPage>

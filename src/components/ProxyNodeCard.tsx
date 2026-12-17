@@ -32,6 +32,19 @@ export function ProxyNodeCard(props: {
     return props.layout === "desktop" ? "w-full" : "w-full min-h-[54px]";
   };
 
+  const containerClass = () => {
+    if (props.gridRow) {
+      return `${sizeClass()} rounded-(--radius) border p-3 gap-1.5 transition-colors duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring ${
+        selected()
+          ? "border-primary bg-primary/10"
+          : "border-border bg-surface-elevated hover:bg-accent"
+      }`;
+    }
+    return `${sizeClass()} py-2.5 px-1 gap-1 border-b border-border transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring ${
+      selected() ? "bg-primary/8" : "bg-transparent hover:bg-accent/60 active:bg-accent"
+    }`;
+  };
+
   return (
     <Button
       selected={selected()}
@@ -43,11 +56,7 @@ export function ProxyNodeCard(props: {
           void testSingleNodeDelay(props.nodeName());
         }
       }}
-      class={`${sizeClass()} rounded-(--radius) border p-3 gap-1.5 transition-colors duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring ${
-        selected()
-          ? "border-primary bg-primary/10"
-          : "border-border bg-surface-elevated hover:bg-accent"
-      }`}
+      class={containerClass()}
     >
       <View class="flex-row items-center justify-between gap-2">
         <Text

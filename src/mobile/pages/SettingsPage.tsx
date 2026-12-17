@@ -465,21 +465,26 @@ export function SettingsPage() {
                   <Text class="pt-1.5 text-xs font-medium text-muted-foreground">
                     {t("settings.monitorIgnoredTitle")}
                   </Text>
-                  <View class="gap-1.5">
+                  <View>
                     <Each
                       of={(appSettings().trafficMonitor ?? DEFAULT_TRAFFIC_MONITOR).ignoredKeys ?? []}
                       key={(k) => k}
                     >
-                      {(item) => (
-                        <View class="flex-row items-center justify-between gap-2 rounded-(--radius) border border-border bg-muted/40 px-3 py-1.5">
-                          <Text class="flex-1 min-w-0 line-clamp-1 text-xs font-mono text-foreground">
-                            {item()}
-                          </Text>
-                          <ActionButton
-                            label={t("settings.monitorUnignore")}
-                            size="sm"
-                            onPress={() => void unignoreTrafficAlertKey(item())}
-                          />
+                      {(item, idx) => (
+                        <View>
+                          <If when={idx() > 0}>
+                            <Divider />
+                          </If>
+                          <View class="flex-row items-center justify-between gap-2 py-2">
+                            <Text class="flex-1 min-w-0 line-clamp-1 text-xs font-mono text-foreground">
+                              {item()}
+                            </Text>
+                            <ActionButton
+                              label={t("settings.monitorUnignore")}
+                              size="sm"
+                              onPress={() => void unignoreTrafficAlertKey(item())}
+                            />
+                          </View>
                         </View>
                       )}
                     </Each>

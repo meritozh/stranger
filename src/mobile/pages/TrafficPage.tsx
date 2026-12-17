@@ -23,6 +23,7 @@ import {
   BottomSheet,
   Card,
   DetailRow,
+  Divider,
   EmptyState,
   Icon,
   mobileScrollbarBottomInset,
@@ -137,48 +138,53 @@ export function TrafficPage() {
             </View>
 
             <Each of={ctrl.alerts().slice(0, 2)} key={(a) => a.id}>
-              {(alert) => (
-                <View class="rounded-(--radius) border border-warning/35 bg-card p-3 gap-2">
-                  <View class="flex-row items-center justify-between gap-2">
-                    <Text class="flex-1 min-w-0 line-clamp-1 text-[13px] font-semibold text-foreground">
-                      {alert().titleTarget}
+              {(alert, idx) => (
+                <View>
+                  <If when={idx() > 0}>
+                    <Divider />
+                  </If>
+                  <View class="py-2.5 gap-2">
+                    <View class="flex-row items-center justify-between gap-2">
+                      <Text class="flex-1 min-w-0 line-clamp-1 text-[13px] font-semibold text-foreground">
+                        {alert().titleTarget}
+                      </Text>
+                      <StatusPill
+                        label={alertKindLabel(alert().kind)}
+                        tone={alert().severity === "high" ? "destructive" : "warning"}
+                      />
+                    </View>
+                    <Text class="text-[11px] text-muted-foreground tabular-nums">
+                      {t("traffic.alertWindowMeta", {
+                        secs: alert().windowSecs,
+                        bytes: formatBytes(alert().windowBytes),
+                        speed: formatSpeed(alert().avgBps),
+                        rule: alert().rule || "MATCH",
+                        policy: alert().policy || "DIRECT",
+                      })}
                     </Text>
-                    <StatusPill
-                      label={alertKindLabel(alert().kind)}
-                      tone={alert().severity === "high" ? "destructive" : "warning"}
-                    />
-                  </View>
-                  <Text class="text-[11px] text-muted-foreground tabular-nums">
-                    {t("traffic.alertWindowMeta", {
-                      secs: alert().windowSecs,
-                      bytes: formatBytes(alert().windowBytes),
-                      speed: formatSpeed(alert().avgBps),
-                      rule: alert().rule || "MATCH",
-                      policy: alert().policy || "DIRECT",
-                    })}
-                  </Text>
-                  <Text class="text-[11px] font-mono text-primary line-clamp-1">
-                    {alert().suggestedRule}
-                  </Text>
-                  <View class="flex-row items-center gap-1.5 flex-wrap">
-                    <ActionButton
-                      label={t("traffic.applyRuleSuggested")}
-                      variant="primary"
-                      size="sm"
-                      onPress={() => void applyTrafficRule(alert().suggestedRule, alert().id)}
-                    />
-                    <ActionButton
-                      label={t("traffic.alertIgnoreForever")}
-                      size="sm"
-                      onPress={() =>
-                        void ignoreTrafficAlertKey(alert().entityKey, alert().titleTarget)
-                      }
-                    />
-                    <ActionButton
-                      label={t("traffic.alertDismiss")}
-                      size="sm"
-                      onPress={() => void dismissTrafficAlert({ id: alert().id })}
-                    />
+                    <Text class="text-[11px] font-mono text-primary line-clamp-1">
+                      {alert().suggestedRule}
+                    </Text>
+                    <View class="flex-row items-center gap-1.5 flex-wrap">
+                      <ActionButton
+                        label={t("traffic.applyRuleSuggested")}
+                        variant="primary"
+                        size="sm"
+                        onPress={() => void applyTrafficRule(alert().suggestedRule, alert().id)}
+                      />
+                      <ActionButton
+                        label={t("traffic.alertIgnoreForever")}
+                        size="sm"
+                        onPress={() =>
+                          void ignoreTrafficAlertKey(alert().entityKey, alert().titleTarget)
+                        }
+                      />
+                      <ActionButton
+                        label={t("traffic.alertDismiss")}
+                        size="sm"
+                        onPress={() => void dismissTrafficAlert({ id: alert().id })}
+                      />
+                    </View>
                   </View>
                 </View>
               )}
@@ -230,16 +236,15 @@ export function TrafficPage() {
         <List<TrafficRankItem>
           each={ctrl.report().items}
           keyExtractor={(item) => item.name}
-          estimatedItemSize={86}
+          estimatedItemSize={82}
           keyboardDismissMode="on-drag"
           refreshing={ctrl.refreshing()}
           onRefresh={() => void ctrl.fetchStats(true)}
           class="flex-1 min-h-0"
-          contentClass="px-4 pt-3 gap-2.5"
           contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
           scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
           empty={
-            <View class="pt-4">
+            <View class="px-4 pt-4">
               <EmptyState
                 icon="barChart"
                 title={t("traffic.emptyTitle")}
@@ -259,10 +264,8 @@ export function TrafficPage() {
                 triggerSelectionHaptic();
                 ctrl.selectedName.set(item().name);
               }}
-              class={`rounded-(--radius-card) border p-3.5 gap-1.5 active:bg-accent transition-colors duration-150 ${
-                ctrl.selectedName() === item().name
-                  ? "border-primary bg-primary/8"
-                  : "border-border bg-card"
+              class={`px-4 py-3 gap-1.5 border-b border-border active:bg-accent transition-colors duration-150 ${
+                ctrl.selectedName() === item().name ? "bg-primary/8" : "bg-transparent"
               }`}
             >
               <View class="flex-row items-center justify-between gap-2">

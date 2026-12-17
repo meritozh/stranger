@@ -131,7 +131,7 @@ export function ConfigWorkspace(props: {
             />
           }
         >
-          <View class="gap-3">
+          <View class="border-t border-border">
             <Each of={profiles()} key={(p) => p.id}>
               {(p) => {
                 const active = () => props.ctrl.isActiveProfile(p().id);
@@ -146,100 +146,100 @@ export function ConfigWorkspace(props: {
                 };
 
                 return (
-                  <Card class={active() ? "border-primary/35 bg-surface-elevated" : ""}>
-                    <View class="gap-3">
-                      <View class="gap-1">
-                        <View class="flex-row items-center gap-2 flex-wrap">
-                          <Text class="text-[15px] font-semibold text-foreground">
-                            {p().name}
-                          </Text>
-                          <If when={active()}>
-                            <StatusPill
-                              label={t("profiles.activeBadge")}
-                              tone="success"
-                            />
-                          </If>
-                          <StatusPill
-                            label={
-                              p().kind === "remote"
-                                ? t("profiles.kindRemote")
-                                : t("profiles.kindLocal")
-                            }
-                            tone="neutral"
-                          />
-                          <If when={p().kind === "remote" && (p().updateIntervalHours ?? 0) > 0}>
-                            <StatusPill
-                              label={t("profiles.subMetaAuto", {
-                                hours: p().updateIntervalHours ?? 0,
-                              })}
-                              tone="primary"
-                            />
-                          </If>
-                        </View>
-                        <Text class="text-xs text-muted-foreground">
-                          {t("profiles.metaSummary", {
-                            nodes: p().nodeCount,
-                            groups: p().groupCount,
-                            rules: p().ruleCount,
-                            time: formatTimeAgo(p().updatedAt),
-                          })}
-                        </Text>
-                        <If when={p().url}>
-                          <Text class="line-clamp-1 text-[11px] text-muted-foreground">
-                            {p().url}
-                          </Text>
-                        </If>
-                      </View>
-
-                      <If when={sub()}>
-                        {(info) => <SubscriptionUsageBar info={info()} pct={pct()} />}
-                      </If>
-
-                      <Divider />
-
+                  <View
+                    class={`py-3.5 px-1 gap-3 border-b border-border ${
+                      active() ? "bg-primary/5" : ""
+                    }`}
+                  >
+                    <View class="gap-1">
                       <View class="flex-row items-center gap-2 flex-wrap">
-                        <If when={!active()}>
-                          <ActionButton
-                            label={t("profiles.useProfile")}
-                            variant="primary"
-                            size="sm"
-                            busy={props.ctrl.busy() === `act:${p().id}`}
-                            onPress={() => void props.ctrl.handleActivateProfile(p().id)}
+                        <Text class="text-[15px] font-semibold text-foreground">
+                          {p().name}
+                        </Text>
+                        <If when={active()}>
+                          <StatusPill
+                            label={t("profiles.activeBadge")}
+                            tone="success"
                           />
                         </If>
-                        <If when={p().kind === "remote"}>
-                          <ActionButton
-                            label={t("profiles.updateSub")}
-                            icon="refresh"
-                            size="sm"
-                            busy={props.ctrl.busy() === `upd:${p().id}`}
-                            onPress={() => void props.ctrl.handleUpdateProfile(p().id)}
-                          />
-                          <ActionButton
-                            label={t("profiles.editSubOptions")}
-                            icon="settings"
-                            size="sm"
-                            onPress={() => props.ctrl.openSubOptionsModal(p())}
-                          />
-                        </If>
-                        <ActionButton
-                          label={t("common.editYaml")}
-                          size="sm"
-                          onPress={() =>
-                            void props.ctrl.openEditor("profile", p().id, p().name)
+                        <StatusPill
+                          label={
+                            p().kind === "remote"
+                              ? t("profiles.kindRemote")
+                              : t("profiles.kindLocal")
                           }
+                          tone="neutral"
                         />
-                        <If when={profiles().length > 1}>
-                          <ActionButton
-                            label={t("common.delete")}
-                            variant="danger"
-                            size="sm"
-                            onPress={() => void props.ctrl.handleDeleteProfile(p().id)}
+                        <If when={p().kind === "remote" && (p().updateIntervalHours ?? 0) > 0}>
+                          <StatusPill
+                            label={t("profiles.subMetaAuto", {
+                              hours: p().updateIntervalHours ?? 0,
+                            })}
+                            tone="primary"
                           />
                         </If>
                       </View>
+                      <Text class="text-xs text-muted-foreground">
+                        {t("profiles.metaSummary", {
+                          nodes: p().nodeCount,
+                          groups: p().groupCount,
+                          rules: p().ruleCount,
+                          time: formatTimeAgo(p().updatedAt),
+                        })}
+                      </Text>
+                      <If when={p().url}>
+                        <Text class="line-clamp-1 text-[11px] text-muted-foreground">
+                          {p().url}
+                        </Text>
+                      </If>
                     </View>
-                  </Card>
+
+                    <If when={sub()}>
+                      {(info) => <SubscriptionUsageBar info={info()} pct={pct()} />}
+                    </If>
+
+                    <View class="flex-row items-center gap-2 flex-wrap">
+                      <If when={!active()}>
+                        <ActionButton
+                          label={t("profiles.useProfile")}
+                          variant="primary"
+                          size="sm"
+                          busy={props.ctrl.busy() === `act:${p().id}`}
+                          onPress={() => void props.ctrl.handleActivateProfile(p().id)}
+                        />
+                      </If>
+                      <If when={p().kind === "remote"}>
+                        <ActionButton
+                          label={t("profiles.updateSub")}
+                          icon="refresh"
+                          size="sm"
+                          busy={props.ctrl.busy() === `upd:${p().id}`}
+                          onPress={() => void props.ctrl.handleUpdateProfile(p().id)}
+                        />
+                        <ActionButton
+                          label={t("profiles.editSubOptions")}
+                          icon="settings"
+                          size="sm"
+                          onPress={() => props.ctrl.openSubOptionsModal(p())}
+                        />
+                      </If>
+                      <ActionButton
+                        label={t("common.editYaml")}
+                        size="sm"
+                        onPress={() =>
+                          void props.ctrl.openEditor("profile", p().id, p().name)
+                        }
+                      />
+                      <If when={profiles().length > 1}>
+                        <ActionButton
+                          label={t("common.delete")}
+                          variant="danger"
+                          size="sm"
+                          onPress={() => void props.ctrl.handleDeleteProfile(p().id)}
+                        />
+                      </If>
+                    </View>
+                  </View>
                 );
               }}
             </Each>
@@ -271,61 +271,65 @@ export function ConfigWorkspace(props: {
               />
             }
           >
-            <View class="gap-2.5">
+            <View>
               <Each of={overrides()} key={(o) => o.id}>
                 {(o, idx) => (
-                  <View class="rounded-(--radius) border border-border bg-surface-elevated px-3.5 py-3 gap-2.5">
-                    <View class="flex-row items-center justify-between gap-3">
-                      <View class="flex-1 gap-0.5">
-                        <View class="flex-row items-center gap-2 flex-wrap">
-                          <Text class="text-[13px] font-semibold text-foreground">
-                            {o().name}
+                  <View>
+                    <If when={idx() > 0}>
+                      <Divider />
+                    </If>
+                    <View class="py-3 gap-2.5">
+                      <View class="flex-row items-center justify-between gap-3">
+                        <View class="flex-1 gap-0.5">
+                          <View class="flex-row items-center gap-2 flex-wrap">
+                            <Text class="text-[13px] font-semibold text-foreground">
+                              {o().name}
+                            </Text>
+                            <If when={o().enabled}>
+                              <StatusPill label={t("status.enabled")} tone="success" />
+                            </If>
+                          </View>
+                          <Text class="text-xs text-muted-foreground">
+                            {o().description || t("dashboard.customOverrideDesc")}
                           </Text>
-                          <If when={o().enabled}>
-                            <StatusPill label={t("status.enabled")} tone="success" />
-                          </If>
                         </View>
-                        <Text class="text-xs text-muted-foreground">
-                          {o().description || t("dashboard.customOverrideDesc")}
-                        </Text>
+                        <ToggleSwitch
+                          checked={o().enabled}
+                          accessibilityLabel={o().name}
+                          onChange={(checked) =>
+                            void props.ctrl.handleToggleOverride(o().id, checked)
+                          }
+                        />
                       </View>
-                      <ToggleSwitch
-                        checked={o().enabled}
-                        accessibilityLabel={o().name}
-                        onChange={(checked) =>
-                          void props.ctrl.handleToggleOverride(o().id, checked)
-                        }
-                      />
-                    </View>
-                    <Divider />
-                    <View class="flex-row items-center gap-2 flex-wrap">
-                      <ActionButton
-                        label={t("common.editYaml")}
-                        size="sm"
-                        onPress={() =>
-                          void props.ctrl.openEditor("override", o().id, o().name)
-                        }
-                      />
-                      <If when={idx() > 0}>
+                      <View class="flex-row items-center gap-2 flex-wrap">
                         <ActionButton
-                          label={t("common.moveUp")}
+                          label={t("common.editYaml")}
                           size="sm"
-                          onPress={() => void props.ctrl.handleMoveOverride(o().id, "up")}
+                          onPress={() =>
+                            void props.ctrl.openEditor("override", o().id, o().name)
+                          }
                         />
-                      </If>
-                      <If when={idx() + 1 < overrides().length}>
+                        <If when={idx() > 0}>
+                          <ActionButton
+                            label={t("common.moveUp")}
+                            size="sm"
+                            onPress={() => void props.ctrl.handleMoveOverride(o().id, "up")}
+                          />
+                        </If>
+                        <If when={idx() + 1 < overrides().length}>
+                          <ActionButton
+                            label={t("common.moveDown")}
+                            size="sm"
+                            onPress={() => void props.ctrl.handleMoveOverride(o().id, "down")}
+                          />
+                        </If>
                         <ActionButton
-                          label={t("common.moveDown")}
+                          label={t("common.delete")}
+                          variant="danger"
                           size="sm"
-                          onPress={() => void props.ctrl.handleMoveOverride(o().id, "down")}
+                          onPress={() => void props.ctrl.handleDeleteOverride(o().id)}
                         />
-                      </If>
-                      <ActionButton
-                        label={t("common.delete")}
-                        variant="danger"
-                        size="sm"
-                        onPress={() => void props.ctrl.handleDeleteOverride(o().id)}
-                      />
+                      </View>
                     </View>
                   </View>
                 )}

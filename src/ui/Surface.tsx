@@ -149,6 +149,8 @@ export function EmptyState(props: {
   title: string;
   description: string;
   actionLabel?: string;
+  actionDisabled?: boolean;
+  actionBusy?: boolean;
   onAction?: () => void;
 }) {
   return (
@@ -168,6 +170,8 @@ export function EmptyState(props: {
             label={props.actionLabel!}
             variant="primary"
             size="sm"
+            disabled={props.actionDisabled}
+            busy={props.actionBusy}
             onPress={props.onAction}
           />
         </View>

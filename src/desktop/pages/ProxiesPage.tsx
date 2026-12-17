@@ -11,6 +11,8 @@ import {
 import {
   busyAction,
   coreStatus,
+  coreTransition,
+  isCoreBusy,
   proxiesSource,
   refreshProxies,
   testGroupNodesDelay,
@@ -108,8 +110,16 @@ export function ProxiesPage() {
                 : t("proxies.emptyStoppedDesc")
             }
             actionLabel={
-              coreStatus().running ? t("proxies.reload") : t("proxies.startNow")
+              coreTransition() === "starting"
+                ? t("status.starting")
+                : coreTransition() === "stopping"
+                  ? t("status.stopping")
+                  : coreStatus().running
+                    ? t("proxies.reload")
+                    : t("proxies.startNow")
             }
+            actionDisabled={isCoreBusy()}
+            actionBusy={isCoreBusy()}
             onAction={() =>
               coreStatus().running ? void refreshProxies() : void toggleCoreRunning()
             }
@@ -163,7 +173,7 @@ export function ProxiesPage() {
                   <If when={!isCollapsed()}>
                     <View
                       class={
-                        ctrl.viewStyle() === "grid" ? "flex-row flex-wrap gap-2.5" : "gap-2"
+                        ctrl.viewStyle() === "grid" ? "flex-row flex-wrap gap-2.5" : ""
                       }
                     >
                       <Each of={nodes()} key={(n) => n}>
