@@ -101,8 +101,59 @@ pub fn is_vpn_running() -> bool {
     matches!(unsafe { stranger_apple_vpn_status() }, 2 | 3 | 4)
 }
 
+fn prefetch_mmdb_if_needed(settings: &AppSettings, runtime_yaml: &str) {
+    let mmdb_path = storage::data_dir().join("Country.mmdb");
+    if mmdb_path.metadata().map(|m| m.len() > 16 * 1024).unwrap_or(false) {
+        return;
+    }
+    let upper = runtime_yaml.to_ascii_uppercase();
+    let needs_mmdb = upper.contains("GEOIP,") || runtime_yaml.contains("fallback:");
+    if !needs_mmdb {
+        return;
+    }
+
+    let mut candidates: Vec<String> = Vec::new();
+    let custom = settings.geox_url.mmdb.trim();
+    if !custom.is_empty() {
+        candidates.push(custom.to_string());
+    }
+    candidates.push(
+        "https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb".into(),
+    );
+    candidates.push(
+        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb".into(),
+    );
+
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(5))
+        .timeout_read(std::time::Duration::from_secs(12))
+        .build();
+
+    use std::io::Read;
+    for url in candidates {
+        let Ok(resp) = agent.get(&url).set("User-Agent", "mihomo/1.19.35").call() else {
+            continue;
+        };
+        let mut bytes = Vec::new();
+        if resp
+            .into_reader()
+            .take(24 * 1024 * 1024)
+            .read_to_end(&mut bytes)
+            .is_ok()
+            && bytes.len() > 16 * 1024
+            && storage::write_atomic(&mmdb_path, &bytes).is_ok()
+        {
+            break;
+        }
+    }
+}
+
 pub fn start_tunnel(settings: &AppSettings) -> Result<(), String> {
-    let _ = crate::config_merge::write_runtime_config(settings)?;
+    storage::clear_tunnel_last_error();
+    let preview = crate::config_merge::write_runtime_config(settings)?;
+    // Ensure Country.mmdb exists BEFORE PacketTunnel hijacks system DNS to 198.18.0.2,
+    // avoiding a startup deadlock when mihomo parses GEOIP / fallback-filter rules on fresh installs.
+    prefetch_mmdb_if_needed(settings, &preview.yaml);
     let cfg_path = storage::runtime_config_path();
     let c_path = CString::new(cfg_path.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
     let c_ctrl_addr = CString::new(settings.local_controller_addr()).map_err(|e| e.to_string())?;

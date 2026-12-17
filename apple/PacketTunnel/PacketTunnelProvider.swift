@@ -33,12 +33,69 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return "group.io.augite.stranger"
     }
 
+    private func lastErrorFileURL() -> URL {
+        URL(fileURLWithPath: activeHomeDir, isDirectory: true)
+            .appendingPathComponent("tunnel_last_error.txt")
+    }
+
+    private func writeLastError(_ message: String?) {
+        guard !activeHomeDir.isEmpty else { return }
+        let url = lastErrorFileURL()
+        if let msg = message, !msg.isEmpty {
+            try? msg.write(to: url, atomically: true, encoding: .utf8)
+        } else {
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private func makeTunnelError(_ message: String, code: Int = 1) -> NSError {
+        NSError(
+            domain: "io.augite.stranger.PacketTunnel",
+            code: code,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+    }
+
+    private func verifyTunListenerActive() {
+        let rawAddr = activeControllerAddr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hostPort = rawAddr.isEmpty ? "127.0.0.1:9090" : rawAddr
+        let urlStr = hostPort.hasPrefix("http://") || hostPort.hasPrefix("https://")
+            ? "\(hostPort)/configs"
+            : "http://\(hostPort)/configs"
+        guard let url = URL(string: urlStr) else { return }
+
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 2.0
+        if !activeControllerSecret.isEmpty {
+            req.setValue("Bearer \(activeControllerSecret)", forHTTPHeaderField: "Authorization")
+        }
+
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(600)) { [weak self] in
+            guard let self = self else { return }
+            let task = URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+                guard let self = self,
+                      let data = data,
+                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tun = obj["tun"] as? [String: Any] else {
+                    return
+                }
+                let enabled = (tun["enable"] as? Bool) ?? false
+                if !enabled {
+                    let msg = "mihomo TUN 监听未激活（tun.enable=false，fd=\(self.activeTunFd)），流量无法进入代理核心"
+                    os_log("%{public}@", log: self.logger, type: .error, msg)
+                    self.writeLastError(msg)
+                }
+            }
+            task.resume()
+        }
+    }
+
     override func startTunnel(
         options: [String: NSObject]?,
         completionHandler: @escaping (Error?) -> Void
     ) {
         let appGroupId = resolveAppGroup(options: options)
-        os_log("Starting Stranger PacketTunnel (appGroup=%{public}@)...", log: logger, type: .info, appGroupId)
+        os_log("Starting Stranger PacketTunnel (appGroup=%{public}@)...", log: logger, type: .default, appGroupId)
 
         let groupURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupId
@@ -47,6 +104,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             .appendingPathComponent("Stranger", isDirectory: true)
         try? FileManager.default.createDirectory(at: homeURL, withIntermediateDirectories: true)
         activeHomeDir = homeURL.path
+        writeLastError(nil)
 
         if let optPath = options?["configPath"] as? String, !optPath.isEmpty {
             activeConfigPath = optPath
@@ -88,13 +146,23 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             guard let self = self else { return }
             if let error = error {
                 os_log("Failed to apply tunnel network settings: %{public}@", log: self.logger, type: .error, error.localizedDescription)
+                self.writeLastError("应用系统隧道网络配置失败: \(error.localizedDescription)")
                 completionHandler(error)
                 return
             }
 
             let fd = self.resolveTunnelFileDescriptor()
             self.activeTunFd = fd
-            os_log("Resolved utun fd=%d, home=%{public}@", log: self.logger, type: .info, fd, self.activeHomeDir)
+            let ifName = self.tunnelInterfaceName(for: fd) ?? "unknown"
+            os_log("Resolved utun fd=%d (if=%{public}@), home=%{public}@", log: self.logger, type: .default, fd, ifName, self.activeHomeDir)
+
+            guard fd > 0 else {
+                let msg = "无法获取 PacketTunnel utun 文件描述符 (fd=\(fd))，代理隧道无法接管流量"
+                os_log("%{public}@", log: self.logger, type: .error, msg)
+                self.writeLastError(msg)
+                completionHandler(self.makeTunnelError(msg, code: 2))
+                return
+            }
 
             do {
                 let yaml = try String(contentsOfFile: self.activeConfigPath, encoding: .utf8)
@@ -112,10 +180,16 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                     controllerAddr: self.activeControllerAddr,
                     controllerSecret: self.activeControllerSecret
                 )
+                self.forceGC()
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
+                    self?.forceGC()
+                }
                 self.startMemoryGuard()
+                self.verifyTunListenerActive()
                 completionHandler(nil)
             } catch {
                 os_log("Failed to start mihomo core: %{public}@", log: self.logger, type: .error, error.localizedDescription)
+                self.writeLastError("启动 mihomo 核心失败: \(error.localizedDescription)")
                 completionHandler(error)
             }
         }
@@ -166,8 +240,12 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                             controllerAddr: self.activeControllerAddr,
                             controllerSecret: self.activeControllerSecret
                         )
+                        self.writeLastError(nil)
+                        self.forceGC()
+                        self.verifyTunListenerActive()
                         completionHandler?("{\"ok\":true}".data(using: .utf8))
                     } catch {
+                        self.writeLastError("重载 mihomo 核心失败: \(error.localizedDescription)")
                         let msg = "{\"ok\":false,\"error\":\"\(error.localizedDescription)\"}"
                         completionHandler?(msg.data(using: .utf8))
                     }
@@ -296,14 +374,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     private func buildNetworkSettings(ipv6Enabled: Bool, extraExcludedCidrs: [String]) -> NEPacketTunnelNetworkSettings {
-        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "198.18.0.1")
+        let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
         #if os(iOS)
         settings.mtu = 4064
         #else
         settings.mtu = 9000
         #endif
 
-        let ipv4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.0.0"])
+        let ipv4 = NEIPv4Settings(addresses: ["198.18.0.1"], subnetMasks: ["255.255.255.252"])
         ipv4.includedRoutes = [NEIPv4Route.default()]
         var excluded: [NEIPv4Route] = [
             NEIPv4Route(destinationAddress: "10.0.0.0", subnetMask: "255.0.0.0"),
@@ -323,19 +401,41 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         if ipv6Enabled {
             let ipv6 = NEIPv6Settings(addresses: ["fdfe:dcba:9876::1"], networkPrefixLengths: [126])
             ipv6.includedRoutes = [NEIPv6Route.default()]
+            ipv6.excludedRoutes = [
+                NEIPv6Route(destinationAddress: "::1", networkPrefixLength: 128),
+                NEIPv6Route(destinationAddress: "fc00::", networkPrefixLength: 7),
+                NEIPv6Route(destinationAddress: "fe80::", networkPrefixLength: 10),
+            ]
             settings.ipv6Settings = ipv6
         }
 
         let dns = NEDNSSettings(servers: ["198.18.0.2"])
         dns.matchDomains = [""]
+        dns.matchDomainsNoSearch = true
         settings.dnsSettings = dns
 
         return settings
     }
 
-    private func resolveTunnelFileDescriptor() -> Int {
+    private func tunnelInterfaceName(for fd: Int) -> String? {
+        guard fd > 0 else { return nil }
         var buf = [CChar](repeating: 0, count: Int(IFNAMSIZ))
+        var len = socklen_t(buf.count)
+        if getsockopt(Int32(fd), 2 /* SYSPROTO_CONTROL */, 2 /* UTUN_OPT_IFNAME */, &buf, &len) == 0 {
+            let name = String(cString: buf)
+            if !name.isEmpty {
+                return name
+            }
+        }
+        return nil
+    }
+
+    private func resolveTunnelFileDescriptor() -> Int {
+        if let fd = self.packetFlow.value(forKeyPath: "socket.fileDescriptor") as? Int32, fd > 0 {
+            return Int(fd)
+        }
         for fd: Int32 in 0..<1024 {
+            var buf = [CChar](repeating: 0, count: Int(IFNAMSIZ))
             var len = socklen_t(buf.count)
             if getsockopt(fd, 2 /* SYSPROTO_CONTROL */, 2 /* UTUN_OPT_IFNAME */, &buf, &len) == 0 {
                 let name = String(cString: buf)
@@ -349,7 +449,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     private func startMemoryGuard() {
         #if os(iOS)
-        let interval: Int = 25
+        let interval: Int = 15
         #else
         let interval: Int = 120
         #endif

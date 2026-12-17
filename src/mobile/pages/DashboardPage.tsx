@@ -95,6 +95,13 @@ export function DashboardPage() {
                 void toggleCoreRunning();
               }}
             />
+            <If when={Boolean(coreStatus().lastError)}>
+              <View class="rounded-(--radius) border border-destructive/30 bg-destructive/10 px-3 py-2">
+                <Text class="text-xs text-destructive">
+                  {coreStatus().lastError ?? ""}
+                </Text>
+              </View>
+            </If>
           </View>
 
           <View class="gap-1.5">

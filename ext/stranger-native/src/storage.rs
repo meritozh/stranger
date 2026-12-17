@@ -221,6 +221,21 @@ pub fn runtime_config_path() -> PathBuf {
     data_dir().join("runtime.yaml")
 }
 
+pub fn tunnel_last_error_path() -> PathBuf {
+    data_dir().join("tunnel_last_error.txt")
+}
+
+pub fn read_tunnel_last_error() -> Option<String> {
+    fs::read_to_string(tunnel_last_error_path())
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+pub fn clear_tunnel_last_error() {
+    let _ = fs::remove_file(tunnel_last_error_path());
+}
+
 fn settings_path() -> PathBuf {
     data_dir().join("settings.json")
 }

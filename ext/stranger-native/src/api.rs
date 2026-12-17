@@ -39,10 +39,23 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
 
     let running = tunnel_running || controller_reachable;
 
-    let mode = mihomo_client::get_json(settings, "/configs", 2)
-        .ok()
+    let live_configs = mihomo_client::get_json(settings, "/configs", 2).ok();
+    let mode = live_configs
+        .as_ref()
         .and_then(|v| v.get("mode").and_then(|m| m.as_str()).map(|s| s.to_lowercase()))
         .unwrap_or_else(|| settings.outbound_mode.clone());
+    let tun_enabled = live_configs
+        .as_ref()
+        .and_then(|v| v.get("tun"))
+        .and_then(|t| t.get("enable"))
+        .and_then(|e| e.as_bool());
+
+    let mut last_error = storage::read_tunnel_last_error();
+    if last_error.is_none() && tunnel_running && controller_reachable && tun_enabled == Some(false) {
+        last_error = Some(
+            "mihomo TUN 监听未激活（tun.enable=false），流量无法进入代理核心".into(),
+        );
+    }
 
     CoreStatus {
         running,
@@ -54,7 +67,7 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
         mode,
         vpn_status,
         data_dir: storage::data_dir().to_string_lossy().to_string(),
-        last_error: None,
+        last_error,
     }
 }
 
@@ -358,6 +371,9 @@ pub fn build_diagnostic_report(settings: &AppSettings) -> String {
     out.push_str(&format!("Timestamp: {}\n", storage::now_secs()));
     out.push_str(&format!("Platform: {}\n", status.platform));
     out.push_str(&format!("Core Running: {} (VPN: {}, Reachable: {})\n", status.running, status.vpn_status, status.controller_reachable));
+    if let Some(ref err) = status.last_error {
+        out.push_str(&format!("Last Tunnel Error: {err}\n"));
+    }
     out.push_str(&format!("Core Version: {}\n", status.core_version.as_deref().unwrap_or("unknown")));
     out.push_str(&format!("Outbound Mode: {}\n", status.mode));
     out.push_str(&format!(

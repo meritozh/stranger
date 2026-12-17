@@ -26,6 +26,56 @@ pub(crate) fn is_process_rule_line(line: &str) -> bool {
 }
 
 #[allow(dead_code)]
+pub(crate) fn ensure_tunnel_dns_enabled(root: &mut Mapping, ipv6: bool) {
+    let dns_key = Value::String("dns".into());
+    let needs_fill = match root.get(&dns_key) {
+        Some(Value::Mapping(m)) => {
+            !matches!(m.get(Value::String("enable".into())), Some(Value::Bool(true)))
+        }
+        _ => true,
+    };
+    if !needs_fill {
+        return;
+    }
+
+    let mut dns = match root.remove(&dns_key) {
+        Some(Value::Mapping(m)) => m,
+        _ => Mapping::new(),
+    };
+    dns.insert(Value::String("enable".into()), Value::Bool(true));
+    dns.entry(Value::String("ipv6".into()))
+        .or_insert(Value::Bool(ipv6));
+    dns.entry(Value::String("enhanced-mode".into()))
+        .or_insert(Value::String("fake-ip".into()));
+    dns.entry(Value::String("fake-ip-range".into()))
+        .or_insert(Value::String("198.18.0.1/16".into()));
+    dns.entry(Value::String("default-nameserver".into()))
+        .or_insert_with(|| {
+            Value::Sequence(vec![
+                Value::String("223.5.5.5".into()),
+                Value::String("119.29.29.29".into()),
+            ])
+        });
+    dns.entry(Value::String("nameserver".into()))
+        .or_insert_with(|| {
+            Value::Sequence(vec![
+                Value::String("https://doh.pub/dns-query".into()),
+                Value::String("https://dns.alidns.com/dns-query".into()),
+            ])
+        });
+    dns.entry(Value::String("fake-ip-filter".into()))
+        .or_insert_with(|| {
+            Value::Sequence(vec![
+                Value::String("*.lan".into()),
+                Value::String("*.local".into()),
+                Value::String("+.msftconnecttest.com".into()),
+                Value::String("localhost.ptlogin2.qq.com".into()),
+            ])
+        });
+    root.insert(dns_key, Value::Mapping(dns));
+}
+
+#[allow(dead_code)]
 pub(crate) fn apply_ios_runtime_sanitization(root: &mut Mapping) {
     let rules_key = Value::String("rules".into());
     if let Some(Value::Sequence(seq)) = root.get_mut(&rules_key) {
@@ -35,9 +85,46 @@ pub(crate) fn apply_ios_runtime_sanitization(root: &mut Mapping) {
         Value::String("find-process-mode".into()),
         Value::String("off".into()),
     );
+    // Keep iOS NEPacketTunnelProvider well under the 50 MB Jetsam ceiling
+    // and match PacketTunnelProvider.swift's iOS utun MTU & safe readv I/O path.
+    root.insert(
+        Value::String("geodata-loader".into()),
+        Value::String("memconservative".into()),
+    );
+    root.insert(
+        Value::String("geosite-matcher".into()),
+        Value::String("succinct".into()),
+    );
+    root.insert(Value::String("geo-auto-update".into()), Value::Bool(false));
+
     let dns_key = Value::String("dns".into());
     if let Some(Value::Mapping(dns_map)) = root.get_mut(&dns_key) {
         dns_map.insert(Value::String("use-hosts".into()), Value::Bool(false));
+        dns_map.insert(Value::String("use-system-hosts".into()), Value::Bool(false));
+        let cap_cache = match dns_map.get(Value::String("cache-max-size".into())) {
+            Some(Value::Number(n)) => n.as_u64().map(|v| v > 1024).unwrap_or(true),
+            _ => true,
+        };
+        if cap_cache {
+            dns_map.insert(
+                Value::String("cache-max-size".into()),
+                Value::Number(serde_yaml::Number::from(1024)),
+            );
+        }
+    }
+
+    let tun_key = Value::String("tun".into());
+    if let Some(Value::Mapping(tun_map)) = root.get_mut(&tun_key) {
+        tun_map.insert(
+            Value::String("mtu".into()),
+            Value::Number(serde_yaml::Number::from(4064)),
+        );
+        tun_map.insert(Value::String("recvmsgx".into()), Value::Bool(false));
+        tun_map.insert(Value::String("sendmsgx".into()), Value::Bool(false));
+        tun_map.insert(
+            Value::String("processors-per-channel".into()),
+            Value::Number(serde_yaml::Number::from(1)),
+        );
     }
 }
 
@@ -677,6 +764,10 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
             );
         }
         root.insert(Value::String("dns".into()), Value::Mapping(dns));
+    } else {
+        // PacketTunnelProvider unconditionally routes system DNS to 198.18.0.2;
+        // ensure mihomo's internal DNS service is enabled even if the active profile omits dns:.
+        ensure_tunnel_dns_enabled(&mut root, settings.ipv6);
     }
 
     apply_sniffer_config(&mut root, settings.sniffer_enabled);
@@ -1388,13 +1479,21 @@ append-rules:
     }
 
     #[test]
-    fn ios_sanitization_strips_all_process_rules_and_disables_find_process_mode() {
+    fn ios_sanitization_strips_process_rules_and_enforces_ios_tun_and_memory_limits() {
         let mut root = parse_map(
             r#"
 find-process-mode: always
+geo-auto-update: true
+geodata-loader: standard
+geosite-matcher: mph
 dns:
   enable: true
   use-hosts: true
+  use-system-hosts: true
+  cache-max-size: 8192
+tun:
+  enable: true
+  stack: gvisor
 rules:
   - PROCESS-NAME,Cursor,PROXY
   - DOMAIN-SUFFIX,openai.com,PROXY
@@ -1406,6 +1505,18 @@ rules:
             root[Value::String("find-process-mode".into())],
             Value::String("off".into())
         );
+        assert_eq!(
+            root[Value::String("geodata-loader".into())],
+            Value::String("memconservative".into())
+        );
+        assert_eq!(
+            root[Value::String("geosite-matcher".into())],
+            Value::String("succinct".into())
+        );
+        assert_eq!(
+            root[Value::String("geo-auto-update".into())],
+            Value::Bool(false)
+        );
         let rules: Vec<&str> = root[Value::String("rules".into())]
             .as_sequence()
             .unwrap()
@@ -1416,6 +1527,53 @@ rules:
         assert_eq!(
             root[Value::String("dns".into())]["use-hosts"],
             Value::Bool(false)
+        );
+        assert_eq!(
+            root[Value::String("dns".into())]["use-system-hosts"],
+            Value::Bool(false)
+        );
+        assert_eq!(
+            root[Value::String("dns".into())]["cache-max-size"],
+            Value::Number(serde_yaml::Number::from(1024))
+        );
+        assert_eq!(
+            root[Value::String("tun".into())]["mtu"],
+            Value::Number(serde_yaml::Number::from(4064))
+        );
+        assert_eq!(
+            root[Value::String("tun".into())]["recvmsgx"],
+            Value::Bool(false)
+        );
+        assert_eq!(
+            root[Value::String("tun".into())]["sendmsgx"],
+            Value::Bool(false)
+        );
+    }
+
+    #[test]
+    fn tunnel_dns_fallback_enables_fake_ip_when_profile_omits_dns() {
+        let mut root = parse_map("mode: rule\nrules:\n  - MATCH,DIRECT\n");
+        ensure_tunnel_dns_enabled(&mut root, false);
+        let dns = root[Value::String("dns".into())].as_mapping().unwrap();
+        assert_eq!(dns[Value::String("enable".into())], Value::Bool(true));
+        assert_eq!(
+            dns[Value::String("enhanced-mode".into())],
+            Value::String("fake-ip".into())
+        );
+
+        let mut existing = parse_map(
+            r#"
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver:
+    - 1.1.1.1
+"#,
+        );
+        ensure_tunnel_dns_enabled(&mut existing, true);
+        assert_eq!(
+            existing[Value::String("dns".into())]["enhanced-mode"],
+            Value::String("redir-host".into())
         );
     }
 
