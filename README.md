@@ -14,11 +14,10 @@
 # 1. 从 meritozh/stranger-core 拉取统一 LibMihomo.xcframework（仅写入项目内 apple/Frameworks/）
 ./scripts/fetch-core.sh
 
-# 2. 编译 macOS + iOS 真机 + iOS 模拟器三端 PacketTunnel.appex 扩展，以及内置 macOS CLI
+# 2. 编译 macOS + iOS 真机 + iOS 模拟器三端 PacketTunnel.appex 扩展
 ./scripts/build-extensions.sh
-./scripts/build-cli.sh
 
-# （可选）开发期直接从源码安装/卸载本地 stranger CLI（零残留）
+# （可选）将 /Applications/Stranger.app 的内置 CLI 链接到 PATH（也可在设置页一键安装/卸载）
 ./scripts/install-cli.sh
 ./scripts/uninstall-cli.sh
 

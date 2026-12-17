@@ -565,7 +565,14 @@ fn dispatch_inner(route: &str, body: &str) -> Result<String, String> {
         // ---- Core & PacketTunnel Extension ----
         "/status" => {
             #[cfg(feature = "nsh")]
-            mihomo_client::ensure_telemetry_collectors(&settings);
+            {
+                #[cfg(target_os = "macos")]
+                if !crate::cli::is_cli_mode() {
+                    mihomo_client::ensure_telemetry_collectors(&settings);
+                }
+                #[cfg(not(target_os = "macos"))]
+                mihomo_client::ensure_telemetry_collectors(&settings);
+            }
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/core/start" => {
@@ -667,7 +674,14 @@ fn dispatch_inner(route: &str, body: &str) -> Result<String, String> {
             }
             log_store::enforce_limits(updated.log_max_entries, updated.log_max_disk_mb);
             #[cfg(feature = "nsh")]
-            mihomo_client::ensure_telemetry_collectors(&updated);
+            {
+                #[cfg(target_os = "macos")]
+                if !crate::cli::is_cli_mode() {
+                    mihomo_client::ensure_telemetry_collectors(&updated);
+                }
+                #[cfg(not(target_os = "macos"))]
+                mihomo_client::ensure_telemetry_collectors(&updated);
+            }
             serde_json::to_value(&updated).map_err(|e| e.to_string())?
         }
 

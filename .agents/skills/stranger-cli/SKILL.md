@@ -13,7 +13,9 @@ description: Use when reading or modifying Stranger (mihomo) proxy settings, pro
    - Remote subscription profiles are overwritten on subscription refresh.
    - To add a routing rule, use `stranger rule add "DOMAIN-SUFFIX,example.com,DIRECT"`.
    - For structured DNS / rule / group patches, create or update an Override with `stranger override create` / `stranger override write`.
-2. **Validate before writing**:
+2. **Validate before writing (and prefer stdin / `--yaml` under App Sandbox)**:
+   - `stranger` runs directly through the signed `Stranger.app` executable (via symlink), so it inherits macOS App Group access cleanly without Gatekeeper or TCC prompts.
+   - Because `Stranger.app` is App Sandboxed, pass YAML content via stdin (`--file -`, e.g. `cat patch.yaml | stranger override create "My Patch" --file -`) or `--yaml '...'` rather than external filesystem paths.
    - Use `--dry-run` on `settings set`, `profile write`, `override create`, `override write`, or `rule add` to validate YAML and preview merged counts before persisting.
    - Use `stranger profile preview --summary-only` to verify the merged `runtime.yaml`.
 3. **Keep outputs bounded**:

@@ -33,9 +33,10 @@ unsafe extern "C" {
     fn stranger_apple_open_path(path: *const c_char) -> c_int;
     fn stranger_apple_scan_qr(out_buf: *mut c_char, out_len: c_int) -> c_int;
     #[cfg(target_os = "macos")]
-    fn stranger_apple_pick_and_write_cli(
-        src_bytes: *const u8,
-        src_len: c_int,
+    fn stranger_apple_app_executable_path(out_buf: *mut c_char, out_len: c_int) -> c_int;
+    #[cfg(target_os = "macos")]
+    fn stranger_apple_pick_and_link_cli(
+        target_exec: *const c_char,
         default_dir: *const c_char,
         prompt: *const c_char,
         button_title: *const c_char,
@@ -45,10 +46,9 @@ unsafe extern "C" {
         err_len: c_int,
     ) -> c_int;
     #[cfg(target_os = "macos")]
-    fn stranger_apple_write_cli_with_bookmark(
+    fn stranger_apple_link_cli_with_bookmark(
         bookmark_b64: *const c_char,
-        src_bytes: *const u8,
-        src_len: c_int,
+        target_exec: *const c_char,
         err_buf: *mut c_char,
         err_len: c_int,
     ) -> c_int;
@@ -56,12 +56,13 @@ unsafe extern "C" {
     fn stranger_apple_check_cli_with_bookmark(
         bookmark_b64: *const c_char,
         install_path: *const c_char,
-        out_sha_buf: *mut c_char,
-        out_sha_len: c_int,
+        out_target_buf: *mut c_char,
+        out_target_len: c_int,
     ) -> c_int;
     #[cfg(target_os = "macos")]
     fn stranger_apple_uninstall_cli_with_bookmark(
         bookmark_b64: *const c_char,
+        expected_target: *const c_char,
         expected_sha: *const c_char,
         install_path: *const c_char,
         dir_path: *const c_char,
@@ -214,21 +215,36 @@ pub fn scan_qr_code() -> Result<String, String> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn pick_and_write_cli(
-    bytes: &[u8],
+pub fn app_executable_path() -> Option<String> {
+    let mut buf = [0u8; 2048];
+    let rc = unsafe {
+        stranger_apple_app_executable_path(buf.as_mut_ptr() as *mut c_char, buf.len() as c_int)
+    };
+    if rc <= 0 {
+        return None;
+    }
+    let s = unsafe { CStr::from_ptr(buf.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+
+#[cfg(target_os = "macos")]
+pub fn pick_and_link_cli(
+    target_exec: &str,
     default_dir: &str,
     prompt: &str,
     button_title: &str,
-) -> Result<(String, String, String), String> {
+) -> Result<(String, String, String, String), String> {
+    let c_target = CString::new(target_exec).map_err(|e| e.to_string())?;
     let c_dir = CString::new(default_dir).map_err(|e| e.to_string())?;
     let c_prompt = CString::new(prompt).map_err(|e| e.to_string())?;
     let c_button = CString::new(button_title).map_err(|e| e.to_string())?;
     let mut out_json = vec![0u8; 64 * 1024];
     let mut err_buf = [0u8; 1024];
     let rc = unsafe {
-        stranger_apple_pick_and_write_cli(
-            bytes.as_ptr(),
-            bytes.len() as c_int,
+        stranger_apple_pick_and_link_cli(
+            c_target.as_ptr(),
             c_dir.as_ptr(),
             c_prompt.as_ptr(),
             c_button.as_ptr(),
@@ -262,23 +278,28 @@ pub fn pick_and_write_cli(
         .and_then(|x| x.as_str())
         .unwrap_or_default()
         .to_string();
+    let target_path = v
+        .get("targetPath")
+        .and_then(|x| x.as_str())
+        .unwrap_or_default()
+        .to_string();
     let bookmark = v
         .get("bookmarkBase64")
         .and_then(|x| x.as_str())
         .unwrap_or_default()
         .to_string();
-    Ok((dir_path, install_path, bookmark))
+    Ok((dir_path, install_path, target_path, bookmark))
 }
 
 #[cfg(target_os = "macos")]
-pub fn write_cli_with_bookmark(bookmark_b64: &str, bytes: &[u8]) -> Result<(), String> {
+pub fn link_cli_with_bookmark(bookmark_b64: &str, target_exec: &str) -> Result<(), String> {
     let c_bm = CString::new(bookmark_b64).map_err(|e| e.to_string())?;
+    let c_target = CString::new(target_exec).map_err(|e| e.to_string())?;
     let mut err_buf = [0u8; 1024];
     let rc = unsafe {
-        stranger_apple_write_cli_with_bookmark(
+        stranger_apple_link_cli_with_bookmark(
             c_bm.as_ptr(),
-            bytes.as_ptr(),
-            bytes.len() as c_int,
+            c_target.as_ptr(),
             err_buf.as_mut_ptr() as *mut c_char,
             err_buf.len() as c_int,
         )
@@ -288,7 +309,7 @@ pub fn write_cli_with_bookmark(bookmark_b64: &str, bytes: &[u8]) -> Result<(), S
             .to_string_lossy()
             .to_string();
         return Err(if msg.is_empty() {
-            format!("更新 CLI 失败 (code={rc})")
+            format!("更新 CLI 链接失败 (code={rc})")
         } else {
             msg
         });
@@ -296,41 +317,54 @@ pub fn write_cli_with_bookmark(bookmark_b64: &str, bytes: &[u8]) -> Result<(), S
     Ok(())
 }
 
-/// Returns `None` if confirmed missing, `Some(Some(sha))` if present with hash,
-/// `Some(None)` if unable to read (e.g. sandboxed without bookmark) so receipt is preserved.
 #[cfg(target_os = "macos")]
-pub fn check_cli_with_bookmark(bookmark_b64: &str, install_path: &str) -> Option<Option<String>> {
-    let c_bm = CString::new(bookmark_b64).ok()?;
-    let c_path = CString::new(install_path).ok()?;
-    let mut sha_buf = [0u8; 128];
+pub enum CliProbeResult {
+    Missing,
+    Symlink(String),
+    LegacyBinary,
+    Unknown,
+}
+
+#[cfg(target_os = "macos")]
+pub fn check_cli_with_bookmark(bookmark_b64: &str, install_path: &str) -> CliProbeResult {
+    let Ok(c_bm) = CString::new(bookmark_b64) else {
+        return CliProbeResult::Unknown;
+    };
+    let Ok(c_path) = CString::new(install_path) else {
+        return CliProbeResult::Unknown;
+    };
+    let mut target_buf = [0u8; 2048];
     let rc = unsafe {
         stranger_apple_check_cli_with_bookmark(
             c_bm.as_ptr(),
             c_path.as_ptr(),
-            sha_buf.as_mut_ptr() as *mut c_char,
-            sha_buf.len() as c_int,
+            target_buf.as_mut_ptr() as *mut c_char,
+            target_buf.len() as c_int,
         )
     };
-    if rc == 0 {
-        None
-    } else if rc > 0 {
-        let sha = unsafe { CStr::from_ptr(sha_buf.as_ptr() as *const c_char) }
-            .to_string_lossy()
-            .to_string();
-        Some(if sha.is_empty() { None } else { Some(sha) })
-    } else {
-        Some(None)
+    match rc {
+        0 => CliProbeResult::Missing,
+        1 => {
+            let dest = unsafe { CStr::from_ptr(target_buf.as_ptr() as *const c_char) }
+                .to_string_lossy()
+                .to_string();
+            CliProbeResult::Symlink(dest)
+        }
+        2 => CliProbeResult::LegacyBinary,
+        _ => CliProbeResult::Unknown,
     }
 }
 
 #[cfg(target_os = "macos")]
 pub fn uninstall_cli_with_bookmark(
     bookmark_b64: &str,
+    expected_target: &str,
     expected_sha: &str,
     install_path: &str,
     dir_path: &str,
 ) -> Result<(), String> {
     let c_bm = CString::new(bookmark_b64).map_err(|e| e.to_string())?;
+    let c_target = CString::new(expected_target).map_err(|e| e.to_string())?;
     let c_sha = CString::new(expected_sha).map_err(|e| e.to_string())?;
     let c_path = CString::new(install_path).map_err(|e| e.to_string())?;
     let c_dir = CString::new(dir_path).map_err(|e| e.to_string())?;
@@ -338,6 +372,7 @@ pub fn uninstall_cli_with_bookmark(
     let rc = unsafe {
         stranger_apple_uninstall_cli_with_bookmark(
             c_bm.as_ptr(),
+            c_target.as_ptr(),
             c_sha.as_ptr(),
             c_path.as_ptr(),
             c_dir.as_ptr(),

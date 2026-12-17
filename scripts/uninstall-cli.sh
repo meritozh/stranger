@@ -13,14 +13,26 @@ else
 fi
 
 REMOVED=0
-for bin in "${CANDIDATES[@]}"; do
-  if [ -f "$bin" ]; then
-    if grep -q "STRANGER_CLI_BINARY_V1" "$bin" 2>/dev/null; then
-      rm -f "$bin"
-      echo "✓ Removed ${bin}"
+for entry in "${CANDIDATES[@]}"; do
+  if [ -L "$entry" ]; then
+    DEST="$(readlink "$entry" || true)"
+    case "$DEST" in
+      */Contents/MacOS/Stranger|*/stranger-macos-host)
+        rm -f "$entry"
+        echo "✓ Removed symlink ${entry} -> ${DEST}"
+        REMOVED=1
+        ;;
+      *)
+        echo "Skipped symlink ${entry} -> ${DEST} (not owned by Stranger)"
+        ;;
+    esac
+  elif [ -f "$entry" ]; then
+    if grep -q "STRANGER_CLI_BINARY_V1" "$entry" 2>/dev/null; then
+      rm -f "$entry"
+      echo "✓ Removed legacy binary ${entry}"
       REMOVED=1
     else
-      echo "Skipped ${bin} (not a Stranger CLI binary)"
+      echo "Skipped ${entry} (not a Stranger CLI binary)"
     fi
   fi
 done
@@ -34,7 +46,7 @@ for data_dir in \
 done
 
 if [ "$REMOVED" = "0" ]; then
-  echo "No installed stranger CLI binary found; cleaned receipt files."
+  echo "No installed stranger CLI found; cleaned receipt files."
 else
   echo "✓ Uninstalled stranger CLI with zero residue."
 fi

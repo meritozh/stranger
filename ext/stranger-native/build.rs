@@ -24,28 +24,12 @@ fn read_nsh_app_version(manifest_dir: &Path) -> String {
 }
 
 fn main() {
-    println!("cargo:rustc-check-cfg=cfg(stranger_cli_embedded)");
-
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".into()));
     let app_version = read_nsh_app_version(&manifest_dir);
     println!("cargo:rustc-env=STRANGER_APP_VERSION={app_version}");
 
     let nsh_enabled = env::var("CARGO_FEATURE_NSH").is_ok();
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
-
-    // Embed prebuilt macOS CLI binary into the NSH macOS app when present.
-    if nsh_enabled && target_os == "macos" {
-        let cli_bin = manifest_dir.join("../../apple/build/macos/stranger-cli");
-        println!("cargo:rerun-if-changed={}", cli_bin.display());
-        if let Ok(meta) = fs::metadata(&cli_bin) {
-            if meta.is_file() && meta.len() > 0 {
-                if let Ok(abs) = cli_bin.canonicalize() {
-                    println!("cargo:rustc-cfg=stranger_cli_embedded");
-                    println!("cargo:rustc-env=STRANGER_CLI_BIN_PATH={}", abs.display());
-                }
-            }
-        }
-    }
 
     if !nsh_enabled || (target_os != "macos" && target_os != "ios") {
         return;

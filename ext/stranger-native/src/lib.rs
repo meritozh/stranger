@@ -1,9 +1,11 @@
 //! Unified native Rust runtime module for Stranger (macOS Apple Silicon + iOS)
-//! and shared core library for the standalone `stranger` CLI binary.
+//! and built-in `stranger` CLI entrypoint when launched via symlink or `--cli`.
 
 pub mod api;
 #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
 pub mod apple_runtime;
+#[cfg(target_os = "macos")]
+pub mod cli;
 pub mod cli_install;
 pub mod config_merge;
 pub mod lan_sync;
@@ -20,9 +22,15 @@ pub mod traffic_stats;
 use nsh_core::prelude::*;
 
 /// Exports StrangerCore to TSX (`import { StrangerCore } from "stranger-native"`).
+/// On macOS, when the signed `Stranger.app/Contents/MacOS/Stranger` executable is invoked
+/// via the lowercase `stranger` symlink (or `--cli`), runs the CLI immediately before AppKit starts.
 #[cfg(feature = "nsh")]
 #[native_module("stranger-native")]
 fn native(registry: &mut Registry) {
+    #[cfg(target_os = "macos")]
+    if cli::is_cli_invocation() {
+        std::process::exit(cli::run_from_env());
+    }
     registry.module::<StrangerCore>();
 }
 

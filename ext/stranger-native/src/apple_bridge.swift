@@ -462,7 +462,7 @@ public func stranger_apple_scan_qr(
     #endif
 }
 
-// MARK: - macOS One-Click CLI Install / Check / Uninstall (Zero Residue)
+// MARK: - macOS One-Click CLI Symlink Install / Check / Uninstall (Zero Residue)
 
 #if os(macOS)
 private let strangerCliBinaryName = "stranger"
@@ -473,20 +473,56 @@ private func sha256Hex(_ data: Data) -> String {
     return digest.map { String(format: "%02x", $0) }.joined()
 }
 
-private func writeCliAtomically(bytes: Data, into dirURL: URL) throws -> URL {
-    let fm = FileManager.default
-    let targetURL = dirURL.appendingPathComponent(strangerCliBinaryName)
-    let tmpURL = dirURL.appendingPathComponent(".\(strangerCliBinaryName).tmp.\(ProcessInfo.processInfo.processIdentifier).\(Int(Date().timeIntervalSince1970 * 1000))")
-
-    try bytes.write(to: tmpURL, options: [.atomic])
-    try fm.setAttributes([.posixPermissions: NSNumber(value: Int16(0o755))], ofItemAtPath: tmpURL.path)
-
-    if fm.fileExists(atPath: targetURL.path) {
-        _ = try fm.replaceItemAt(targetURL, withItemAt: tmpURL, backupItemName: nil, options: [])
-    } else {
-        try fm.moveItem(at: tmpURL, to: targetURL)
+private func currentAppExecutablePath() -> String {
+    if let exec = Bundle.main.executablePath, !exec.isEmpty {
+        return URL(fileURLWithPath: exec).standardizedFileURL.path
     }
-    return targetURL
+    return ""
+}
+
+private func isOwnedCliEntry(at linkURL: URL, expectedTarget: String, expectedSha: String) -> Bool {
+    let fm = FileManager.default
+    guard let attrs = try? fm.attributesOfItem(atPath: linkURL.path),
+          let fileType = attrs[.type] as? FileAttributeType else {
+        return false
+    }
+    if fileType == .typeSymbolicLink {
+        guard let dest = try? fm.destinationOfSymbolicLink(atPath: linkURL.path) else {
+            return false
+        }
+        if !expectedTarget.isEmpty && dest == expectedTarget {
+            return true
+        }
+        return dest.hasSuffix("/Contents/MacOS/Stranger") || dest.hasSuffix("/stranger-macos-host")
+    }
+    // Legacy copied binary migration support
+    if let data = try? Data(contentsOf: linkURL) {
+        if !expectedSha.isEmpty && sha256Hex(data).lowercased() == expectedSha.lowercased() {
+            return true
+        }
+        return data.range(of: strangerCliMarker) != nil
+    }
+    return false
+}
+
+private func installSymlinkAtomically(targetExecutable: String, into dirURL: URL) throws -> URL {
+    let fm = FileManager.default
+    let linkURL = dirURL.appendingPathComponent(strangerCliBinaryName)
+
+    // Use attributesOfItem (lstat) so broken symlinks are also detected.
+    if (try? fm.attributesOfItem(atPath: linkURL.path)) != nil {
+        if !isOwnedCliEntry(at: linkURL, expectedTarget: targetExecutable, expectedSha: "") {
+            throw NSError(
+                domain: "io.augite.stranger.cli",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "目标路径 \(linkURL.path) 已存在非 Stranger 创建的文件，已中止覆盖"]
+            )
+        }
+        try fm.removeItem(at: linkURL)
+    }
+
+    try fm.createSymbolicLink(atPath: linkURL.path, withDestinationPath: targetExecutable)
+    return linkURL
 }
 
 private func createBookmarkBase64(for dirURL: URL) -> String {
@@ -530,22 +566,27 @@ private func resolveBookmarkedDir(_ bookmarkB64: String) -> URL? {
     }
     return nil
 }
-
-private func verifyOwnedCliBinary(at targetURL: URL, expectedSha: String) -> Bool {
-    guard let data = try? Data(contentsOf: targetURL) else {
-        return false
-    }
-    if !expectedSha.isEmpty && sha256Hex(data).lowercased() == expectedSha.lowercased() {
-        return true
-    }
-    return data.range(of: strangerCliMarker) != nil
-}
 #endif
 
-@_cdecl("stranger_apple_pick_and_write_cli")
-public func stranger_apple_pick_and_write_cli(
-    _ srcBytes: UnsafePointer<UInt8>?,
-    _ srcLen: Int32,
+@_cdecl("stranger_apple_app_executable_path")
+public func stranger_apple_app_executable_path(
+    _ outBuf: UnsafeMutablePointer<CChar>?,
+    _ outLen: Int32
+) -> Int32 {
+    #if os(macOS)
+    let path = currentAppExecutablePath()
+    if path.isEmpty {
+        return -1
+    }
+    return writeCString(path, to: outBuf, capacity: outLen)
+    #else
+    return -1
+    #endif
+}
+
+@_cdecl("stranger_apple_pick_and_link_cli")
+public func stranger_apple_pick_and_link_cli(
+    _ targetExecPtr: UnsafePointer<CChar>?,
     _ defaultDirPtr: UnsafePointer<CChar>?,
     _ promptPtr: UnsafePointer<CChar>?,
     _ buttonTitlePtr: UnsafePointer<CChar>?,
@@ -555,13 +596,13 @@ public func stranger_apple_pick_and_write_cli(
     _ errLen: Int32
 ) -> Int32 {
     #if os(macOS)
-    guard let srcBytes = srcBytes, srcLen > 0 else {
-        _ = writeCString("CLI 二进制内容为空", to: errBuf, capacity: errLen)
+    let targetExec = targetExecPtr.map { String(cString: $0) } ?? currentAppExecutablePath()
+    guard !targetExec.isEmpty else {
+        _ = writeCString("无法定位 Stranger 应用可执行文件路径", to: errBuf, capacity: errLen)
         return -1
     }
-    let payload = Data(bytes: srcBytes, count: Int(srcLen))
     let defaultDir = defaultDirPtr.map { String(cString: $0) } ?? "/opt/homebrew/bin"
-    let promptText = promptPtr.map { String(cString: $0) } ?? "请选择安装 stranger CLI 的目录"
+    let promptText = promptPtr.map { String(cString: $0) } ?? "请选择安装 stranger CLI 链接的目录"
     let buttonText = buttonTitlePtr.map { String(cString: $0) } ?? "安装到此目录"
 
     let sem = DispatchSemaphore(value: 0)
@@ -611,11 +652,12 @@ public func stranger_apple_pick_and_write_cli(
         }
 
         do {
-            let targetURL = try writeCliAtomically(bytes: payload, into: dirURL)
+            let linkURL = try installSymlinkAtomically(targetExecutable: targetExec, into: dirURL)
             let bookmarkB64 = createBookmarkBase64(for: dirURL)
             let obj: [String: String] = [
                 "dirPath": dirURL.path,
-                "installPath": targetURL.path,
+                "installPath": linkURL.path,
+                "targetPath": targetExec,
                 "bookmarkBase64": bookmarkB64,
             ]
             if let encoded = try? JSONSerialization.data(withJSONObject: obj),
@@ -627,7 +669,7 @@ public func stranger_apple_pick_and_write_cli(
                 rc = -3
             }
         } catch {
-            errOut = "写入 \(dirURL.path)/\(strangerCliBinaryName) 失败: \(error.localizedDescription)（如目录需要管理员权限，建议改选 /opt/homebrew/bin 或 ~/.local/bin）"
+            errOut = "创建链接 \(dirURL.path)/\(strangerCliBinaryName) 失败: \(error.localizedDescription)（如目录需要管理员权限，建议改选 /opt/homebrew/bin 或 ~/.local/bin）"
             rc = -4
         }
         sem.signal()
@@ -645,17 +687,21 @@ public func stranger_apple_pick_and_write_cli(
     #endif
 }
 
-@_cdecl("stranger_apple_write_cli_with_bookmark")
-public func stranger_apple_write_cli_with_bookmark(
+@_cdecl("stranger_apple_link_cli_with_bookmark")
+public func stranger_apple_link_cli_with_bookmark(
     _ bookmarkPtr: UnsafePointer<CChar>?,
-    _ srcBytes: UnsafePointer<UInt8>?,
-    _ srcLen: Int32,
+    _ targetExecPtr: UnsafePointer<CChar>?,
     _ errBuf: UnsafeMutablePointer<CChar>?,
     _ errLen: Int32
 ) -> Int32 {
     #if os(macOS)
-    guard let bookmarkPtr = bookmarkPtr, let srcBytes = srcBytes, srcLen > 0 else {
+    guard let bookmarkPtr = bookmarkPtr else {
         _ = writeCString("参数无效", to: errBuf, capacity: errLen)
+        return -1
+    }
+    let targetExec = targetExecPtr.map { String(cString: $0) } ?? currentAppExecutablePath()
+    guard !targetExec.isEmpty else {
+        _ = writeCString("无法定位应用可执行文件", to: errBuf, capacity: errLen)
         return -1
     }
     let b64 = String(cString: bookmarkPtr)
@@ -663,7 +709,6 @@ public func stranger_apple_write_cli_with_bookmark(
         _ = writeCString("目录授权已失效", to: errBuf, capacity: errLen)
         return -2
     }
-    let payload = Data(bytes: srcBytes, count: Int(srcLen))
     let accessed = dirURL.startAccessingSecurityScopedResource()
     defer {
         if accessed {
@@ -671,10 +716,10 @@ public func stranger_apple_write_cli_with_bookmark(
         }
     }
     do {
-        _ = try writeCliAtomically(bytes: payload, into: dirURL)
+        _ = try installSymlinkAtomically(targetExecutable: targetExec, into: dirURL)
         return 0
     } catch {
-        _ = writeCString("更新 CLI 失败: \(error.localizedDescription)", to: errBuf, capacity: errLen)
+        _ = writeCString("更新 CLI 链接失败: \(error.localizedDescription)", to: errBuf, capacity: errLen)
         return -3
     }
     #else
@@ -682,17 +727,36 @@ public func stranger_apple_write_cli_with_bookmark(
     #endif
 }
 
-/// Returns: 1 = exists (writes sha256 to outShaBuf), 0 = confirmed missing, -1 = cannot determine (e.g. bookmark stale)
+/// Returns:
+/// - `1`: symlink exists (writes symlink destination to `outTargetBuf`)
+/// - `2`: legacy regular file exists (caller should offer one-click update to symlink)
+/// - `0`: confirmed missing
+/// - `-1`: cannot determine (e.g. sandboxed without bookmark)
 @_cdecl("stranger_apple_check_cli_with_bookmark")
 public func stranger_apple_check_cli_with_bookmark(
     _ bookmarkPtr: UnsafePointer<CChar>?,
     _ installPathPtr: UnsafePointer<CChar>?,
-    _ outShaBuf: UnsafeMutablePointer<CChar>?,
-    _ outShaLen: Int32
+    _ outTargetBuf: UnsafeMutablePointer<CChar>?,
+    _ outTargetLen: Int32
 ) -> Int32 {
     #if os(macOS)
     let b64 = bookmarkPtr.map { String(cString: $0) } ?? ""
     let fallbackPath = installPathPtr.map { String(cString: $0) } ?? ""
+
+    let inspect: (URL) -> Int32 = { linkURL in
+        let fm = FileManager.default
+        guard let attrs = try? fm.attributesOfItem(atPath: linkURL.path),
+              let fileType = attrs[.type] as? FileAttributeType else {
+            return 0
+        }
+        if fileType == .typeSymbolicLink {
+            if let dest = try? fm.destinationOfSymbolicLink(atPath: linkURL.path) {
+                _ = writeCString(dest, to: outTargetBuf, capacity: outTargetLen)
+            }
+            return 1
+        }
+        return 2
+    }
 
     if let dirURL = resolveBookmarkedDir(b64) {
         let accessed = dirURL.startAccessingSecurityScopedResource()
@@ -701,25 +765,14 @@ public func stranger_apple_check_cli_with_bookmark(
                 dirURL.stopAccessingSecurityScopedResource()
             }
         }
-        let targetURL = dirURL.appendingPathComponent(strangerCliBinaryName)
-        if !FileManager.default.fileExists(atPath: targetURL.path) {
-            return 0
-        }
-        if let data = try? Data(contentsOf: targetURL) {
-            _ = writeCString(sha256Hex(data), to: outShaBuf, capacity: outShaLen)
-        }
-        return 1
+        return inspect(dirURL.appendingPathComponent(strangerCliBinaryName))
     }
 
     if !fallbackPath.isEmpty {
-        let targetURL = URL(fileURLWithPath: fallbackPath)
-        if FileManager.default.fileExists(atPath: targetURL.path) {
-            if let data = try? Data(contentsOf: targetURL) {
-                _ = writeCString(sha256Hex(data), to: outShaBuf, capacity: outShaLen)
-            }
-            return 1
+        let rc = inspect(URL(fileURLWithPath: fallbackPath))
+        if rc != 0 {
+            return rc
         }
-        // Inside App Sandbox without bookmark we might not see the file; return -1 so caller keeps receipt.
         let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
         return isSandboxed ? -1 : 0
     }
@@ -732,6 +785,7 @@ public func stranger_apple_check_cli_with_bookmark(
 @_cdecl("stranger_apple_uninstall_cli_with_bookmark")
 public func stranger_apple_uninstall_cli_with_bookmark(
     _ bookmarkPtr: UnsafePointer<CChar>?,
+    _ expectedTargetPtr: UnsafePointer<CChar>?,
     _ expectedShaPtr: UnsafePointer<CChar>?,
     _ installPathPtr: UnsafePointer<CChar>?,
     _ dirPathPtr: UnsafePointer<CChar>?,
@@ -740,6 +794,7 @@ public func stranger_apple_uninstall_cli_with_bookmark(
 ) -> Int32 {
     #if os(macOS)
     let b64 = bookmarkPtr.map { String(cString: $0) } ?? ""
+    let expectedTarget = expectedTargetPtr.map { String(cString: $0) } ?? ""
     let expectedSha = expectedShaPtr.map { String(cString: $0) } ?? ""
     let installPath = installPathPtr.map { String(cString: $0) } ?? ""
     let dirPath = dirPathPtr.map { String(cString: $0) } ?? ""
@@ -751,18 +806,19 @@ public func stranger_apple_uninstall_cli_with_bookmark(
                 dirURL.stopAccessingSecurityScopedResource()
             }
         }
-        let targetURL = dirURL.appendingPathComponent(strangerCliBinaryName)
-        guard FileManager.default.fileExists(atPath: targetURL.path) else {
+        let fm = FileManager.default
+        let linkURL = dirURL.appendingPathComponent(strangerCliBinaryName)
+        guard (try? fm.attributesOfItem(atPath: linkURL.path)) != nil else {
             return (0, "")
         }
-        guard verifyOwnedCliBinary(at: targetURL, expectedSha: expectedSha) else {
-            return (-4, "目标文件 \(targetURL.path) 不是由 Stranger 安装的 CLI，已中止删除以防误删")
+        guard isOwnedCliEntry(at: linkURL, expectedTarget: expectedTarget, expectedSha: expectedSha) else {
+            return (-4, "目标路径 \(linkURL.path) 不是由 Stranger 安装的 CLI，已中止删除以防误删")
         }
         do {
-            try FileManager.default.removeItem(at: targetURL)
+            try fm.removeItem(at: linkURL)
             return (0, "")
         } catch {
-            return (-5, "删除 \(targetURL.path) 失败: \(error.localizedDescription)")
+            return (-5, "删除 \(linkURL.path) 失败: \(error.localizedDescription)")
         }
     }
 
