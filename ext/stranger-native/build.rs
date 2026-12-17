@@ -23,9 +23,22 @@ fn read_nsh_app_version(manifest_dir: &Path) -> String {
     env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.0.0".to_string())
 }
 
-fn main() {
+fn crate_source_dir() -> PathBuf {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| ".".into()));
-    let app_version = read_nsh_app_version(&manifest_dir);
+    let marker = manifest_dir.join("nsh-source-dir");
+    if let Ok(raw) = fs::read_to_string(&marker) {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            println!("cargo:rerun-if-changed={}", marker.display());
+            return PathBuf::from(trimmed);
+        }
+    }
+    manifest_dir
+}
+
+fn main() {
+    let source_dir = crate_source_dir();
+    let app_version = read_nsh_app_version(&source_dir);
     println!("cargo:rustc-env=STRANGER_APP_VERSION={app_version}");
 
     let nsh_enabled = env::var("CARGO_FEATURE_NSH").is_ok();
@@ -35,7 +48,8 @@ fn main() {
         return;
     }
 
-    println!("cargo:rerun-if-changed=src/apple_bridge.swift");
+    let swift_bridge = source_dir.join("src/apple_bridge.swift");
+    println!("cargo:rerun-if-changed={}", swift_bridge.display());
 
     let target = env::var("TARGET").unwrap_or_default();
     let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_else(|_| "aarch64".into());
@@ -65,7 +79,7 @@ fn main() {
             "-O",
             "-module-name",
             "StrangerAppleBridge",
-            "src/apple_bridge.swift",
+            swift_bridge.to_str().expect("valid utf8 swift bridge path"),
             "-o",
             lib_path.to_str().expect("valid utf8 lib path"),
         ])
@@ -73,7 +87,10 @@ fn main() {
         .expect("failed to invoke xcrun swiftc");
 
     if !status.success() {
-        panic!("swiftc failed building src/apple_bridge.swift for {swift_target}");
+        panic!(
+            "swiftc failed building {} for {swift_target}",
+            swift_bridge.display()
+        );
     }
 
     println!("cargo:rustc-link-search=native={}", out_dir.display());
