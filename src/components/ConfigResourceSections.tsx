@@ -128,9 +128,9 @@ export function ConfigWorkspace(props: {
             />
           }
         >
-          <View class="border-t border-border">
+          <Card class="p-0 overflow-hidden">
             <Each of={profiles()} key={(p) => p.id}>
-              {(p) => {
+              {(p, idx) => {
                 const active = () => props.ctrl.isActiveProfile(p().id);
                 const sub = () => p().subscriptionInfo;
                 const pct = () => {
@@ -143,104 +143,105 @@ export function ConfigWorkspace(props: {
                 };
 
                 return (
-                  <View
-                    class={`py-3.5 px-1 gap-3 border-b border-border ${
-                      active() ? "bg-primary/5" : ""
-                    }`}
-                  >
-                    <View class="gap-1">
-                      <View class="flex-row items-center gap-2 flex-wrap">
-                        <Text class="text-[15px] font-semibold text-foreground">
-                          {p().name}
-                        </Text>
-                        <If when={active()}>
+                  <View>
+                    <If when={idx() > 0}>
+                      <Divider />
+                    </If>
+                    <View class={`p-4 gap-3 ${active() ? "bg-primary/5" : ""}`}>
+                      <View class="gap-1">
+                        <View class="flex-row items-center gap-2 flex-wrap">
+                          <Text class="text-[15px] font-semibold text-foreground">
+                            {p().name}
+                          </Text>
+                          <If when={active()}>
+                            <StatusPill
+                              label={t("profiles.activeBadge")}
+                              tone="success"
+                            />
+                          </If>
                           <StatusPill
-                            label={t("profiles.activeBadge")}
-                            tone="success"
+                            label={
+                              p().kind === "remote"
+                                ? t("profiles.kindRemote")
+                                : t("profiles.kindLocal")
+                            }
+                            tone="neutral"
+                          />
+                          <If when={p().kind === "remote" && (p().updateIntervalHours ?? 0) > 0}>
+                            <StatusPill
+                              label={t("profiles.subMetaAuto", {
+                                hours: p().updateIntervalHours ?? 0,
+                              })}
+                              tone="primary"
+                            />
+                          </If>
+                        </View>
+                        <Text class="text-xs text-muted-foreground">
+                          {t("profiles.metaSummary", {
+                            nodes: p().nodeCount,
+                            groups: p().groupCount,
+                            rules: p().ruleCount,
+                            time: formatTimeAgo(p().updatedAt),
+                          })}
+                        </Text>
+                        <If when={p().url}>
+                          <Text class="line-clamp-1 text-[11px] text-muted-foreground">
+                            {p().url}
+                          </Text>
+                        </If>
+                      </View>
+
+                      <If when={sub()}>
+                        {(info) => <SubscriptionUsageBar info={info()} pct={pct()} />}
+                      </If>
+
+                      <View class="flex-row items-center gap-2 flex-wrap">
+                        <If when={!active()}>
+                          <ActionButton
+                            label={t("profiles.useProfile")}
+                            variant="primary"
+                            size="sm"
+                            busy={props.ctrl.busy() === `act:${p().id}`}
+                            onPress={() => void props.ctrl.handleActivateProfile(p().id)}
                           />
                         </If>
-                        <StatusPill
-                          label={
-                            p().kind === "remote"
-                              ? t("profiles.kindRemote")
-                              : t("profiles.kindLocal")
+                        <If when={p().kind === "remote"}>
+                          <ActionButton
+                            label={t("profiles.updateSub")}
+                            icon="refresh"
+                            size="sm"
+                            busy={props.ctrl.busy() === `upd:${p().id}`}
+                            onPress={() => void props.ctrl.handleUpdateProfile(p().id)}
+                          />
+                          <ActionButton
+                            label={t("profiles.editSubOptions")}
+                            icon="settings"
+                            size="sm"
+                            onPress={() => props.ctrl.openSubOptionsModal(p())}
+                          />
+                        </If>
+                        <ActionButton
+                          label={t("common.editYaml")}
+                          size="sm"
+                          onPress={() =>
+                            void props.ctrl.openEditor("profile", p().id, p().name)
                           }
-                          tone="neutral"
                         />
-                        <If when={p().kind === "remote" && (p().updateIntervalHours ?? 0) > 0}>
-                          <StatusPill
-                            label={t("profiles.subMetaAuto", {
-                              hours: p().updateIntervalHours ?? 0,
-                            })}
-                            tone="primary"
+                        <If when={profiles().length > 1}>
+                          <ActionButton
+                            label={t("common.delete")}
+                            variant="danger"
+                            size="sm"
+                            onPress={() => void props.ctrl.handleDeleteProfile(p().id)}
                           />
                         </If>
                       </View>
-                      <Text class="text-xs text-muted-foreground">
-                        {t("profiles.metaSummary", {
-                          nodes: p().nodeCount,
-                          groups: p().groupCount,
-                          rules: p().ruleCount,
-                          time: formatTimeAgo(p().updatedAt),
-                        })}
-                      </Text>
-                      <If when={p().url}>
-                        <Text class="line-clamp-1 text-[11px] text-muted-foreground">
-                          {p().url}
-                        </Text>
-                      </If>
-                    </View>
-
-                    <If when={sub()}>
-                      {(info) => <SubscriptionUsageBar info={info()} pct={pct()} />}
-                    </If>
-
-                    <View class="flex-row items-center gap-2 flex-wrap">
-                      <If when={!active()}>
-                        <ActionButton
-                          label={t("profiles.useProfile")}
-                          variant="primary"
-                          size="sm"
-                          busy={props.ctrl.busy() === `act:${p().id}`}
-                          onPress={() => void props.ctrl.handleActivateProfile(p().id)}
-                        />
-                      </If>
-                      <If when={p().kind === "remote"}>
-                        <ActionButton
-                          label={t("profiles.updateSub")}
-                          icon="refresh"
-                          size="sm"
-                          busy={props.ctrl.busy() === `upd:${p().id}`}
-                          onPress={() => void props.ctrl.handleUpdateProfile(p().id)}
-                        />
-                        <ActionButton
-                          label={t("profiles.editSubOptions")}
-                          icon="settings"
-                          size="sm"
-                          onPress={() => props.ctrl.openSubOptionsModal(p())}
-                        />
-                      </If>
-                      <ActionButton
-                        label={t("common.editYaml")}
-                        size="sm"
-                        onPress={() =>
-                          void props.ctrl.openEditor("profile", p().id, p().name)
-                        }
-                      />
-                      <If when={profiles().length > 1}>
-                        <ActionButton
-                          label={t("common.delete")}
-                          variant="danger"
-                          size="sm"
-                          onPress={() => void props.ctrl.handleDeleteProfile(p().id)}
-                        />
-                      </If>
                     </View>
                   </View>
                 );
               }}
             </Each>
-          </View>
+          </Card>
         </If>
       </If>
 
