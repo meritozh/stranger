@@ -2,7 +2,7 @@
   "name": "Stranger",
   "id": "io.augite.stranger",
   "version": "1.0.0",
-  "build": 1,
+  "build": 2,
   "updater": {
     "github": "meritozh/stranger"
   },
