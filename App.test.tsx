@@ -632,4 +632,311 @@ describe("Stranger App", () => {
     expect(dText.height).toBeGreaterThan(40);
     expect(dPill.height).toBeGreaterThanOrEqual(dText.height);
   });
+
+  test("proxy node grid enforces equal width and height across heterogeneous nodes on desktop and mobile", async () => {
+    const nodeNames = [
+      "HK-01",
+      "US Silicon Valley Premium IPLC Relay Node 02",
+      "JP-03",
+      "SG-04",
+      "UK-05",
+    ];
+
+    const proxiesPayload = {
+      source: "live",
+      providers: {},
+      proxies: {
+        GLOBAL: { name: "GLOBAL", type: "Selector", now: "Proxy", all: ["Proxy"] },
+        Proxy: { name: "Proxy", type: "Selector", now: "HK-01", all: nodeNames },
+        "HK-01": { name: "HK-01", type: "VLESS", server: "hk.example.com", history: [{ delay: 32 }] },
+        "US Silicon Valley Premium IPLC Relay Node 02": {
+          name: "US Silicon Valley Premium IPLC Relay Node 02",
+          type: "Trojan",
+          server: "us-west-long-hostname.example.com",
+          dialerProxy: "Relay-JP",
+          history: [{ delay: 188 }],
+        },
+        "JP-03": { name: "JP-03", type: "Shadowsocks", server: "jp.example.com", history: [{ delay: 65 }] },
+        "SG-04": { name: "SG-04", type: "VMess", server: "sg.example.com", history: [{ delay: 92 }] },
+        "UK-05": { name: "UK-05", type: "Hysteria2", server: "uk.example.com", history: [{ delay: 240 }] },
+      },
+    };
+
+    const mockSettings = {
+      controllerPort: 9090,
+      controllerSecret: "",
+      mixedPort: 7890,
+      httpPort: 0,
+      socksPort: 0,
+      authentication: [],
+      allowLan: false,
+      ipv6: true,
+      unifiedDelay: true,
+      snifferEnabled: true,
+      geoAutoUpdate: true,
+      geoUpdateInterval: 168,
+      geoxUrl: { mmdb: "", geoip: "", geosite: "", asn: "" },
+      findProcessMode: "strict",
+      tunExcludedRoutes: [],
+      autoCloseConnections: true,
+      startMinimized: false,
+      closeToTray: true,
+      dnsOverrideEnabled: false,
+      outboundMode: "rule",
+      logLevel: "info",
+      logMaxEntries: 1000,
+      logMaxDiskMb: 4,
+      vpnOnDemand: false,
+      theme: "system",
+      language: "en",
+      coreRepo: "meritozh/stranger-core",
+      latencyTestUrl: "https://www.gstatic.com/generate_204",
+    };
+
+    const makeMock = (plat: "ios" | "macos") => ({
+      "StrangerCore.platform": plat,
+      "StrangerCore.request": async (route: string) => {
+        switch (route) {
+          case "/settings/get":
+            return JSON.stringify(mockSettings);
+          case "/profiles/list":
+            return JSON.stringify({ profiles: [], activeProfileId: null });
+          case "/overrides/list":
+            return JSON.stringify({ overrides: [] });
+          case "/proxies/list":
+            return JSON.stringify(proxiesPayload);
+          case "/rules/list":
+            return JSON.stringify({ source: "live", rules: [], providers: {} });
+          case "/traffic/alerts":
+            return JSON.stringify({ alerts: [], unreadCount: 0 });
+          case "/telemetry/snapshot":
+            return JSON.stringify({
+              up: 0,
+              down: 0,
+              upTotal: 0,
+              downTotal: 0,
+              memory: 0,
+              activeConnections: 0,
+              history: [],
+              logs: [],
+              trafficAlertCount: 0,
+              latestAlertId: null,
+            });
+          case "/status":
+            return JSON.stringify({
+              running: true,
+              controllerReachable: true,
+              coreVersion: "1.19.35",
+              platform: plat,
+              vpnOnDemand: false,
+              controllerUrl: "http://127.0.0.1:9090",
+              mode: "rule",
+              vpnStatus: "connected",
+              dataDir: "/tmp/stranger",
+              lastError: null,
+            });
+          default:
+            return JSON.stringify({ ok: true });
+        }
+      },
+    });
+
+    // Desktop grid check
+    const desktop = await open("./App.tsx", {
+      platform: "macos",
+      width: 1200,
+      height: 800,
+      modules: { "stranger-native": makeMock("macos") },
+    });
+    await desktop.waitFor("Proxies");
+    await desktop.press("Proxies");
+    await desktop.waitFor("id:proxy-node-Proxy-HK-01");
+
+    const desktopFrames = nodeNames.map((n) => desktop.layout(`id:proxy-node-Proxy-${n}`)!);
+    for (const f of desktopFrames) {
+      expect(f).not.toBeNull();
+      expect(Math.abs(f.width - desktopFrames[0].width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(f.height - desktopFrames[0].height)).toBeLessThanOrEqual(1);
+    }
+
+    // Mobile grid check
+    const mobile = await open("./App.tsx", {
+      platform: "ios",
+      width: 390,
+      height: 844,
+      modules: {
+        "nsh/mobile": { isAvailable: false },
+        "stranger-native": makeMock("ios"),
+      },
+    });
+    await mobile.waitFor("Proxies");
+    await mobile.press("Proxies");
+    await mobile.waitFor("id:proxy-node-Proxy-HK-01");
+
+    const mobileFrames = nodeNames.map((n) => mobile.layout(`id:proxy-node-Proxy-${n}`)!);
+    for (const f of mobileFrames) {
+      expect(f).not.toBeNull();
+      expect(Math.abs(f.width - mobileFrames[0].width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(f.height - mobileFrames[0].height)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("desktop Connections, Traffic, and Config toolbars adapt cleanly without clipping or overlap at 840px and 1150px", async () => {
+    const mockSettings = {
+      controllerPort: 9090,
+      controllerSecret: "",
+      mixedPort: 7890,
+      httpPort: 0,
+      socksPort: 0,
+      authentication: [],
+      allowLan: false,
+      ipv6: true,
+      unifiedDelay: true,
+      snifferEnabled: true,
+      geoAutoUpdate: true,
+      geoUpdateInterval: 168,
+      geoxUrl: { mmdb: "", geoip: "", geosite: "", asn: "" },
+      findProcessMode: "strict",
+      tunExcludedRoutes: [],
+      autoCloseConnections: true,
+      startMinimized: false,
+      closeToTray: true,
+      dnsOverrideEnabled: false,
+      outboundMode: "rule",
+      logLevel: "info",
+      logMaxEntries: 1000,
+      logMaxDiskMb: 4,
+      vpnOnDemand: false,
+      theme: "system",
+      language: "en",
+      coreRepo: "meritozh/stranger-core",
+      latencyTestUrl: "https://www.gstatic.com/generate_204",
+    };
+
+    const mockNative = {
+      "StrangerCore.platform": "macos",
+      "StrangerCore.request": async (route: string) => {
+        switch (route) {
+          case "/settings/get":
+            return JSON.stringify(mockSettings);
+          case "/profiles/list":
+            return JSON.stringify({
+              activeProfileId: "p1",
+              profiles: [
+                {
+                  id: "p1",
+                  name: "Remote Sub",
+                  kind: "remote",
+                  url: "https://example.com/sub",
+                  updatedAt: Math.floor(Date.now() / 1000) - 60,
+                  nodeCount: 74,
+                  groupCount: 8,
+                  ruleProviderCount: 0,
+                  ruleCount: 658,
+                  updateIntervalHours: 24,
+                },
+              ],
+            });
+          case "/overrides/list":
+            return JSON.stringify({ overrides: [] });
+          case "/proxies/list":
+            return JSON.stringify({ source: "config", proxies: {}, providers: {} });
+          case "/rules/list":
+            return JSON.stringify({ source: "config", rules: [], providers: {} });
+          case "/traffic/alerts":
+            return JSON.stringify({ alerts: [], unreadCount: 0 });
+          case "/stats/traffic":
+            return JSON.stringify({
+              rangeDays: 1,
+              groupBy: "service",
+              filter: "all",
+              totalUpload: 0,
+              totalDownload: 0,
+              totalBytes: 0,
+              totalConnections: 0,
+              proxyBytes: 0,
+              streamingBytes: 0,
+              matchProxyBytes: 0,
+              items: [],
+            });
+          case "/telemetry/snapshot":
+            return JSON.stringify({
+              up: 0,
+              down: 0,
+              upTotal: 0,
+              downTotal: 0,
+              memory: 0,
+              activeConnections: 0,
+              history: [],
+              logs: [],
+              trafficAlertCount: 0,
+              latestAlertId: null,
+            });
+          case "/status":
+            return JSON.stringify({
+              running: false,
+              controllerReachable: false,
+              coreVersion: null,
+              platform: "macos",
+              vpnOnDemand: false,
+              controllerUrl: "http://127.0.0.1:9090",
+              mode: "rule",
+              vpnStatus: "disconnected",
+              dataDir: "/tmp/stranger",
+              lastError: null,
+            });
+          default:
+            return JSON.stringify({ ok: true });
+        }
+      },
+    };
+
+    for (const width of [840, 1150]) {
+      const app = await open("./App.tsx", {
+        platform: "macos",
+        width,
+        height: 680,
+        modules: { "stranger-native": mockNative },
+      });
+
+      // 1. Connections toolbar
+      await app.waitFor("Connections");
+      await app.press("Connections");
+      await app.waitFor("id:connections-toolbar");
+      const connBar = app.layout("id:connections-toolbar")!;
+      const facetHeader = app.layout("id:connections-facet-header")!;
+      const pauseBtn = app.layout("id:connections-pause-btn")!;
+      const closeBtn = app.layout("id:connections-close-all-btn")!;
+      expect(pauseBtn.x + pauseBtn.width).toBeLessThanOrEqual(connBar.x + connBar.width + 1);
+      expect(closeBtn.x + closeBtn.width).toBeLessThanOrEqual(connBar.x + connBar.width + 1);
+      // Pause and Close All stay side by side on the same row
+      expect(Math.abs(pauseBtn.y - closeBtn.y)).toBeLessThanOrEqual(2);
+      // When single-line at 1150px, left facet header and right toolbar bottom borders align flush
+      if (width >= 1150) {
+        expect(Math.abs(facetHeader.y - connBar.y)).toBeLessThanOrEqual(0.5);
+        expect(Math.abs(facetHeader.height - connBar.height)).toBeLessThanOrEqual(0.5);
+      }
+
+      // 2. Traffic toolbar (no right-edge clipping, no overlap between filters & search/actions)
+      await app.press("Traffic");
+      await app.waitFor("id:traffic-toolbar");
+      const trafficBar = app.layout("id:traffic-toolbar")!;
+      const filtersRow = app.layout("id:traffic-filters-row")!;
+      const actionsRow = app.layout("id:traffic-actions-row")!;
+      const filterSeg = app.layout("id:traffic-filter-segment")!;
+      const refreshBtn = app.layout("id:traffic-refresh-btn")!;
+      const clearBtn = app.layout("id:traffic-clear-btn")!;
+      expect(filterSeg.x + filterSeg.width).toBeLessThanOrEqual(trafficBar.x + trafficBar.width + 1);
+      expect(refreshBtn.x + refreshBtn.width).toBeLessThanOrEqual(trafficBar.x + trafficBar.width + 1);
+      expect(clearBtn.x + clearBtn.width).toBeLessThanOrEqual(trafficBar.x + trafficBar.width + 1);
+      expect(actionsRow.y).toBeGreaterThanOrEqual(filtersRow.y + filtersRow.height - 1);
+
+      // 3. Config toolbar (Preview Merged wraps inside toolbar card without clipping)
+      await app.press("Config");
+      await app.waitFor("id:config-toolbar");
+      const configBar = app.layout("id:config-toolbar")!;
+      const previewBtn = app.layout("id:config-preview-merged-btn")!;
+      expect(previewBtn.x + previewBtn.width).toBeLessThanOrEqual(configBar.x + configBar.width + 1);
+    }
+  });
 });

@@ -48,22 +48,18 @@ export function ConfigWorkspace(props: {
   return (
     <View class="gap-4">
       <Card class="p-3.5 gap-3">
-        <View
-          class={
-            isDesktop()
-              ? "flex-row items-center justify-between flex-wrap gap-3"
-              : "gap-3"
-          }
-        >
-          <SegmentedControl<ProfilesSubTab>
-            compact={!isDesktop()}
-            fullWidth={!isDesktop()}
-            options={tabOptions()}
-            value={props.ctrl.subTab}
-            onChange={(v) => props.ctrl.subTab.set(v)}
-          />
+        <View testID="config-toolbar" class="w-full gap-3">
+          <View class="w-full flex-row items-center justify-between flex-wrap gap-2">
+            <SegmentedControl<ProfilesSubTab>
+              compact={!isDesktop()}
+              fullWidth={!isDesktop()}
+              options={tabOptions()}
+              value={props.ctrl.subTab}
+              onChange={(v) => props.ctrl.subTab.set(v)}
+            />
+          </View>
 
-          <View class="flex-row items-center gap-2 flex-wrap">
+          <View class="w-full flex-row items-center gap-2 flex-wrap">
             <If when={props.ctrl.subTab() === "profiles"}>
               <ActionButton
                 label={t("profiles.importSub")}
@@ -105,6 +101,7 @@ export function ConfigWorkspace(props: {
             </If>
 
             <ActionButton
+              testID="config-preview-merged-btn"
               label={t("profiles.previewMerged")}
               size="sm"
               onPress={() => void props.ctrl.openMergedPreview()}

@@ -256,6 +256,86 @@ public func stranger_apple_vpn_send_message(
     return 0
 }
 
+@_cdecl("stranger_apple_lan_ipv4")
+public func stranger_apple_lan_ipv4(
+    _ outBuf: UnsafeMutablePointer<CChar>?,
+    _ outLen: Int32
+) -> Int32 {
+    var ifaddrPtr: UnsafeMutablePointer<ifaddrs>?
+    guard getifaddrs(&ifaddrPtr) == 0, let firstAddr = ifaddrPtr else {
+        return -1
+    }
+    defer { freeifaddrs(ifaddrPtr) }
+
+    let ignoredPrefixes = [
+        "lo", "utun", "tun", "tap", "ppp", "ipsec", "wg",
+        "awdl", "llw", "bridge", "vmnet", "vmenet", "anpi", "anri", "ap", "gif", "stf", "nan",
+    ]
+
+    var bestIp: String?
+    var bestScore = -1
+    var bestEnIndex = Int.max
+
+    var cursor: UnsafeMutablePointer<ifaddrs>? = firstAddr
+    while let ptr = cursor {
+        defer { cursor = ptr.pointee.ifa_next }
+        let ifa = ptr.pointee
+        let flags = Int32(ifa.ifa_flags)
+        let isUp = (flags & IFF_UP) != 0
+        let isRunning = (flags & IFF_RUNNING) != 0
+        let isLoopback = (flags & IFF_LOOPBACK) != 0
+        let isP2P = (flags & IFF_POINTOPOINT) != 0
+        guard isUp, isRunning, !isLoopback, !isP2P else { continue }
+        guard let addrPtr = ifa.ifa_addr, addrPtr.pointee.sa_family == UInt8(AF_INET) else { continue }
+
+        let name = String(cString: ifa.ifa_name)
+        if ignoredPrefixes.contains(where: { name.hasPrefix($0) }) {
+            continue
+        }
+
+        var sin = sockaddr_in()
+        memcpy(&sin, addrPtr, MemoryLayout<sockaddr_in>.size)
+        let raw = UInt32(bigEndian: sin.sin_addr.s_addr)
+        let a = (raw >> 24) & 0xff
+        let b = (raw >> 16) & 0xff
+        let c = (raw >> 8) & 0xff
+        let d = raw & 0xff
+
+        // Exclude loopback, unspecified, link-local (169.254/16), TUN fake-ip (198.18/15),
+        // CGNAT/Tailscale (100.64/10), and multicast/reserved (>=224).
+        if a == 0 || a == 127 || a >= 224 { continue }
+        if a == 169 && b == 254 { continue }
+        if a == 198 && (b == 18 || b == 19) { continue }
+        if a == 100 && (b >= 64 && b <= 127) { continue }
+
+        let isPrivate = (a == 192 && b == 168) || a == 10 || (a == 172 && b >= 16 && b <= 31)
+        let isEn = name.hasPrefix("en")
+        let enIndex = isEn ? (Int(name.dropFirst(2)) ?? Int.max) : Int.max
+
+        let score: Int
+        if name == "en0" && isPrivate {
+            score = 100
+        } else if isEn && isPrivate {
+            score = 90
+        } else if isPrivate {
+            score = 70
+        } else if isEn {
+            score = 50
+        } else {
+            score = 30
+        }
+
+        if score > bestScore || (score == bestScore && enIndex < bestEnIndex) {
+            bestScore = score
+            bestEnIndex = enIndex
+            bestIp = "\(a).\(b).\(c).\(d)"
+        }
+    }
+
+    guard let ip = bestIp else { return 0 }
+    return writeCString(ip, to: outBuf, capacity: outLen)
+}
+
 @_cdecl("stranger_apple_generate_qr_png_base64")
 public func stranger_apple_generate_qr_png_base64(
     _ textPtr: UnsafePointer<CChar>?,
@@ -473,6 +553,20 @@ private func sha256Hex(_ data: Data) -> String {
     return digest.map { String(format: "%02x", $0) }.joined()
 }
 
+private func realUserHomeDir() -> String {
+    if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+        let s = String(cString: dir)
+        if !s.isEmpty {
+            return s
+        }
+    }
+    let home = NSHomeDirectory()
+    if let range = home.range(of: "/Library/Containers/") {
+        return String(home[..<range.lowerBound])
+    }
+    return home
+}
+
 private func currentAppExecutablePath() -> String {
     if let exec = Bundle.main.executablePath, !exec.isEmpty {
         return URL(fileURLWithPath: exec).standardizedFileURL.path
@@ -601,7 +695,12 @@ public func stranger_apple_pick_and_link_cli(
         _ = writeCString("无法定位 Stranger 应用可执行文件路径", to: errBuf, capacity: errLen)
         return -1
     }
-    let defaultDir = defaultDirPtr.map { String(cString: $0) } ?? "/opt/homebrew/bin"
+    let realHome = realUserHomeDir()
+    let localBinDir = (realHome as NSString).appendingPathComponent(".local/bin")
+    let localDir = (realHome as NSString).appendingPathComponent(".local")
+    let rawDefaultDir = defaultDirPtr
+        .map { String(cString: $0).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+    let defaultDir = rawDefaultDir.isEmpty ? localBinDir : rawDefaultDir
     let promptText = promptPtr.map { String(cString: $0) } ?? "请选择安装 stranger CLI 链接的目录"
     let buttonText = buttonTitlePtr.map { String(cString: $0) } ?? "安装到此目录"
 
@@ -620,18 +719,31 @@ public func stranger_apple_pick_and_link_cli(
         panel.message = promptText
         panel.prompt = buttonText
 
-        let candidates = [
-            defaultDir,
-            "/opt/homebrew/bin",
-            "/usr/local/bin",
-            (NSHomeDirectory() as NSString).appendingPathComponent(".local/bin"),
-            NSHomeDirectory(),
-        ]
-        for candidate in candidates {
-            var isDir: ObjCBool = false
-            if FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir), isDir.boolValue {
-                panel.directoryURL = URL(fileURLWithPath: candidate, isDirectory: true)
-                break
+        let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+        if isSandboxed {
+            // Powerbox runs out-of-process and can open ~/.local/bin even when sandbox denies stat().
+            panel.directoryURL = URL(fileURLWithPath: defaultDir, isDirectory: true)
+        } else {
+            if defaultDir == localBinDir {
+                try? FileManager.default.createDirectory(
+                    atPath: localBinDir,
+                    withIntermediateDirectories: true
+                )
+            }
+            let candidates = [
+                defaultDir,
+                localBinDir,
+                localDir,
+                realHome,
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+            ]
+            for candidate in candidates {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: candidate, isDirectory: &isDir), isDir.boolValue {
+                    panel.directoryURL = URL(fileURLWithPath: candidate, isDirectory: true)
+                    break
+                }
             }
         }
 
@@ -669,7 +781,7 @@ public func stranger_apple_pick_and_link_cli(
                 rc = -3
             }
         } catch {
-            errOut = "创建链接 \(dirURL.path)/\(strangerCliBinaryName) 失败: \(error.localizedDescription)（如目录需要管理员权限，建议改选 /opt/homebrew/bin 或 ~/.local/bin）"
+            errOut = "创建链接 \(dirURL.path)/\(strangerCliBinaryName) 失败: \(error.localizedDescription)（如目录需要管理员权限，建议改选 ~/.local/bin）"
             rc = -4
         }
         sem.signal()

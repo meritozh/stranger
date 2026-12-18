@@ -193,8 +193,8 @@ export function TrafficPage() {
         </If>
 
         <View class="px-4 py-2.5 border-b border-border bg-card/35">
-          <View class="flex-row gap-2">
-            <View class="flex-1 min-w-0 rounded-(--radius) border border-border bg-card px-2.5 py-2 gap-0.5">
+          <View class="grid grid-cols-3 auto-rows-fr gap-2">
+            <View class="min-w-0 w-full h-full rounded-(--radius) border border-border bg-card px-2.5 py-2 gap-0.5">
               <Text class="line-clamp-1 text-[11px] text-muted-foreground">
                 {t("traffic.summaryTotal")}
               </Text>
@@ -208,7 +208,7 @@ export function TrafficPage() {
               </Text>
             </View>
 
-            <View class="flex-1 min-w-0 rounded-(--radius) border border-border bg-card px-2.5 py-2 gap-0.5">
+            <View class="min-w-0 w-full h-full rounded-(--radius) border border-border bg-card px-2.5 py-2 gap-0.5">
               <Text class="line-clamp-1 text-[11px] text-muted-foreground">
                 {t("traffic.summaryProxy")}
               </Text>
@@ -222,7 +222,7 @@ export function TrafficPage() {
               </Text>
             </View>
 
-            <View class="flex-1 min-w-0 rounded-(--radius) border border-border bg-card px-2.5 py-2 gap-0.5">
+            <View class="min-w-0 w-full h-full rounded-(--radius) border border-border bg-card px-2.5 py-2 gap-0.5">
               <Text class="line-clamp-1 text-[11px] text-muted-foreground">
                 {t("traffic.summaryStreaming")}
               </Text>

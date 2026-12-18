@@ -95,11 +95,7 @@ export function MetricTile(props: {
   icon: IconName;
 }) {
   return (
-    <View
-      class={`${
-        platform.desktop ? "flex-1 min-w-[140px]" : "flex-1 min-w-0"
-      } rounded-(--radius-card) border border-border bg-card p-3.5 gap-1.5`}
-    >
+    <View class="min-w-0 w-full h-full justify-between rounded-(--radius-card) border border-border bg-card p-3.5 gap-1.5">
       <View class="flex-row items-center justify-between gap-2">
         <Text class="flex-1 line-clamp-1 text-xs font-medium text-muted-foreground">
           {props.label}

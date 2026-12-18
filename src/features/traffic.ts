@@ -141,7 +141,9 @@ export function createTrafficController() {
     filter();
     query();
     sort();
-    void fetchStats(false);
+    // Defer async fetch off the synchronous effect pass so `loading.set(true)`
+    // does not write a signal from inside an active effect run.
+    void Promise.resolve().then(() => fetchStats(false));
   });
 
   const columns = computed((): DataTableColumn[] => {

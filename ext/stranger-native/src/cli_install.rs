@@ -69,14 +69,27 @@ pub fn has_cli_marker(bytes: &[u8]) -> bool {
         .any(|w| w == CLI_BINARY_MARKER)
 }
 
+fn strip_sandbox_container(home: &str) -> &str {
+    if let Some((prefix, _)) = home.split_once("/Library/Containers/") {
+        if !prefix.is_empty() {
+            return prefix;
+        }
+    }
+    home
+}
+
+fn real_home_dir() -> Option<String> {
+    let home = std::env::var("HOME").ok()?;
+    let trimmed = strip_sandbox_container(home.trim()).trim_end_matches('/');
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
 pub fn suggested_install_dir() -> String {
-    if Path::new("/opt/homebrew/bin").is_dir() {
-        return "/opt/homebrew/bin".to_string();
-    }
-    if Path::new("/usr/local/bin").is_dir() {
-        return "/usr/local/bin".to_string();
-    }
-    if let Ok(home) = std::env::var("HOME") {
+    if let Some(home) = real_home_dir() {
         return format!("{home}/.local/bin");
     }
     "/usr/local/bin".to_string()
@@ -272,7 +285,7 @@ pub fn install() -> Result<CliInstallStatus, String> {
             crate::apple_runtime::pick_and_link_cli(
                 &target_exec,
                 &default_dir,
-                "请选择安装 stranger CLI 链接的目录（推荐 /opt/homebrew/bin 或 /usr/local/bin；直接链接已签名的 Stranger.app，无隐私拦截且卸载零残留）",
+                "请选择安装 stranger CLI 链接的目录（推荐 ~/.local/bin；直接链接已签名的 Stranger.app，无隐私拦截且卸载零残留）",
                 "安装到此目录",
             )?;
 
@@ -324,5 +337,15 @@ mod tests {
         blob.extend_from_slice(b"tail");
         assert!(has_cli_marker(&blob));
         assert!(!has_cli_marker(b"unrelated binary"));
+    }
+
+    #[test]
+    fn suggested_install_dir_prefers_local_bin_and_strips_sandbox_home() {
+        assert_eq!(
+            strip_sandbox_container("/Users/alice/Library/Containers/io.augite.stranger/Data"),
+            "/Users/alice"
+        );
+        assert_eq!(strip_sandbox_container("/Users/alice"), "/Users/alice");
+        assert!(suggested_install_dir().ends_with("/.local/bin"));
     }
 }

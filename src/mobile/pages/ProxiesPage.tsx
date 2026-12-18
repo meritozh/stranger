@@ -22,7 +22,6 @@ import {
   ActionButton,
   animateLayout,
   Card,
-  chunkPairs,
   EmptyState,
   Icon,
   mobileScrollbarBottomInset,
@@ -188,55 +187,27 @@ export function ProxiesPage() {
                     </View>
 
                     <If when={!isCollapsed()}>
-                      <If
-                        when={ctrl.viewStyle() === "grid"}
-                        else={
-                          <View>
-                            <Each of={nodes()} key={(n) => n}>
-                              {(nodeName) => (
-                                <ProxyNodeCard
-                                  groupName={group().name}
-                                  nodeName={nodeName}
-                                  currentNow={() => group().now}
-                                  selectable={group().selectable}
-                                  getDelay={ctrl.getDelay}
-                                  gridRow={false}
-                                  layout="mobile"
-                                />
-                              )}
-                            </Each>
-                          </View>
+                      <View
+                        class={
+                          ctrl.viewStyle() === "grid"
+                            ? "grid grid-cols-2 auto-rows-fr gap-2.5"
+                            : ""
                         }
                       >
-                        <View class="gap-2.5">
-                          <Each of={chunkPairs(nodes())} key={(pair) => pair[0]}>
-                            {(pair) => (
-                              <View class="flex-row gap-2.5">
-                                <ProxyNodeCard
-                                  groupName={group().name}
-                                  nodeName={() => pair()[0]}
-                                  currentNow={() => group().now}
-                                  selectable={group().selectable}
-                                  getDelay={ctrl.getDelay}
-                                  gridRow
-                                  layout="mobile"
-                                />
-                                <If when={pair()[1] !== null} else={<View class="flex-1" />}>
-                                  <ProxyNodeCard
-                                    groupName={group().name}
-                                    nodeName={() => pair()[1]!}
-                                    currentNow={() => group().now}
-                                    selectable={group().selectable}
-                                    getDelay={ctrl.getDelay}
-                                    gridRow
-                                    layout="mobile"
-                                  />
-                                </If>
-                              </View>
-                            )}
-                          </Each>
-                        </View>
-                      </If>
+                        <Each of={nodes()} key={(n) => n}>
+                          {(nodeName) => (
+                            <ProxyNodeCard
+                              groupName={group().name}
+                              nodeName={nodeName}
+                              currentNow={() => group().now}
+                              selectable={group().selectable}
+                              getDelay={ctrl.getDelay}
+                              gridRow={ctrl.viewStyle() === "grid"}
+                              layout="mobile"
+                            />
+                          )}
+                        </Each>
+                      </View>
                     </If>
                   </Card>
                 );

@@ -118,7 +118,7 @@ export function DashboardPage() {
         </If>
       </Card>
 
-      <View class="flex-row flex-wrap gap-3">
+      <View class="grid grid-cols-2 lg:grid-cols-4 auto-rows-fr gap-3">
         <MetricTile
           label={t("dashboard.metricDownload")}
           value={formatSpeed(telemetry().down)}

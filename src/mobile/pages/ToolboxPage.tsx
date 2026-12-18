@@ -11,7 +11,6 @@ import {
 import {
   ActionButton,
   Card,
-  chunkPairs,
   mobileScrollbarBottomInset,
   mobileScrollBottomPadding,
   SectionHeader,
@@ -155,16 +154,9 @@ export function ToolboxPage() {
             }
           />
           <If when={ctrl.probeItems().length > 0}>
-            <View class="gap-2.5">
-              <Each of={chunkPairs(ctrl.probeItems())} key={(pair) => pair[0].name}>
-                {(pair) => (
-                  <View class="flex-row gap-2.5">
-                    <SiteProbeCard item={() => pair()[0]} layout="mobile" />
-                    <If when={pair()[1] !== null} else={<View class="flex-1" />}>
-                      <SiteProbeCard item={() => pair()[1]!} layout="mobile" />
-                    </If>
-                  </View>
-                )}
+            <View class="grid grid-cols-2 auto-rows-fr gap-2.5">
+              <Each of={ctrl.probeItems()} key={(item) => item.name}>
+                {(item) => <SiteProbeCard item={item} layout="mobile" />}
               </Each>
             </View>
           </If>

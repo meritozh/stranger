@@ -1,4 +1,4 @@
-import { cleanup, Clipboard, effect, openUrl, platform, signal } from "nsh";
+import { cleanup, Clipboard, effect, linkedSignal, openUrl, platform, signal } from "nsh";
 import { Application, isAvailable as desktopAvailable } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import {
@@ -36,20 +36,20 @@ function parseList(raw: string): string[] {
 }
 
 export function createSettingsController() {
-  const mixedPortText = signal(String(appSettings().mixedPort));
-  const httpPortText = signal(String(appSettings().httpPort ?? 0));
-  const socksPortText = signal(String(appSettings().socksPort ?? 0));
-  const authText = signal((appSettings().authentication ?? []).join("\n"));
-  const tunExcludedText = signal((appSettings().tunExcludedRoutes ?? []).join(", "));
-  const geoxMmdbText = signal(appSettings().geoxUrl?.mmdb ?? "");
-  const geoxGeoipText = signal(appSettings().geoxUrl?.geoip ?? "");
-  const geoxGeositeText = signal(appSettings().geoxUrl?.geosite ?? "");
-  const geoxAsnText = signal(appSettings().geoxUrl?.asn ?? "");
+  const mixedPortText = linkedSignal(() => String(appSettings().mixedPort));
+  const httpPortText = linkedSignal(() => String(appSettings().httpPort ?? 0));
+  const socksPortText = linkedSignal(() => String(appSettings().socksPort ?? 0));
+  const authText = linkedSignal(() => (appSettings().authentication ?? []).join("\n"));
+  const tunExcludedText = linkedSignal(() => (appSettings().tunExcludedRoutes ?? []).join(", "));
+  const geoxMmdbText = linkedSignal(() => appSettings().geoxUrl?.mmdb ?? "");
+  const geoxGeoipText = linkedSignal(() => appSettings().geoxUrl?.geoip ?? "");
+  const geoxGeositeText = linkedSignal(() => appSettings().geoxUrl?.geosite ?? "");
+  const geoxAsnText = linkedSignal(() => appSettings().geoxUrl?.asn ?? "");
 
-  const ctrlPortText = signal(String(appSettings().controllerPort));
-  const ctrlSecretText = signal(appSettings().controllerSecret);
-  const testUrlText = signal(appSettings().latencyTestUrl);
-  const coreRepoText = signal(appSettings().coreRepo);
+  const ctrlPortText = linkedSignal(() => String(appSettings().controllerPort));
+  const ctrlSecretText = linkedSignal(() => appSettings().controllerSecret);
+  const testUrlText = linkedSignal(() => appSettings().latencyTestUrl);
+  const coreRepoText = linkedSignal(() => appSettings().coreRepo);
 
   const updatingGeo = signal(false);
   const showDnsModal = signal(false);
@@ -64,11 +64,6 @@ export function createSettingsController() {
 
   // macOS Launch at Login
   const launchAtLogin = signal(false);
-  if (desktopAvailable && platform.os === "macos") {
-    void Application.launchAtLogin()
-      .then((enabled) => launchAtLogin.set(Boolean(enabled)))
-      .catch(() => {});
-  }
 
   const toggleLaunchAtLogin = async (enabled: boolean) => {
     try {
@@ -109,10 +104,6 @@ export function createSettingsController() {
     }
   };
 
-  if (!isIOS) {
-    void refreshCliStatus();
-  }
-
   let currentVersion = "1.0.0";
   try {
     const info = shellInfo();
@@ -122,20 +113,14 @@ export function createSettingsController() {
   }
 
   effect(() => {
-    const s = appSettings();
-    mixedPortText.set(String(s.mixedPort));
-    httpPortText.set(String(s.httpPort ?? 0));
-    socksPortText.set(String(s.socksPort ?? 0));
-    authText.set((s.authentication ?? []).join("\n"));
-    tunExcludedText.set((s.tunExcludedRoutes ?? []).join(", "));
-    geoxMmdbText.set(s.geoxUrl?.mmdb ?? "");
-    geoxGeoipText.set(s.geoxUrl?.geoip ?? "");
-    geoxGeositeText.set(s.geoxUrl?.geosite ?? "");
-    geoxAsnText.set(s.geoxUrl?.asn ?? "");
-    ctrlPortText.set(String(s.controllerPort));
-    ctrlSecretText.set(s.controllerSecret);
-    testUrlText.set(s.latencyTestUrl);
-    coreRepoText.set(s.coreRepo);
+    if (desktopAvailable && platform.os === "macos") {
+      void Application.launchAtLogin()
+        .then((enabled) => launchAtLogin.set(Boolean(enabled)))
+        .catch(() => {});
+    }
+    if (!isIOS) {
+      void refreshCliStatus();
+    }
   });
 
   // Poll LAN sync status while macOS QR modal is open

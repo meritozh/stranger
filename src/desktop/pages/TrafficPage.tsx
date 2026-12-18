@@ -128,8 +128,11 @@ export function TrafficPage() {
 
   return (
     <View class="flex-1 min-h-0 border-t border-border">
-      <View class="min-h-12 py-2 px-6 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border">
-        <View class="flex-row items-center gap-2 flex-wrap">
+      <View testID="traffic-toolbar" class="py-2 px-6 gap-2 border-b border-border">
+        <View
+          testID="traffic-filters-row"
+          class="w-full flex-row items-center flex-wrap gap-2"
+        >
           <SegmentedControl<RangeOption>
             compact
             options={[
@@ -165,23 +168,28 @@ export function TrafficPage() {
             }}
           />
 
-          <SegmentedControl<TrafficFilter>
-            compact
-            options={[
-              { value: "all", label: t("traffic.filterAll") },
-              { value: "streaming", label: t("traffic.filterStreaming") },
-              { value: "proxied", label: t("traffic.filterProxied") },
-              { value: "match_proxy", label: t("traffic.filterMatchProxy") },
-            ]}
-            value={ctrl.filter}
-            onChange={(v) => {
-              ctrl.selectedName.set(null);
-              ctrl.filter.set(v);
-            }}
-          />
+          <View testID="traffic-filter-segment">
+            <SegmentedControl<TrafficFilter>
+              compact
+              options={[
+                { value: "all", label: t("traffic.filterAll") },
+                { value: "streaming", label: t("traffic.filterStreaming") },
+                { value: "proxied", label: t("traffic.filterProxied") },
+                { value: "match_proxy", label: t("traffic.filterMatchProxy") },
+              ]}
+              value={ctrl.filter}
+              onChange={(v) => {
+                ctrl.selectedName.set(null);
+                ctrl.filter.set(v);
+              }}
+            />
+          </View>
         </View>
 
-        <View class="flex-row items-center gap-2 flex-1 justify-end">
+        <View
+          testID="traffic-actions-row"
+          class="w-full flex-row items-center flex-wrap gap-2"
+        >
           <TextField
             search
             value={ctrl.query()}
@@ -191,9 +199,10 @@ export function TrafficPage() {
                 ? t("traffic.searchPlaceholder")
                 : t("traffic.searchPlaceholderHostOnly")
             }
-            class="flex-1 min-w-[140px] max-w-[220px]"
+            class="flex-1 min-w-[180px]"
           />
           <ActionButton
+            testID="traffic-refresh-btn"
             label={t("common.refresh")}
             icon="refresh"
             size="sm"
@@ -201,6 +210,7 @@ export function TrafficPage() {
             onPress={() => void ctrl.fetchStats(false)}
           />
           <ActionButton
+            testID="traffic-clear-btn"
             label={t("traffic.clearStats")}
             variant="danger"
             size="sm"
@@ -211,7 +221,7 @@ export function TrafficPage() {
 
       <DesktopAlertsPanel alerts={ctrl.alerts} />
 
-      <View class="px-6 py-3 flex-row flex-wrap gap-3 border-b border-border bg-card/35">
+      <View class="px-6 py-3 grid grid-cols-3 auto-rows-fr gap-3 border-b border-border bg-card/35">
         <MetricTile
           label={t("traffic.summaryTotal")}
           value={formatBytes(ctrl.report().totalBytes)}

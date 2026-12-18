@@ -26,15 +26,15 @@ export function ProxyNodeCard(props: {
   const sizeClass = () => {
     if (props.gridRow) {
       return props.layout === "desktop"
-        ? "w-[48%] md:w-[31.8%] lg:w-[23.8%]"
-        : "flex-1 min-w-0 min-h-[58px]";
+        ? "min-w-0 w-full h-full min-h-[60px]"
+        : "min-w-0 w-full h-full min-h-[62px]";
     }
     return props.layout === "desktop" ? "w-full" : "w-full min-h-[54px]";
   };
 
   const containerClass = () => {
     if (props.gridRow) {
-      return `${sizeClass()} rounded-(--radius) border p-3 gap-1.5 transition-colors duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring ${
+      return `${sizeClass()} justify-between rounded-(--radius) border p-3 gap-1.5 transition-colors duration-150 active:scale-(--press-scale) focus-visible:ring-2 focus-visible:ring-ring ${
         selected()
           ? "border-primary bg-primary/10"
           : "border-border bg-surface-elevated hover:bg-accent"
@@ -47,6 +47,7 @@ export function ProxyNodeCard(props: {
 
   return (
     <Button
+      testID={`proxy-node-${props.groupName}-${props.nodeName()}`}
       selected={selected()}
       onPress={() => {
         triggerSelectionHaptic();

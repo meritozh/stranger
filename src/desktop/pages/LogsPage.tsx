@@ -14,7 +14,7 @@ export function LogsPage() {
 
   return (
     <View class="flex-1 min-h-0 border-t border-border">
-      <View class="min-h-12 py-2 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border px-6">
+      <View class="min-h-12 py-2 px-6 flex-row items-center flex-wrap gap-2 border-b border-border">
         <SelectField<LogFilter>
           compact
           options={[
@@ -28,20 +28,18 @@ export function LogsPage() {
           widthClass="w-32"
         />
 
-        <View class="flex-row items-center gap-2 flex-1 justify-end">
-          <TextField
-            search
-            value={ctrl.query()}
-            onChange={(v) => ctrl.query.set(v)}
-            placeholder={t("logs.searchPlaceholder")}
-            class="flex-1 min-w-[140px] max-w-[240px]"
-          />
-          <ActionButton
-            label={t("logs.clearLogs")}
-            size="sm"
-            onPress={() => void ctrl.handleClearLogs()}
-          />
-        </View>
+        <TextField
+          search
+          value={ctrl.query()}
+          onChange={(v) => ctrl.query.set(v)}
+          placeholder={t("logs.searchPlaceholder")}
+          class="flex-1 min-w-[160px]"
+        />
+        <ActionButton
+          label={t("logs.clearLogs")}
+          size="sm"
+          onPress={() => void ctrl.handleClearLogs()}
+        />
       </View>
 
       <Scroll class="flex-1" contentClass="pb-10">

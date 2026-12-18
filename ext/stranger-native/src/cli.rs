@@ -19,7 +19,7 @@ pub fn is_cli_mode() -> bool {
 }
 
 /// Detects whether the current process was launched as the `stranger` CLI:
-/// - Invoked via the lowercase `stranger` symlink (e.g. `/opt/homebrew/bin/stranger`), whereas
+/// - Invoked via the lowercase `stranger` symlink (e.g. `~/.local/bin/stranger`), whereas
 ///   Finder/LaunchServices always launches `.../Contents/MacOS/Stranger` (capital `S`).
 /// - Or explicitly invoked with `--cli` as the first argument (`Stranger --cli ...`).
 pub fn is_cli_invocation() -> bool {

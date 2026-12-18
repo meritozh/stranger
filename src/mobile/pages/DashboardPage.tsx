@@ -169,38 +169,34 @@ export function DashboardPage() {
           </If>
         </Card>
 
-        <View class="gap-3">
-          <View class="flex-row gap-3">
-            <MetricTile
-              label={t("dashboard.metricDownload")}
-              value={formatSpeed(telemetry().down)}
-              sub={t("dashboard.metricUploadSub", { speed: formatSpeed(telemetry().up) })}
-              icon="arrowDown"
-            />
-            <MetricTile
-              label={t("dashboard.metricTotal")}
-              value={formatBytes(telemetry().downTotal + telemetry().upTotal)}
-              sub={t("dashboard.metricTotalSub", {
-                down: formatBytes(telemetry().downTotal),
-                up: formatBytes(telemetry().upTotal),
-              })}
-              icon="activity"
-            />
-          </View>
-          <View class="flex-row gap-3">
-            <MetricTile
-              label={t("dashboard.metricConnections")}
-              value={String(telemetry().activeConnections)}
-              sub={t("dashboard.metricPortSub", { port: appSettings().mixedPort })}
-              icon="network"
-            />
-            <MetricTile
-              label={t("dashboard.metricMemory")}
-              value={formatBytes(telemetry().memory)}
-              sub={formatVpnStatus(coreStatus().vpnStatus)}
-              icon="shield"
-            />
-          </View>
+        <View class="grid grid-cols-2 auto-rows-fr gap-3">
+          <MetricTile
+            label={t("dashboard.metricDownload")}
+            value={formatSpeed(telemetry().down)}
+            sub={t("dashboard.metricUploadSub", { speed: formatSpeed(telemetry().up) })}
+            icon="arrowDown"
+          />
+          <MetricTile
+            label={t("dashboard.metricTotal")}
+            value={formatBytes(telemetry().downTotal + telemetry().upTotal)}
+            sub={t("dashboard.metricTotalSub", {
+              down: formatBytes(telemetry().downTotal),
+              up: formatBytes(telemetry().upTotal),
+            })}
+            icon="activity"
+          />
+          <MetricTile
+            label={t("dashboard.metricConnections")}
+            value={String(telemetry().activeConnections)}
+            sub={t("dashboard.metricPortSub", { port: appSettings().mixedPort })}
+            icon="network"
+          />
+          <MetricTile
+            label={t("dashboard.metricMemory")}
+            value={formatBytes(telemetry().memory)}
+            sub={formatVpnStatus(coreStatus().vpnStatus)}
+            icon="shield"
+          />
         </View>
 
         <ThroughputChartCard

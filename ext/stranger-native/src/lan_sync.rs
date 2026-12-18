@@ -2,7 +2,7 @@ use crate::models::{AppSettings, OverrideMeta, ProfileMeta};
 use crate::storage;
 use serde::{Deserialize, Serialize};
 use std::io::{BufRead, BufReader, Write};
-use std::net::{TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, TcpListener, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -93,20 +93,59 @@ fn generate_token() -> String {
     format!("{:016x}{:016x}", mixed as u64, mixed2 as u64)
 }
 
-fn detect_lan_ipv4() -> String {
-    // Non-sending UDP connect lets the OS routing table reveal the active outbound LAN IPv4
-    if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
-        if sock.connect("8.8.8.8:80").is_ok() {
-            if let Ok(addr) = sock.local_addr() {
-                if let std::net::IpAddr::V4(v4) = addr.ip() {
-                    if !v4.is_loopback() && !v4.is_unspecified() {
-                        return v4.to_string();
-                    }
-                }
+fn is_usable_lan_ipv4(v4: Ipv4Addr) -> bool {
+    let [a, b, _, _] = v4.octets();
+    if v4.is_loopback() || v4.is_unspecified() || v4.is_link_local() || v4.is_multicast() || v4.is_broadcast() {
+        return false;
+    }
+    // Exclude RFC 2544 / mihomo TUN fake-ip range (198.18.0.0/15) and CGNAT/Tailscale (100.64.0.0/10)
+    if a == 198 && (b == 18 || b == 19) {
+        return false;
+    }
+    if a == 100 && (64..=127).contains(&b) {
+        return false;
+    }
+    a < 224
+}
+
+fn is_rfc1918(v4: Ipv4Addr) -> bool {
+    let [a, b, _, _] = v4.octets();
+    a == 10 || (a == 172 && (16..=31).contains(&b)) || (a == 192 && b == 168)
+}
+
+fn probe_udp_local_ipv4(target: &str) -> Option<Ipv4Addr> {
+    let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
+    sock.connect(target).ok()?;
+    match sock.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(v4) if is_usable_lan_ipv4(v4) => Some(v4),
+        _ => None,
+    }
+}
+
+fn detect_lan_ipv4() -> Option<String> {
+    #[cfg(all(feature = "nsh", any(target_os = "macos", target_os = "ios")))]
+    {
+        if let Some(ip) = crate::apple_runtime::detect_lan_ipv4() {
+            if ip.parse::<Ipv4Addr>().is_ok_and(is_usable_lan_ipv4) {
+                return Some(ip);
             }
         }
     }
-    "127.0.0.1".to_string()
+
+    // Probe RFC 1918 targets first so PacketTunnel (which excludes private LAN subnets
+    // and hijacks 0.0.0.0/0 to 198.18.0.1) still reveals the physical Wi-Fi/Ethernet IP.
+    let mut fallback_ip: Option<Ipv4Addr> = None;
+    for target in ["192.168.0.1:80", "10.0.0.1:80", "172.16.0.1:80", "8.8.8.8:80"] {
+        if let Some(v4) = probe_udp_local_ipv4(target) {
+            if is_rfc1918(v4) {
+                return Some(v4.to_string());
+            }
+            if fallback_ip.is_none() {
+                fallback_ip = Some(v4);
+            }
+        }
+    }
+    fallback_ip.map(|ip| ip.to_string())
 }
 
 pub fn build_sync_bundle(
@@ -231,6 +270,15 @@ fn spawn_sync_server(
                     let mut req_line = String::new();
                     let mut reader = BufReader::new(&stream);
                     let _ = reader.read_line(&mut req_line);
+                    // Drain remaining HTTP request headers cleanly to avoid TCP RST on close
+                    for _ in 0..64 {
+                        let mut hdr = String::new();
+                        match reader.read_line(&mut hdr) {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) if hdr == "\r\n" || hdr == "\n" => break,
+                            Ok(_) => {}
+                        }
+                    }
                     let mut parts = req_line.split_whitespace();
                     let method = parts.next().unwrap_or("");
                     let path = parts.next().unwrap_or("");
@@ -297,7 +345,8 @@ pub fn start_session(
         .local_addr()
         .map_err(|e| format!("获取同步端口失败: {e}"))?
         .port();
-    let lan_ip = detect_lan_ipv4();
+    let lan_ip = detect_lan_ipv4()
+        .ok_or_else(|| "未检测到可用的局域网 IPv4 地址，请确认 Mac 已连接 Wi-Fi 或有线局域网".to_string())?;
     let token = generate_token();
     let url = format!("http://{lan_ip}:{port}/sync?token={token}");
     let expires_at = storage::now_secs().saturating_add(SYNC_TTL_SECS);
@@ -403,14 +452,26 @@ pub fn pull_from_url(raw_url: &str) -> Result<LanSyncPullResult, String> {
     if !url.starts_with("http://") || !url.contains("/sync?token=") {
         return Err("同步链接格式无效，请扫描 macOS 端生成的局域网同步二维码".into());
     }
+    if url.starts_with("http://198.18.") || url.starts_with("http://198.19.") || url.starts_with("http://127.") {
+        return Err("二维码中的地址为本机/虚拟隧道 IP，无法跨设备访问，请更新 macOS 端后重新生成二维码".into());
+    }
     let agent = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(6))
         .timeout_read(Duration::from_secs(15))
         .build();
-    let resp = agent
-        .get(url)
-        .call()
-        .map_err(|e| format!("连接 macOS 同步服务失败（请确认两台设备在同一局域网）：{e}"))?;
+    // On iOS, the very first LAN connect can fail while the system Local Network permission prompt appears;
+    // retry once briefly before surfacing the error.
+    let resp = match agent.get(url).call() {
+        Ok(r) => r,
+        Err(first_err) => {
+            std::thread::sleep(Duration::from_millis(500));
+            agent.get(url).call().map_err(|e| {
+                format!(
+                    "连接 macOS 同步服务失败（请确认两台设备在同一局域网，并在 iOS 系统设置中允许 Stranger 访问「本地网络」；同时检查 macOS 防火墙未拦截）：{e}（首次：{first_err}）"
+                )
+            })?
+        }
+    };
     let bundle: LanSyncBundle = resp
         .into_json()
         .map_err(|e| format!("解析同步数据包失败: {e}"))?;
@@ -463,5 +524,22 @@ mod tests {
         assert_eq!(served.load(Ordering::Relaxed), 1);
 
         stop.store(true, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn filters_out_tun_fake_ip_and_link_local_addresses() {
+        assert!(!is_usable_lan_ipv4(Ipv4Addr::new(198, 18, 0, 1)));
+        assert!(!is_usable_lan_ipv4(Ipv4Addr::new(198, 19, 255, 1)));
+        assert!(!is_usable_lan_ipv4(Ipv4Addr::new(169, 254, 29, 220)));
+        assert!(!is_usable_lan_ipv4(Ipv4Addr::new(100, 64, 0, 1)));
+        assert!(!is_usable_lan_ipv4(Ipv4Addr::new(127, 0, 0, 1)));
+        assert!(is_usable_lan_ipv4(Ipv4Addr::new(192, 168, 18, 185)));
+        assert!(is_usable_lan_ipv4(Ipv4Addr::new(10, 0, 0, 5)));
+        assert!(is_usable_lan_ipv4(Ipv4Addr::new(172, 16, 1, 2)));
+
+        if let Some(detected) = detect_lan_ipv4() {
+            let parsed: Ipv4Addr = detected.parse().unwrap();
+            assert!(is_usable_lan_ipv4(parsed), "detected non-LAN IP: {detected}");
+        }
     }
 }

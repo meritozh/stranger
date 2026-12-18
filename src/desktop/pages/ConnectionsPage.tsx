@@ -35,8 +35,11 @@ export function ConnectionsPage() {
 
   return (
     <View class="flex-1 min-h-0 flex-row border-t border-border">
-      <View class="w-[232px] border-r border-border bg-card/45 flex-col">
-        <View class="h-12 px-2.5 justify-center border-b border-border">
+      <View class="w-[184px] lg:w-[224px] shrink-0 border-r border-border bg-card/45 flex-col">
+        <View
+          testID="connections-facet-header"
+          class="min-h-12 py-2 px-2.5 justify-center border-b border-border"
+        >
           <If
             when={supportsProcessRouting}
             else={
@@ -169,7 +172,10 @@ export function ConnectionsPage() {
       </View>
 
       <View class="flex-1 min-w-0 min-h-0">
-        <View class="min-h-12 py-2 px-4 flex-row items-center justify-between flex-wrap gap-2.5 border-b border-border">
+        <View
+          testID="connections-toolbar"
+          class="min-h-12 py-2 px-4 flex-row items-center flex-wrap gap-2 border-b border-border"
+        >
           <SegmentedControl<StatusFilter>
             compact
             options={[
@@ -187,40 +193,41 @@ export function ConnectionsPage() {
             onChange={(v) => ctrl.statusFilter.set(v)}
           />
 
-          <View class="flex-row items-center gap-2 flex-1 justify-end flex-wrap">
-            <TextField
-              search
-              value={ctrl.query()}
-              onChange={(v) => ctrl.query.set(v)}
-              placeholder={
-                supportsProcessRouting
-                  ? t("connections.searchPlaceholder")
-                  : t("connections.searchPlaceholderHostOnly")
-              }
-              class="flex-1 min-w-[140px] max-w-[260px]"
-            />
+          <TextField
+            search
+            value={ctrl.query()}
+            onChange={(v) => ctrl.query.set(v)}
+            placeholder={
+              supportsProcessRouting
+                ? t("connections.searchPlaceholder")
+                : t("connections.searchPlaceholderHostOnly")
+            }
+            class="flex-1 min-w-[160px]"
+          />
+
+          <ActionButton
+            testID="connections-pause-btn"
+            label={
+              connectionsPaused() ? t("connections.resume") : t("connections.pause")
+            }
+            icon={connectionsPaused() ? "play" : "stop"}
+            size="sm"
+            onPress={() => connectionsPaused.update((v) => !v)}
+          />
+          <If when={ctrl.closedCount() > 0}>
             <ActionButton
-              label={
-                connectionsPaused() ? t("connections.resume") : t("connections.pause")
-              }
-              icon={connectionsPaused() ? "play" : "stop"}
+              label={t("connections.clearHistory")}
               size="sm"
-              onPress={() => connectionsPaused.update((v) => !v)}
+              onPress={() => void ctrl.handleClearClosed()}
             />
-            <If when={ctrl.closedCount() > 0}>
-              <ActionButton
-                label={t("connections.clearHistory")}
-                size="sm"
-                onPress={() => void ctrl.handleClearClosed()}
-              />
-            </If>
-            <ActionButton
-              label={t("connections.closeAll")}
-              variant="danger"
-              size="sm"
-              onPress={() => void ctrl.handleCloseAll()}
-            />
-          </View>
+          </If>
+          <ActionButton
+            testID="connections-close-all-btn"
+            label={t("connections.closeAll")}
+            variant="danger"
+            size="sm"
+            onPress={() => void ctrl.handleCloseAll()}
+          />
         </View>
 
         <View class="flex-1 min-h-0">

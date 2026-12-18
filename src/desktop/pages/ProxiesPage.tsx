@@ -173,7 +173,9 @@ export function ProxiesPage() {
                   <If when={!isCollapsed()}>
                     <View
                       class={
-                        ctrl.viewStyle() === "grid" ? "flex-row flex-wrap gap-2.5" : ""
+                        ctrl.viewStyle() === "grid"
+                          ? "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 auto-rows-fr gap-2.5"
+                          : ""
                       }
                     >
                       <Each of={nodes()} key={(n) => n}>

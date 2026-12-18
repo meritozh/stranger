@@ -11,9 +11,7 @@ export function IpEndpointCard(props: {
 }) {
   return (
     <View
-      class={`${
-        props.wide ? "flex-1 min-w-[220px]" : ""
-      } rounded-(--radius) border p-3.5 gap-1.5 ${
+      class={`min-w-0 w-full h-full justify-between rounded-(--radius) border p-3.5 gap-1.5 ${
         props.highlight
           ? "border-primary/40 bg-primary/8"
           : "border-border bg-surface-elevated"
@@ -81,14 +79,10 @@ export function DnsResultBox(props: { result: () => DnsQueryResult }) {
 
 export function SiteProbeCard(props: {
   item: () => SiteProbeItem;
-  layout: "desktop" | "mobile";
+  layout?: "desktop" | "mobile";
 }) {
   return (
-    <View
-      class={`${
-        props.layout === "desktop" ? "w-[48%] md:w-[31.8%]" : "flex-1 min-w-0"
-      } rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1.5`}
-    >
+    <View class="min-w-0 w-full h-full justify-between rounded-(--radius) border border-border bg-surface-elevated p-3 gap-1.5">
       <View class="flex-row items-center justify-between gap-2">
         <Text class="flex-1 min-w-0 line-clamp-1 text-[13px] font-semibold text-foreground">
           {props.item().name}

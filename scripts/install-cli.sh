@@ -2,18 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-TARGET_DIR="${1:-}"
+TARGET_DIR="${1:-${HOME}/.local/bin}"
 APP_EXEC="${STRANGER_APP_EXEC:-/Applications/Stranger.app/Contents/MacOS/Stranger}"
-
-if [ -z "$TARGET_DIR" ]; then
-  if [ -d "/opt/homebrew/bin" ] && [ -w "/opt/homebrew/bin" ]; then
-    TARGET_DIR="/opt/homebrew/bin"
-  elif [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
-    TARGET_DIR="/usr/local/bin"
-  else
-    TARGET_DIR="${HOME}/.local/bin"
-  fi
-fi
 
 mkdir -p "$TARGET_DIR"
 DEST_LINK="${TARGET_DIR}/stranger"

@@ -55,7 +55,10 @@
     "infoPlist": {
       "StrangerAppGroup": "group.io.augite.stranger",
       "NSLocalNetworkUsageDescription": "Stranger 需要访问局域网以连接本地控制器或接收来自 macOS 的配置同步。",
-      "NSCameraUsageDescription": "Stranger 需要使用相机扫描来自 macOS 端的局域网配置同步二维码。"
+      "NSCameraUsageDescription": "Stranger 需要使用相机扫描来自 macOS 端的局域网配置同步二维码。",
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true
+      }
     },
     "entitlements": {
       "com.apple.security.application-groups": [

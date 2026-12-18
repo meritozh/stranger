@@ -19,31 +19,29 @@ export function ToolboxPage() {
         <SectionHeader
           title={t("toolbox.cacheTitle")}
           subtitle={t("toolbox.cacheSub")}
-          right={
-            <View class="flex-row items-center gap-2 flex-wrap">
-              <ActionButton
-                label={t("toolbox.flushFakeIp")}
-                icon="refresh"
-                size="sm"
-                disabled={!coreStatus().running}
-                onPress={() => void flushFakeIpCacheAction()}
-              />
-              <ActionButton
-                label={t("toolbox.flushDns")}
-                icon="refresh"
-                size="sm"
-                disabled={!coreStatus().running}
-                onPress={() => void flushDnsCacheAction()}
-              />
-              <ActionButton
-                label={t("toolbox.copyTerminalProxy")}
-                icon="terminal"
-                size="sm"
-                onPress={() => void copyTerminalProxyCommand()}
-              />
-            </View>
-          }
         />
+        <View class="w-full flex-row items-center gap-2 flex-wrap">
+          <ActionButton
+            label={t("toolbox.flushFakeIp")}
+            icon="refresh"
+            size="sm"
+            disabled={!coreStatus().running}
+            onPress={() => void flushFakeIpCacheAction()}
+          />
+          <ActionButton
+            label={t("toolbox.flushDns")}
+            icon="refresh"
+            size="sm"
+            disabled={!coreStatus().running}
+            onPress={() => void flushDnsCacheAction()}
+          />
+          <ActionButton
+            label={t("toolbox.copyTerminalProxy")}
+            icon="terminal"
+            size="sm"
+            onPress={() => void copyTerminalProxyCommand()}
+          />
+        </View>
       </Card>
       <Card class="gap-3">
         <SectionHeader
@@ -62,7 +60,7 @@ export function ToolboxPage() {
         />
         <If when={ctrl.ipResult()}>
           {(res) => (
-            <View class="flex-row flex-wrap gap-3">
+            <View class="grid grid-cols-1 md:grid-cols-2 auto-rows-fr gap-3">
               <IpEndpointCard title={t("toolbox.ipDirect")} info={res().direct} wide />
               <IpEndpointCard
                 title={t("toolbox.ipProxied")}
@@ -125,7 +123,7 @@ export function ToolboxPage() {
           }
         />
         <If when={ctrl.probeItems().length > 0}>
-          <View class="flex-row flex-wrap gap-2.5">
+          <View class="grid grid-cols-2 md:grid-cols-3 auto-rows-fr gap-2.5">
             <Each of={ctrl.probeItems()} key={(item) => item.name}>
               {(item) => <SiteProbeCard item={item} layout="desktop" />}
             </Each>

@@ -25,6 +25,7 @@ unsafe extern "C" {
         out_buf: *mut c_char,
         out_len: c_int,
     ) -> c_int;
+    fn stranger_apple_lan_ipv4(out_buf: *mut c_char, out_len: c_int) -> c_int;
     fn stranger_apple_generate_qr_png_base64(
         text: *const c_char,
         out_buf: *mut c_char,
@@ -216,6 +217,21 @@ pub fn send_reload_message() -> Result<String, String> {
         .to_string_lossy()
         .to_string();
     Ok(resp)
+}
+
+pub fn detect_lan_ipv4() -> Option<String> {
+    let mut out = [0u8; 64];
+    let rc = unsafe {
+        stranger_apple_lan_ipv4(out.as_mut_ptr() as *mut c_char, out.len() as c_int)
+    };
+    if rc <= 0 {
+        return None;
+    }
+    let ip = unsafe { CStr::from_ptr(out.as_ptr() as *const c_char) }
+        .to_string_lossy()
+        .trim()
+        .to_string();
+    if ip.is_empty() { None } else { Some(ip) }
 }
 
 pub fn generate_qr_png_base64(text: &str) -> Result<String, String> {

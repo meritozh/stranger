@@ -6,9 +6,9 @@ if [ -n "$TARGET_PATH" ]; then
   CANDIDATES=("$TARGET_PATH")
 else
   CANDIDATES=(
+    "${HOME}/.local/bin/stranger"
     "/opt/homebrew/bin/stranger"
     "/usr/local/bin/stranger"
-    "${HOME}/.local/bin/stranger"
   )
 fi
 
