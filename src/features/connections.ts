@@ -62,10 +62,14 @@ export function formatRuleSummary(c: ConnectionItem): string {
   return `${policy} (${rulePart})`;
 }
 
-export function createConnectionsController() {
+export interface ConnectionsControllerOptions {
+  initialStatusFilter?: StatusFilter;
+}
+
+export function createConnectionsController(options: ConnectionsControllerOptions = {}) {
   const groupMode = signal<GroupMode>(supportsProcessRouting ? "process" : "host");
   const selectedGroupKey = signal<string | null>(null);
-  const statusFilter = signal<StatusFilter>("all");
+  const statusFilter = signal<StatusFilter>(options.initialStatusFilter ?? "all");
   const query = signal("");
   const sort = signal<DataTableSort | null>({ key: "seq", direction: "descending" });
   const selectedConnId = signal<string | null>(null);

@@ -22,14 +22,15 @@ export function ProxyNodeCard(props: {
   const selected = () => props.currentNow() === props.nodeName();
   const raw = () => proxiesMap()[props.nodeName()];
   const delay = () => props.getDelay(props.nodeName());
+  const isDesktop = () => props.layout === "desktop";
 
   const sizeClass = () => {
     if (props.gridRow) {
-      return props.layout === "desktop"
-        ? "min-w-0 w-full h-full min-h-[60px]"
+      return isDesktop()
+        ? "min-w-0 w-full h-full min-h-[58px]"
         : "min-w-0 w-full h-full min-h-[62px]";
     }
-    return props.layout === "desktop" ? "w-full" : "w-full min-h-[54px]";
+    return isDesktop() ? "w-full" : "w-full min-h-[54px]";
   };
 
   const containerClass = () => {
@@ -75,9 +76,9 @@ export function ProxyNodeCard(props: {
         <View class="flex-1 min-w-0">
           <Text class="line-clamp-1 text-[11px] text-muted-foreground">
             {raw()?.type ?? "Proxy"}
-            {raw()?.server ? ` · ${raw()?.server}` : ""}
+            {!isDesktop() && raw()?.server ? ` · ${raw()?.server}` : ""}
           </Text>
-          <If when={raw()?.dialerProxy}>
+          <If when={!isDesktop() ? raw()?.dialerProxy : undefined}>
             {(dp) => (
               <Text class="line-clamp-1 text-[10px] text-primary">
                 {t("proxies.viaRelay", { proxy: dp() })}

@@ -116,13 +116,19 @@ describe("Stranger App", () => {
     await app.press("System");
   });
 
-  test("desktop macOS shell preserves sidebar navigation and live locale switching", async () => {
+  test("desktop macOS shell exposes 5 streamlined sidebar pages, collapsible advanced settings, and live locale switching", async () => {
     const app = await open("./App.tsx", {
       platform: "macos",
       width: 1200,
       height: 800,
     });
-    expect(app.shows("Live Throughput") || app.shows("实时网络吞吐")).toBe(true);
+    expect(app.shows("Top Proxy Traffic (24h)") || app.shows("代理流量消耗排行（24h）")).toBe(
+      true,
+    );
+    // Removed top-level noise pages are no longer in the desktop sidebar
+    expect(app.shows("Logs")).toBe(false);
+    expect(app.shows("Rules")).toBe(false);
+    expect(app.shows("Tools")).toBe(false);
 
     if (app.shows("Settings")) {
       await app.press("Settings");
@@ -136,17 +142,28 @@ describe("Stranger App", () => {
 
     await app.waitFor("简体中文");
     await app.press("简体中文");
-    await app.waitFor("网络扩展与本地控制器");
-    expect(app.shows("桌面行为与菜单栏")).toBe(true);
+    await app.waitFor("通用");
+    expect(app.shows("网络与同步")).toBe(true);
+    expect(app.shows("命令行与关于")).toBe(true);
     expect(app.shows("开机自动启动")).toBe(true);
-    expect(app.shows("端口与内核进阶参数")).toBe(true);
     expect(app.shows("局域网扫码同步（macOS → iOS）")).toBe(true);
     expect(app.shows("命令行工具（stranger CLI）")).toBe(true);
-    expect(app.shows("排障与版本更新")).toBe(true);
-    expect(app.shows("远程控制器")).toBe(false);
+    // Advanced kernel items are collapsed by default until toggled open
+    expect(app.shows("高级设置")).toBe(true);
+    expect(app.shows("独立 HTTP 端口（0=关闭）")).toBe(false);
+    await app.press("id:settings-advanced-toggle");
+    await app.waitFor("DNS 与隧道进阶");
+    expect(app.shows("域名嗅探（Sniffer）")).toBe(true);
+    expect(app.shows("GeoIP / GeoSite 自动更新")).toBe(true);
+    expect(app.shows("独立 HTTP 端口（0=关闭）")).toBe(true);
 
-    await app.press("配置管理");
-    await app.waitFor("编辑 YAML");
+    // Proxies page has streamlined toolbar + streaming probe modal trigger
+    await app.press("id:sidebar-nav-proxies");
+    await app.waitFor("id:proxies-probe-btn");
+    expect(app.shows("连通性检测")).toBe(true);
+
+    // Config page keeps Profiles + Custom YAML tabs with streamlined toolbar
+    await app.press("id:sidebar-nav-profiles");
     await app.waitFor("当前启用");
     expect(app.shows("Base")).toBe(false);
     expect(app.shows("合并编排")).toBe(false);
@@ -166,22 +183,23 @@ describe("Stranger App", () => {
       await app.waitFor("新建 YAML 补丁");
     }
 
-    await app.press("流量统计");
-    await app.waitFor("区间总流量");
-    expect(app.shows("按服务")).toBe(true);
-    expect(app.shows("流媒体")).toBe(true);
-    expect(app.shows("MATCH 代理")).toBe(true);
-    expect(app.shows("流媒体流量")).toBe(true);
+    // Traffic page merges Top Usage ranking + minimalist Connections sub-tab
+    await app.press("id:sidebar-nav-traffic");
+    await app.waitFor("消耗排行");
+    expect(app.shows("按进程")).toBe(true);
+    expect(app.shows("按主机")).toBe(true);
+    expect(app.shows("代理流量 ↓")).toBe(true);
+    expect(app.shows("快捷规则")).toBe(true);
+    await app.press("实时连接");
+    await app.waitFor("id:connections-toolbar");
+    expect(app.shows("断开全部")).toBe(true);
 
-    await app.press("设置");
+    await app.press("id:sidebar-nav-settings");
     await app.waitFor("label:界面语言");
-    expect(app.shows("域名嗅探（Sniffer）")).toBe(true);
-    expect(app.shows("GeoIP / GeoSite 自动更新")).toBe(true);
-    expect(app.shows("异常流量与流媒体监控")).toBe(true);
     await app.press("label:界面语言");
     await app.waitFor("English");
     await app.press("English");
-    await app.waitFor("Network Extension & Local Controller");
+    await app.waitFor("General");
 
     await app.press("label:Language");
     await app.waitFor("System");
@@ -301,36 +319,27 @@ describe("Stranger App", () => {
       modules: { "stranger-native": mockNative },
     });
 
-    await app.waitFor("Start Proxy");
-    expect(app.enabled("id:dashboard-core-toggle")).toBe(true);
+    await app.waitFor("id:toolbar-core-toggle");
     expect(app.enabled("id:toolbar-core-toggle")).toBe(true);
 
-    // 1. Click Start Proxy -> disabled immediately and stays disabled while vpnStatus="connecting"
-    await app.press("id:dashboard-core-toggle");
-    await app.waitUntil(() => !app.enabled("id:dashboard-core-toggle"));
-    expect(app.enabled("id:dashboard-core-toggle")).toBe(false);
+    // 1. Click toolbar toggle -> disabled immediately and stays disabled while vpnStatus="connecting"
+    await app.press("id:toolbar-core-toggle");
+    await app.waitUntil(() => !app.enabled("id:toolbar-core-toggle"));
     expect(app.enabled("id:toolbar-core-toggle")).toBe(false);
     expect(app.shows("Starting…")).toBe(true);
     expect(app.shows("Starting Proxy")).toBe(true);
-    await expect(app.press("id:dashboard-core-toggle")).rejects.toMatchObject({
-      code: "ERR_NSH_TEST_DISABLED",
-    });
     await expect(app.press("id:toolbar-core-toggle")).rejects.toMatchObject({
       code: "ERR_NSH_TEST_DISABLED",
     });
     expect(startCalls).toBe(1);
 
-    // 2. Across polling ticks while still connecting -> buttons MUST stay disabled
+    // 2. Across polling ticks while still connecting -> button MUST stay disabled
     await app.wait(350);
-    expect(app.enabled("id:dashboard-core-toggle")).toBe(false);
     expect(app.enabled("id:toolbar-core-toggle")).toBe(false);
     expect(app.shows("Starting…")).toBe(true);
-    await expect(app.press("id:dashboard-core-toggle")).rejects.toMatchObject({
-      code: "ERR_NSH_TEST_DISABLED",
-    });
     expect(startCalls).toBe(1);
 
-    // 3. PacketTunnel finishes booting -> vpnStatus="connected" -> buttons re-enable as Stop Proxy
+    // 3. PacketTunnel finishes booting -> vpnStatus="connected" -> button re-enables as Running
     statusState = {
       ...statusState,
       running: true,
@@ -338,33 +347,27 @@ describe("Stranger App", () => {
       coreVersion: "1.19.35",
       vpnStatus: "connected",
     };
-    await app.waitUntil(() => app.enabled("id:dashboard-core-toggle"), { timeout: 3000 });
-    expect(app.enabled("id:toolbar-core-toggle")).toBe(true);
-    await app.waitFor("Stop Proxy");
+    await app.waitUntil(() => app.enabled("id:toolbar-core-toggle"), { timeout: 3000 });
+    await app.waitFor("Network Protected");
 
-    // 4. Click Stop Proxy -> disabled immediately and stays disabled while vpnStatus="disconnecting"
-    await app.press("id:dashboard-core-toggle");
-    await app.waitUntil(() => !app.enabled("id:dashboard-core-toggle"));
-    expect(app.enabled("id:dashboard-core-toggle")).toBe(false);
+    // 4. Click toolbar toggle -> disabled immediately and stays disabled while vpnStatus="disconnecting"
+    await app.press("id:toolbar-core-toggle");
+    await app.waitUntil(() => !app.enabled("id:toolbar-core-toggle"));
     expect(app.enabled("id:toolbar-core-toggle")).toBe(false);
     expect(app.shows("Stopping…")).toBe(true);
     expect(app.shows("Stopping Proxy")).toBe(true);
-    await expect(app.press("id:dashboard-core-toggle")).rejects.toMatchObject({
-      code: "ERR_NSH_TEST_DISABLED",
-    });
     await expect(app.press("id:toolbar-core-toggle")).rejects.toMatchObject({
       code: "ERR_NSH_TEST_DISABLED",
     });
     expect(stopCalls).toBe(1);
 
-    // 5. Across polling ticks while still disconnecting -> buttons MUST stay disabled
+    // 5. Across polling ticks while still disconnecting -> button MUST stay disabled
     await app.wait(350);
-    expect(app.enabled("id:dashboard-core-toggle")).toBe(false);
     expect(app.enabled("id:toolbar-core-toggle")).toBe(false);
     expect(app.shows("Stopping…")).toBe(true);
     expect(stopCalls).toBe(1);
 
-    // 6. PacketTunnel finishes tearing down -> vpnStatus="disconnected" -> buttons re-enable as Start Proxy
+    // 6. PacketTunnel finishes tearing down -> vpnStatus="disconnected" -> button re-enables as Stopped
     statusState = {
       ...statusState,
       running: false,
@@ -372,9 +375,8 @@ describe("Stranger App", () => {
       coreVersion: null,
       vpnStatus: "disconnected",
     };
-    await app.waitUntil(() => app.enabled("id:dashboard-core-toggle"), { timeout: 3000 });
-    expect(app.enabled("id:toolbar-core-toggle")).toBe(true);
-    await app.waitFor("Start Proxy");
+    await app.waitUntil(() => app.enabled("id:toolbar-core-toggle"), { timeout: 3000 });
+    await app.waitFor("Proxy Stopped");
   });
 
   test("mobile re-enables start button when async VPN start fails after connecting", async () => {
@@ -618,8 +620,8 @@ describe("Stranger App", () => {
         "stranger-native": makeMock("macos"),
       },
     });
-    await desktop.waitFor("启动代理");
-    await desktop.press("id:dashboard-core-toggle");
+    await desktop.waitFor("id:toolbar-core-toggle");
+    await desktop.press("id:toolbar-core-toggle");
     await desktop.waitFor("id:toast-pill");
 
     const dPill = desktop.layout("id:toast-pill")!;
@@ -899,44 +901,30 @@ describe("Stranger App", () => {
         modules: { "stranger-native": mockNative },
       });
 
-      // 1. Connections toolbar
-      await app.waitFor("Connections");
+      // 1. Traffic Ranking toolbar (fits cleanly without right-edge clipping)
+      await app.waitFor("id:sidebar-nav-traffic");
+      await app.press("id:sidebar-nav-traffic");
+      await app.waitFor("id:traffic-toolbar");
+      const trafficBar = app.layout("id:traffic-toolbar")!;
+      const clearBtn = app.layout("id:traffic-clear-btn")!;
+      expect(clearBtn.x + clearBtn.width).toBeLessThanOrEqual(trafficBar.x + trafficBar.width + 1);
+
+      // 2. Minimalist Connections sub-tab inside Traffic
       await app.press("Connections");
       await app.waitFor("id:connections-toolbar");
       const connBar = app.layout("id:connections-toolbar")!;
-      const facetHeader = app.layout("id:connections-facet-header")!;
       const pauseBtn = app.layout("id:connections-pause-btn")!;
       const closeBtn = app.layout("id:connections-close-all-btn")!;
       expect(pauseBtn.x + pauseBtn.width).toBeLessThanOrEqual(connBar.x + connBar.width + 1);
       expect(closeBtn.x + closeBtn.width).toBeLessThanOrEqual(connBar.x + connBar.width + 1);
-      // Pause and Close All stay side by side on the same row
       expect(Math.abs(pauseBtn.y - closeBtn.y)).toBeLessThanOrEqual(2);
-      // When single-line at 1150px, left facet header and right toolbar bottom borders align flush
-      if (width >= 1150) {
-        expect(Math.abs(facetHeader.y - connBar.y)).toBeLessThanOrEqual(0.5);
-        expect(Math.abs(facetHeader.height - connBar.height)).toBeLessThanOrEqual(0.5);
-      }
 
-      // 2. Traffic toolbar (no right-edge clipping, no overlap between filters & search/actions)
-      await app.press("Traffic");
-      await app.waitFor("id:traffic-toolbar");
-      const trafficBar = app.layout("id:traffic-toolbar")!;
-      const filtersRow = app.layout("id:traffic-filters-row")!;
-      const actionsRow = app.layout("id:traffic-actions-row")!;
-      const filterSeg = app.layout("id:traffic-filter-segment")!;
-      const refreshBtn = app.layout("id:traffic-refresh-btn")!;
-      const clearBtn = app.layout("id:traffic-clear-btn")!;
-      expect(filterSeg.x + filterSeg.width).toBeLessThanOrEqual(trafficBar.x + trafficBar.width + 1);
-      expect(refreshBtn.x + refreshBtn.width).toBeLessThanOrEqual(trafficBar.x + trafficBar.width + 1);
-      expect(clearBtn.x + clearBtn.width).toBeLessThanOrEqual(trafficBar.x + trafficBar.width + 1);
-      expect(actionsRow.y).toBeGreaterThanOrEqual(filtersRow.y + filtersRow.height - 1);
-
-      // 3. Config toolbar (Preview Merged wraps inside toolbar card without clipping)
-      await app.press("Config");
+      // 3. Config toolbar (compact single row + overflow menu without clipping)
+      await app.press("id:sidebar-nav-profiles");
       await app.waitFor("id:config-toolbar");
       const configBar = app.layout("id:config-toolbar")!;
-      const previewBtn = app.layout("id:config-preview-merged-btn")!;
-      expect(previewBtn.x + previewBtn.width).toBeLessThanOrEqual(configBar.x + configBar.width + 1);
+      const moreBtn = app.layout("id:config-more-btn")!;
+      expect(moreBtn.x + moreBtn.width).toBeLessThanOrEqual(configBar.x + configBar.width + 1);
     }
   });
 });

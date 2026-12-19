@@ -18,17 +18,15 @@ import {
   coreStatus,
   coreTransition,
   flushFakeIpCacheAction,
-  handleToolbarRefresh,
   isCoreBusy,
-  profiles,
   proxiesMap,
   registerTrafficNavigator,
-  rules,
   selectProxyNode,
   switchOutboundMode,
   telemetry,
   toggleCoreRunning,
   trafficAlertCount,
+  trafficSubTab,
   traySummaryText,
   useAppLifecycle,
 } from "../store/appStore";
@@ -44,76 +42,54 @@ import {
   ToastBanner,
   ToolbarStatusButton,
 } from "../ui";
-import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { LogsPage } from "./pages/LogsPage";
 import { ProfilesPage } from "./pages/ProfilesPage";
 import { ProxiesPage } from "./pages/ProxiesPage";
-import { RulesPage } from "./pages/RulesPage";
 import { SettingsPage } from "./pages/SettingsPage";
-import { ToolboxPage } from "./pages/ToolboxPage";
 import { TrafficPage } from "./pages/TrafficPage";
 
+type DesktopTabId = "dashboard" | "proxies" | "traffic" | "profiles" | "settings";
+
 interface NavItem {
-  id: TabId;
+  id: DesktopTabId;
   labelKey: TranslationKey;
   icon: IconName;
-  section: "top" | "library" | "tools";
-  count?: () => number | null;
+  alertCount?: () => number;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: "dashboard", labelKey: "nav.dashboard", icon: "gauge", section: "top" },
-  { id: "proxies", labelKey: "nav.proxies", icon: "network", section: "top" },
-  {
-    id: "profiles",
-    labelKey: "nav.profiles",
-    icon: "layers",
-    section: "library",
-    count: () => profiles().length || null,
-  },
-  {
-    id: "connections",
-    labelKey: "nav.connections",
-    icon: "activity",
-    section: "library",
-    count: () => telemetry().activeConnections || null,
-  },
+  { id: "dashboard", labelKey: "nav.desktopHome", icon: "gauge" },
+  { id: "proxies", labelKey: "nav.desktopProxies", icon: "network" },
   {
     id: "traffic",
-    labelKey: "nav.traffic",
+    labelKey: "nav.desktopTraffic",
     icon: "barChart",
-    section: "library",
-    count: () => trafficAlertCount() || null,
+    alertCount: () => trafficAlertCount(),
   },
-  {
-    id: "logs",
-    labelKey: "nav.logs",
-    icon: "terminal",
-    section: "library",
-    count: () => telemetry().logs.length || null,
-  },
-  {
-    id: "rules",
-    labelKey: "nav.rules",
-    icon: "filter",
-    section: "library",
-    count: () => rules().length || null,
-  },
-  { id: "toolbox", labelKey: "nav.toolbox", icon: "wrench", section: "tools" },
-  { id: "settings", labelKey: "nav.settings", icon: "settings", section: "tools" },
+  { id: "profiles", labelKey: "nav.desktopProfiles", icon: "layers" },
+  { id: "settings", labelKey: "nav.desktopSettings", icon: "settings" },
 ];
 
-const PAGE_TITLE_KEYS: Record<TabId, TranslationKey> = {
-  dashboard: "nav.dashboard",
-  proxies: "nav.proxies",
-  profiles: "nav.profiles",
-  connections: "nav.connections",
-  traffic: "nav.traffic",
-  logs: "nav.logs",
-  rules: "nav.rules",
-  toolbox: "nav.toolbox",
-  settings: "nav.settings",
+function resolveDesktopTab(tab: TabId): DesktopTabId {
+  if (tab === "connections") return "traffic";
+  if (
+    tab === "dashboard" ||
+    tab === "proxies" ||
+    tab === "traffic" ||
+    tab === "profiles" ||
+    tab === "settings"
+  ) {
+    return tab;
+  }
+  return "dashboard";
+}
+
+const PAGE_TITLE_KEYS: Record<DesktopTabId, TranslationKey> = {
+  dashboard: "nav.desktopHome",
+  proxies: "nav.desktopProxies",
+  traffic: "nav.desktopTraffic",
+  profiles: "nav.desktopProfiles",
+  settings: "nav.desktopSettings",
 };
 
 function ScreenHost(props: { children: any }) {
@@ -126,10 +102,12 @@ function ScreenHost(props: { children: any }) {
 }
 
 function SidebarNavRow(props: { item: NavItem }) {
-  const selected = () => activeTab() === props.item.id;
-  const countVal = () => props.item.count?.() ?? null;
+  const selected = () => resolveDesktopTab(activeTab()) === props.item.id;
+  const alerts = () => props.item.alertCount?.() ?? 0;
+
   return (
     <Button
+      testID={`sidebar-nav-${props.item.id}`}
       selected={selected()}
       onPress={() => activeTab.set(props.item.id)}
       class={`h-8 flex-row items-center justify-between rounded-(--radius) px-2.5 transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-sidebar-ring ${
@@ -154,49 +132,42 @@ function SidebarNavRow(props: { item: NavItem }) {
           {t(props.item.labelKey as any)}
         </Text>
       </View>
-      <If when={countVal() !== null}>
-        <Text
-          class={`text-xs tabular-nums ${
-            selected()
-              ? "font-medium text-sidebar-primary-foreground/90"
-              : "text-muted-foreground"
+      <If when={alerts() > 0}>
+        <View
+          class={`px-1.5 py-0.5 rounded-full ${
+            selected() ? "bg-sidebar-primary-foreground/20" : "bg-warning/20"
           }`}
         >
-          {String(countVal())}
-        </Text>
+          <Text
+            class={`text-[10px] font-semibold tabular-nums ${
+              selected() ? "text-sidebar-primary-foreground" : "text-warning"
+            }`}
+          >
+            {String(alerts())}
+          </Text>
+        </View>
       </If>
     </Button>
   );
 }
 
 function DesktopPages() {
+  const current = () => resolveDesktopTab(activeTab());
   return (
     <View class="flex-1 min-h-0">
-      <If when={activeTab() === "dashboard"}>
+      <If when={current() === "dashboard"}>
         <ScreenHost><DashboardPage /></ScreenHost>
       </If>
-      <If when={activeTab() === "proxies"}>
+      <If when={current() === "proxies"}>
         <ScreenHost><ProxiesPage /></ScreenHost>
       </If>
-      <If when={activeTab() === "profiles"}>
-        <ScreenHost><ProfilesPage /></ScreenHost>
-      </If>
-      <If when={activeTab() === "connections"}>
-        <ScreenHost><ConnectionsPage /></ScreenHost>
-      </If>
-      <If when={activeTab() === "traffic"}>
+      <If when={current() === "traffic"}>
         <ScreenHost><TrafficPage /></ScreenHost>
       </If>
-      <If when={activeTab() === "logs"}>
-        <ScreenHost><LogsPage /></ScreenHost>
+      <If when={current() === "profiles"}>
+        <ScreenHost><ProfilesPage /></ScreenHost>
       </If>
-      <If when={activeTab() === "rules"}>
-        <ScreenHost><RulesPage /></ScreenHost>
-      </If>
-      <If when={activeTab() === "toolbox"}>
-        <ScreenHost><ToolboxPage /></ScreenHost>
-      </If>
-      <If when={activeTab() === "settings"}>
+      <If when={current() === "settings"}>
         <ScreenHost><SettingsPage /></ScreenHost>
       </If>
     </View>
@@ -214,6 +185,7 @@ function showMainWindow() {
 function DesktopShellContent() {
   registerTrafficNavigator(() => {
     showMainWindow();
+    trafficSubTab.set("ranking");
     activeTab.set("traffic");
   });
   useAppLifecycle();
@@ -329,9 +301,6 @@ function DesktopShellContent() {
   });
 
   const sidebarOpen = signal(true);
-  const topItems = NAV_ITEMS.filter((i) => i.section === "top");
-  const libraryItems = NAV_ITEMS.filter((i) => i.section === "library");
-  const toolItems = NAV_ITEMS.filter((i) => i.section === "tools");
 
   const toggleSidebar = () => {
     animateLayout("ease");
@@ -350,7 +319,7 @@ function DesktopShellContent() {
                 state: "followsWindowActiveState",
               },
             }}
-            class="w-[232px] border-r border-sidebar-border"
+            class="w-[216px] border-r border-sidebar-border"
           >
             <TitleBar class="h-[52px]">
               <View class="flex-1 flex-row items-center justify-end gap-1.5 px-3">
@@ -362,50 +331,31 @@ function DesktopShellContent() {
               </View>
             </TitleBar>
 
-            <View class="flex-1 px-3 pt-2 gap-0.5">
-              <Each of={topItems} key={(item) => item.id}>
-                {(item) => <SidebarNavRow item={item()} />}
-              </Each>
-
-              <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
-                {t("nav.sectionLibrary")}
-              </Text>
-              <Each of={libraryItems} key={(item) => item.id}>
-                {(item) => <SidebarNavRow item={item()} />}
-              </Each>
-
-              <Text class="px-2.5 pt-4 pb-1 text-[11px] font-semibold text-muted-foreground">
-                {t("nav.sectionTools")}
-              </Text>
-              <Each of={toolItems} key={(item) => item.id}>
+            <View class="flex-1 px-3 pt-2 gap-1">
+              <Each of={NAV_ITEMS} key={(item) => item.id}>
                 {(item) => <SidebarNavRow item={item()} />}
               </Each>
             </View>
 
-            <View class="h-[58px] px-4 justify-center border-t border-sidebar-border gap-1.5">
-              <View class="flex-row items-center justify-between">
-                <View class="flex-row items-center gap-1.5">
-                  <View
-                    class={`size-1.5 rounded-full ${
-                      coreTransition() !== null
-                        ? "bg-warning"
-                        : coreStatus().running
-                          ? "bg-success"
-                          : "bg-muted-foreground/45"
-                    }`}
-                  />
-                  <Text class="text-xs font-medium text-muted-foreground">
-                    {coreTransition() === "starting"
-                      ? t("status.starting")
-                      : coreTransition() === "stopping"
-                        ? t("status.stopping")
-                        : coreStatus().running
-                          ? t("status.running")
-                          : t("status.stopped")}
-                  </Text>
-                </View>
-                <Text class="text-[11px] text-muted-foreground tabular-nums">
-                  {coreStatus().coreVersion ?? "mihomo"}
+            <View class="h-[54px] px-4 justify-center border-t border-sidebar-border gap-1">
+              <View class="flex-row items-center gap-1.5">
+                <View
+                  class={`size-1.5 rounded-full ${
+                    coreTransition() !== null
+                      ? "bg-warning"
+                      : coreStatus().running
+                        ? "bg-success"
+                        : "bg-muted-foreground/45"
+                  }`}
+                />
+                <Text class="text-xs font-medium text-muted-foreground">
+                  {coreTransition() === "starting"
+                    ? t("status.starting")
+                    : coreTransition() === "stopping"
+                      ? t("status.stopping")
+                      : coreStatus().running
+                        ? t("status.running")
+                        : t("status.stopped")}
                 </Text>
               </View>
               <View class="flex-row items-center justify-between">
@@ -430,7 +380,7 @@ function DesktopShellContent() {
           <TitleBar class="h-[52px]">
             <View
               class={`flex-1 flex-row items-center gap-2.5 ${
-                sidebarOpen() ? "pl-6 pr-[340px]" : "pl-2 pr-[340px]"
+                sidebarOpen() ? "pl-6 pr-[300px]" : "pl-2 pr-[300px]"
               }`}
             >
               <If when={!sidebarOpen()}>
@@ -441,7 +391,7 @@ function DesktopShellContent() {
                 />
               </If>
               <Text role="header" class="text-[15px] font-semibold text-foreground">
-                {t(PAGE_TITLE_KEYS[activeTab()] as any)}
+                {t(PAGE_TITLE_KEYS[resolveDesktopTab(activeTab())] as any)}
               </Text>
             </View>
           </TitleBar>
@@ -454,12 +404,6 @@ function DesktopShellContent() {
         desktop={{ windowDrag: false }}
         class="absolute top-0 right-6 h-[52px] flex-row items-center gap-2"
       >
-        <IconButton
-          icon="refresh"
-          accessibilityLabel={t("nav.refreshStatus")}
-          onPress={handleToolbarRefresh}
-        />
-
         <SegmentedControl<OutboundMode>
           variant="glass"
           compact
@@ -496,8 +440,8 @@ export function DesktopApp() {
       transparent
       backdrop="sidebar"
       closeOnPress={false}
-      defaultSize={{ width: 1120, height: 740 }}
-      minSize={{ width: 840, height: 580 }}
+      defaultSize={{ width: 1080, height: 720 }}
+      minSize={{ width: 840, height: 560 }}
       ref={(node) => {
         mainWindowRef = node;
       }}

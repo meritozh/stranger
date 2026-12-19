@@ -28,6 +28,11 @@ nav:
   moreSubtitleLogs: Live mihomo kernel logs and diagnostics
   moreSubtitleTools: Egress IP check, DNS lookup, and latency probes
   moreSubtitleSettings: Appearance, tunnel options, DNS override, and controller
+  desktopHome: Overview
+  desktopProxies: Proxies
+  desktopTraffic: Traffic
+  desktopProfiles: Profiles
+  desktopSettings: Settings
   collapseSidebar: Collapse Sidebar
   expandSidebar: Expand Sidebar
   refreshStatus: Refresh Status
@@ -190,6 +195,11 @@ dashboard:
   manageOverrides: Manage
   overridesEmpty: No rule subscriptions or YAML rule patches enabled. Add them in Config → Rule.
   customOverrideDesc: YAML rule patch
+  topProxyTitle: Top Proxy Traffic (24h)
+  topProxyEmpty: No proxy traffic recorded yet
+  viewAllTraffic: View All
+  alertsBannerTitle: "Traffic Alerts (%{count})"
+  sessionTotal: "Session %{bytes}"
 
 proxies:
   searchPlaceholder: Search nodes or groups…
@@ -211,6 +221,11 @@ proxies:
   sourceConfig: From Config · Offline Selection
   sourceLive: Live Core
   viaRelay: "Via Relay: %{proxy}"
+  probeBtn: Probe
+  probeModalTitle: Streaming & Service Probe
+  probeModalSub: Check reachability and latency for streaming and AI services via active proxy
+  probeRetest: Re-test
+  probeEmpty: Run a probe to test streaming and AI service reachability.
 
 profiles:
   tabProfiles: "Profiles (%{count})"
@@ -279,6 +294,8 @@ profiles:
   descPlaceholder: Brief summary of this YAML patch
   defaultLocalName: Local Profile
   defaultOverrideName: Custom YAML Patch
+  moreActions: More
+  advancedFetchToggle: Advanced Fetch Options
 
 connections:
   byProcess: By Process
@@ -546,6 +563,15 @@ settings:
   cliUninstallFailedToast: "CLI uninstall failed: %{err}"
   cliPathCopiedToast: Copied PATH export command
   cliExampleCopiedToast: Copied example command (stranger status --json)
+  generalTitle: General
+  networkSyncTitle: Network & Sync
+  cliAboutTitle: CLI & About
+  advancedToggleTitle: Advanced Settings
+  advancedToggleSub: DNS override, ports & kernel, Geo databases, monitor thresholds, logs & local controller
+  advancedDnsTunnelSection: DNS & Tunnel Options
+  advancedGeoKernelSection: Geo Databases & Kernel
+  advancedMonitorSection: Traffic Monitor Thresholds
+  advancedLogCtrlSection: Logs & Local Controller
 traffic:
   range1d: 24h
   range3d: 3 Days
@@ -608,6 +634,17 @@ traffic:
   alertIgnoredToast: "Silenced alerts for %{target}"
   alertUnignoredToast: "Restored alerts for %{target}"
   notifyTitle: Traffic Rule Alert
+  tabRanking: Top Usage
+  tabConnections: Connections
+  tabConnectionsCount: "Connections (%{count})"
+  summaryCompact: "Proxy %{proxy} (%{share}) · Streaming %{streaming} · Total %{total} · %{count} conns"
+  quickDirect: Direct
+  quickReject: Block
+  colProxyTraffic: Proxy Traffic
+  colAction: Quick Rule
+  connColTarget: Process / Host
+  connColRoute: Rule / Outbound
+  connColTraffic: Speed / Total
 
 contextMenu:
   addRuleDomainSuffix: Add Rule by Domain Suffix…

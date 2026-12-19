@@ -82,12 +82,19 @@ export function buildTrafficRuleForItem(
   return `DOMAIN-SUFFIX,${item.name},${action}`;
 }
 
-export function createTrafficController() {
+export interface TrafficControllerOptions {
+  initialGroupBy?: GroupBy;
+  initialSort?: DataTableSort | null;
+}
+
+export function createTrafficController(options: TrafficControllerOptions = {}) {
   const range = signal<RangeOption>("1");
-  const groupBy = signal<GroupBy>("service");
+  const groupBy = signal<GroupBy>(options.initialGroupBy ?? "service");
   const filter = signal<TrafficFilter>("all");
   const query = signal("");
-  const sort = signal<DataTableSort | null>({ key: "total", direction: "descending" });
+  const sort = signal<DataTableSort | null>(
+    options.initialSort ?? { key: "total", direction: "descending" },
+  );
   const report = signal<TrafficStatsReport>(EMPTY_REPORT);
   const selectedName = signal<string | null>(null);
   const loading = signal(false);

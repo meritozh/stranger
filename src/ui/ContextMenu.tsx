@@ -152,3 +152,28 @@ export function RowContextMenu(props: {
     </BaseContextMenu>
   );
 }
+
+/**
+ * Click-triggered Liquid Glass Dropdown Menu for compact toolbar and row overflow actions.
+ */
+export function DropdownMenu(props: {
+  items: () => ContextMenuEntry[];
+  trigger: JSX.Element;
+  align?: "start" | "center" | "end";
+}) {
+  return (
+    <Menu
+      placement="bottom"
+      align={props.align ?? "end"}
+      offset={6}
+      popupStyle={{ ...GLASS_INTERACTIVE, backdropFilter: "blur(24px)" }}
+      popupClass="min-w-[180px] rounded-[14px] p-[5px] shadow-xl transition-all duration-150"
+      popupStartingClass="opacity-0 scale-95"
+      popupEndingClass="opacity-0 scale-95"
+      backdropClass="bg-transparent"
+      trigger={props.trigger}
+    >
+      {renderEntries(props.items)}
+    </Menu>
+  );
+}

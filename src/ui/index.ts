@@ -3,6 +3,7 @@ export type { ButtonSize, ButtonVariant } from "./Button";
 export { BottomSheet, ModalDialog } from "./Dialog";
 export {
   closeTableContextMenu,
+  DropdownMenu,
   openTableContextMenu,
   RowContextMenu,
   TableContextMenu,

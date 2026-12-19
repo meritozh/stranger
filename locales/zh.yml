@@ -28,6 +28,11 @@ nav:
   moreSubtitleLogs: 查看 mihomo 内核实时日志与诊断信息
   moreSubtitleTools: 出口 IP 检测、DNS 查询与连通性测速
   moreSubtitleSettings: 外观语言、隧道参数、DNS 覆写与控制器
+  desktopHome: 首页
+  desktopProxies: 节点
+  desktopTraffic: 流量
+  desktopProfiles: 配置
+  desktopSettings: 设置
   collapseSidebar: 收起侧边栏
   expandSidebar: 展开侧边栏
   refreshStatus: 刷新状态
@@ -190,6 +195,11 @@ dashboard:
   manageOverrides: 管理 Rules
   overridesEmpty: 当前未开启规则订阅或 YAML 规则补丁。可在「配置管理 → Rule」中按需添加。
   customOverrideDesc: YAML 规则补丁
+  topProxyTitle: 代理流量消耗排行（24h）
+  topProxyEmpty: 暂无代理流量消耗记录
+  viewAllTraffic: 查看全部
+  alertsBannerTitle: "异常流量提醒 (%{count})"
+  sessionTotal: "本次累计 %{bytes}"
 
 proxies:
   searchPlaceholder: 搜索节点或策略组名称…
@@ -211,6 +221,11 @@ proxies:
   sourceConfig: 配置解析 · 离线预选
   sourceLive: 内核实时
   viaRelay: "中继入口: %{proxy}"
+  probeBtn: 连通性检测
+  probeModalTitle: 流媒体与服务连通性检测
+  probeModalSub: 通过当前代理并发检测常用流媒体与 AI 服务的可达性和延迟
+  probeRetest: 重新检测
+  probeEmpty: 点击检测开始并发探测常用流媒体与 AI 服务。
 
 profiles:
   tabProfiles: "配置文件 (%{count})"
@@ -279,6 +294,8 @@ profiles:
   descPlaceholder: 简短描述此 YAML 补丁的用途
   defaultLocalName: 本地配置
   defaultOverrideName: 自定义 YAML 补丁
+  moreActions: 更多操作
+  advancedFetchToggle: 高级拉取选项
 
 connections:
   byProcess: 按进程
@@ -546,6 +563,15 @@ settings:
   cliUninstallFailedToast: "卸载 CLI 失败：%{err}"
   cliPathCopiedToast: 已复制 PATH 导出命令
   cliExampleCopiedToast: 已复制示例命令（stranger status --json）
+  generalTitle: 通用
+  networkSyncTitle: 网络与同步
+  cliAboutTitle: 命令行与关于
+  advancedToggleTitle: 高级设置
+  advancedToggleSub: DNS 覆写、端口与内核进阶参数、Geo 数据库、监控阈值、日志存储与本地控制器
+  advancedDnsTunnelSection: DNS 与隧道进阶
+  advancedGeoKernelSection: Geo 数据库与内核进阶
+  advancedMonitorSection: 流量监控阈值与白名单
+  advancedLogCtrlSection: 日志与本地控制器
 traffic:
   range1d: 最近 1 天
   range3d: 最近 3 天
@@ -608,6 +634,17 @@ traffic:
   alertIgnoredToast: "已将 %{target} 加入不再提醒列表"
   alertUnignoredToast: "已恢复 %{target} 的异常提醒"
   notifyTitle: 检测到流量规则异常
+  tabRanking: 消耗排行
+  tabConnections: 实时连接
+  tabConnectionsCount: "实时连接 (%{count})"
+  summaryCompact: "代理 %{proxy}（%{share}） · 流媒体 %{streaming} · 总计 %{total} · %{count} 次连接"
+  quickDirect: 直连
+  quickReject: 拦截
+  colProxyTraffic: 代理流量
+  colAction: 快捷规则
+  connColTarget: 进程 / 主机
+  connColRoute: 规则 / 出口
+  connColTraffic: 速率 / 流量
 
 contextMenu:
   addRuleDomainSuffix: 按域名后缀添加规则…

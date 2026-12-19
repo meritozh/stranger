@@ -1,11 +1,14 @@
-import { Scroll, View } from "nsh";
+import { Scroll, signal, Text, View } from "nsh";
+import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 import type { createProfilesController } from "../features/profiles";
 import type { ProfileFetchMode } from "../types";
 import {
   ActionButton,
+  animateLayout,
   CodeEditor,
   Divider,
+  Icon,
   ModalDialog,
   SectionHeader,
   SelectRow,
@@ -40,12 +43,17 @@ export function ProfileModals(props: {
   layout: "desktop" | "mobile";
 }) {
   const isDesktop = () => props.layout === "desktop";
+  const showUrlAdvanced = signal(false);
+  const showOptAdvanced = signal(false);
 
   return (
     <>
       <ModalDialog
         open={props.ctrl.showUrlModal()}
-        onClose={() => props.ctrl.showUrlModal.set(false)}
+        onClose={() => {
+          showUrlAdvanced.set(false);
+          props.ctrl.showUrlModal.set(false);
+        }}
         maxWidthClass="max-w-xl"
         accessibilityLabel={t("profiles.importModalTitle")}
       >
@@ -72,7 +80,6 @@ export function ProfileModals(props: {
             onChange={(v) => props.ctrl.nameInput.set(v)}
             placeholder={t("profiles.remarkPlaceholder")}
           />
-          <Divider />
           <SelectRow<IntervalOpt>
             stackOnMobile
             title={t("profiles.updateIntervalLabel")}
@@ -81,26 +88,47 @@ export function ProfileModals(props: {
             onChange={(v) => props.ctrl.urlIntervalHours.set(v)}
             widthClass={isDesktop() ? "w-44" : "w-full"}
           />
-          <SelectRow<ProfileFetchMode>
-            stackOnMobile
-            title={t("profiles.fetchModeLabel")}
-            options={fetchModeOptions()}
-            value={props.ctrl.urlFetchMode}
-            onChange={(v) => props.ctrl.urlFetchMode.set(v)}
-            widthClass={isDesktop() ? "w-56" : "w-full"}
-          />
-          <TextField
-            label={t("profiles.userAgentLabel")}
-            value={props.ctrl.urlUserAgent()}
-            onChange={(v) => props.ctrl.urlUserAgent.set(v)}
-            placeholder={t("profiles.userAgentPlaceholder")}
-          />
-          <ToggleRow
-            title={t("profiles.allowInsecureTitle")}
-            description={t("profiles.allowInsecureDesc")}
-            checked={props.ctrl.urlAllowInsecure()}
-            onChange={(v) => props.ctrl.urlAllowInsecure.set(v)}
-          />
+          <Divider />
+          <Button
+            onPress={() => {
+              animateLayout("ease");
+              showUrlAdvanced.update((v) => !v);
+            }}
+            class="flex-row items-center justify-between py-1.5 rounded-(--radius) hover:bg-accent/50"
+          >
+            <Text class="text-xs font-medium text-muted-foreground">
+              {t("profiles.advancedFetchToggle")}
+            </Text>
+            <Icon
+              name={showUrlAdvanced() ? "chevronDown" : "chevronRight"}
+              size={14}
+              tone="muted"
+            />
+          </Button>
+          <If when={showUrlAdvanced()}>
+            <View class="gap-3 pt-1">
+              <SelectRow<ProfileFetchMode>
+                stackOnMobile
+                title={t("profiles.fetchModeLabel")}
+                options={fetchModeOptions()}
+                value={props.ctrl.urlFetchMode}
+                onChange={(v) => props.ctrl.urlFetchMode.set(v)}
+                widthClass={isDesktop() ? "w-56" : "w-full"}
+              />
+              <TextField
+                label={t("profiles.userAgentLabel")}
+                value={props.ctrl.urlUserAgent()}
+                onChange={(v) => props.ctrl.urlUserAgent.set(v)}
+                placeholder={t("profiles.userAgentPlaceholder")}
+              />
+              <ToggleRow
+                title={t("profiles.allowInsecureTitle")}
+                description={t("profiles.allowInsecureDesc")}
+                checked={props.ctrl.urlAllowInsecure()}
+                onChange={(v) => props.ctrl.urlAllowInsecure.set(v)}
+              />
+            </View>
+          </If>
         </Scroll>
         <If
           when={isDesktop()}
@@ -110,7 +138,10 @@ export function ProfileModals(props: {
                 <ActionButton
                   fullWidth
                   label={t("common.cancel")}
-                  onPress={() => props.ctrl.showUrlModal.set(false)}
+                  onPress={() => {
+                    showUrlAdvanced.set(false);
+                    props.ctrl.showUrlModal.set(false);
+                  }}
                 />
               </View>
               <View class="flex-1">
@@ -128,7 +159,10 @@ export function ProfileModals(props: {
           <View class="flex-row justify-end gap-2">
             <ActionButton
               label={t("common.cancel")}
-              onPress={() => props.ctrl.showUrlModal.set(false)}
+              onPress={() => {
+                showUrlAdvanced.set(false);
+                props.ctrl.showUrlModal.set(false);
+              }}
             />
             <ActionButton
               label={t("profiles.importConfirm")}
@@ -142,7 +176,10 @@ export function ProfileModals(props: {
 
       <ModalDialog
         open={props.ctrl.editingSubId() !== null}
-        onClose={() => props.ctrl.editingSubId.set(null)}
+        onClose={() => {
+          showOptAdvanced.set(false);
+          props.ctrl.editingSubId.set(null);
+        }}
         maxWidthClass="max-w-xl"
         accessibilityLabel={t("profiles.subOptionsTitle")}
       >
@@ -168,7 +205,6 @@ export function ProfileModals(props: {
             placeholder={t("profiles.subUrlPlaceholder")}
             keyboardType="url"
           />
-          <Divider />
           <SelectRow<IntervalOpt>
             stackOnMobile
             title={t("profiles.updateIntervalLabel")}
@@ -177,26 +213,47 @@ export function ProfileModals(props: {
             onChange={(v) => props.ctrl.optIntervalHours.set(v)}
             widthClass={isDesktop() ? "w-44" : "w-full"}
           />
-          <SelectRow<ProfileFetchMode>
-            stackOnMobile
-            title={t("profiles.fetchModeLabel")}
-            options={fetchModeOptions()}
-            value={props.ctrl.optFetchMode}
-            onChange={(v) => props.ctrl.optFetchMode.set(v)}
-            widthClass={isDesktop() ? "w-56" : "w-full"}
-          />
-          <TextField
-            label={t("profiles.userAgentLabel")}
-            value={props.ctrl.optUserAgent()}
-            onChange={(v) => props.ctrl.optUserAgent.set(v)}
-            placeholder={t("profiles.userAgentPlaceholder")}
-          />
-          <ToggleRow
-            title={t("profiles.allowInsecureTitle")}
-            description={t("profiles.allowInsecureDesc")}
-            checked={props.ctrl.optAllowInsecure()}
-            onChange={(v) => props.ctrl.optAllowInsecure.set(v)}
-          />
+          <Divider />
+          <Button
+            onPress={() => {
+              animateLayout("ease");
+              showOptAdvanced.update((v) => !v);
+            }}
+            class="flex-row items-center justify-between py-1.5 rounded-(--radius) hover:bg-accent/50"
+          >
+            <Text class="text-xs font-medium text-muted-foreground">
+              {t("profiles.advancedFetchToggle")}
+            </Text>
+            <Icon
+              name={showOptAdvanced() ? "chevronDown" : "chevronRight"}
+              size={14}
+              tone="muted"
+            />
+          </Button>
+          <If when={showOptAdvanced()}>
+            <View class="gap-3 pt-1">
+              <SelectRow<ProfileFetchMode>
+                stackOnMobile
+                title={t("profiles.fetchModeLabel")}
+                options={fetchModeOptions()}
+                value={props.ctrl.optFetchMode}
+                onChange={(v) => props.ctrl.optFetchMode.set(v)}
+                widthClass={isDesktop() ? "w-56" : "w-full"}
+              />
+              <TextField
+                label={t("profiles.userAgentLabel")}
+                value={props.ctrl.optUserAgent()}
+                onChange={(v) => props.ctrl.optUserAgent.set(v)}
+                placeholder={t("profiles.userAgentPlaceholder")}
+              />
+              <ToggleRow
+                title={t("profiles.allowInsecureTitle")}
+                description={t("profiles.allowInsecureDesc")}
+                checked={props.ctrl.optAllowInsecure()}
+                onChange={(v) => props.ctrl.optAllowInsecure.set(v)}
+              />
+            </View>
+          </If>
         </Scroll>
         <If
           when={isDesktop()}
@@ -206,7 +263,10 @@ export function ProfileModals(props: {
                 <ActionButton
                   fullWidth
                   label={t("common.cancel")}
-                  onPress={() => props.ctrl.editingSubId.set(null)}
+                  onPress={() => {
+                    showOptAdvanced.set(false);
+                    props.ctrl.editingSubId.set(null);
+                  }}
                 />
               </View>
               <View class="flex-1">
@@ -224,7 +284,10 @@ export function ProfileModals(props: {
           <View class="flex-row justify-end gap-2">
             <ActionButton
               label={t("common.cancel")}
-              onPress={() => props.ctrl.editingSubId.set(null)}
+              onPress={() => {
+                showOptAdvanced.set(false);
+                props.ctrl.editingSubId.set(null);
+              }}
             />
             <ActionButton
               label={t("common.save")}

@@ -112,6 +112,7 @@ export const isIOS = platform.os === "ios";
 export const supportsProcessRouting = platform.os !== "ios";
 
 export const activeTab = signal<TabId>("dashboard");
+export const trafficSubTab = signal<"ranking" | "connections">("ranking");
 export const coreStatus = signal<CoreStatus>(DEFAULT_STATUS, {
   equals: (a, b) => JSON.stringify(a) === JSON.stringify(b),
 });
@@ -718,7 +719,9 @@ export function useAppLifecycle() {
     const timer = setInterval(() => {
       void refreshTelemetry();
       const tab = activeTab();
-      if (coreStatus().running && tab === "connections") {
+      const needsConns =
+        tab === "connections" || (tab === "traffic" && trafficSubTab() === "connections");
+      if (coreStatus().running && needsConns) {
         void refreshConnections();
       }
     }, 1500);
@@ -731,9 +734,12 @@ export function useAppLifecycle() {
 
   effect(() => {
     const tab = activeTab();
+    const sub = trafficSubTab();
+    if (tab === "dashboard") void refreshTrafficAlerts(false);
     if (tab === "proxies") void refreshProxies();
     if (tab === "rules") void refreshRules();
     if (tab === "traffic") void refreshTrafficAlerts(false);
-    if (tab === "connections" && coreStatus().running) void refreshConnections();
+    const needsConns = tab === "connections" || (tab === "traffic" && sub === "connections");
+    if (needsConns && coreStatus().running) void refreshConnections();
   });
 }

@@ -136,11 +136,13 @@ export function IconButton(props: {
   tone?: IconTone;
   glass?: boolean;
   disabled?: boolean;
+  testID?: string;
   onPress?: () => void;
 }) {
   const useGlass = () => props.glass !== false;
   return (
     <BaseButton
+      testID={props.testID}
       accessibilityLabel={props.accessibilityLabel}
       disabled={props.disabled}
       onPress={props.onPress}

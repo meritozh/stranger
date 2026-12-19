@@ -1,38 +1,81 @@
-import { Scroll, Text, View } from "nsh";
+import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
-import { formatBytes, formatSpeed, formatVpnStatus } from "../../api/native";
+import { api, formatBytes, formatSpeed, formatVpnStatus } from "../../api/native";
 import { SubscriptionUsageBar } from "../../components/SubscriptionUsageBar";
-import { ThroughputChartCard } from "../../components/ThroughputChartCard";
 import { createDashboardController } from "../../features/dashboard";
+import { buildTrafficRuleForItem, formatServiceTag } from "../../features/traffic";
 import {
   activeTab,
-  appSettings,
+  alertKindLabel,
+  applyTrafficRule,
   coreStatus,
   coreTransition,
-  isCoreBusy,
+  dismissTrafficAlert,
+  supportsProcessRouting,
   telemetry,
-  toggleCoreRunning,
-  updateAppSettings,
+  trafficAlerts,
+  trafficSubTab,
 } from "../../store/appStore";
+import type { TrafficRankItem } from "../../types";
 import {
   ActionButton,
   Card,
   Divider,
-  MetricTile,
+  Icon,
   SectionHeader,
+  SegmentedControl,
   StatusPill,
-  ToggleRow,
 } from "../../ui";
+
+type TopProxyDim = "process" | "host";
 
 export function DashboardPage() {
   const ctrl = createDashboardController();
+  const topDim = signal<TopProxyDim>(supportsProcessRouting ? "process" : "host");
+  const topProxyItems = signal<TrafficRankItem[]>([]);
+  const applyingKey = signal<string | null>(null);
+
+  const loadTopProxy = async () => {
+    try {
+      const res = await api.trafficStats({
+        rangeDays: 1,
+        groupBy: topDim(),
+        filter: "proxied",
+        sortBy: "proxy",
+        descending: true,
+        query: "",
+      });
+      topProxyItems.set((res.items ?? []).slice(0, 5));
+    } catch {
+      // ignore transient fetch errors
+    }
+  };
+
+  effect(() => {
+    topDim();
+    coreStatus().running;
+    void Promise.resolve().then(() => loadTopProxy());
+  });
+
+  const handleQuickDirect = async (item: TrafficRankItem) => {
+    if (applyingKey()) return;
+    applyingKey.set(item.name);
+    try {
+      const rule = buildTrafficRuleForItem(item, topDim(), "DIRECT");
+      await applyTrafficRule(rule);
+      await loadTopProxy();
+    } finally {
+      applyingKey.set(null);
+    }
+  };
 
   return (
     <Scroll class="flex-1" contentClass="px-6 pt-2 pb-10 gap-4">
+      {/* 1. Compact Status & Subscription Card */}
       <Card class="p-5 gap-4">
         <View class="flex-row items-center justify-between gap-4 flex-wrap">
-          <View class="flex-1 gap-1.5">
+          <View class="flex-1 min-w-[220px] gap-1">
             <View class="flex-row items-center gap-2.5 flex-wrap">
               <Text class="text-lg font-bold text-foreground">
                 {coreTransition() === "starting"
@@ -50,9 +93,7 @@ export function DashboardPage() {
                     : coreTransition() === "stopping"
                       ? t("status.disconnecting")
                       : coreStatus().running
-                        ? coreStatus().coreVersion
-                          ? `mihomo ${coreStatus().coreVersion}`
-                          : t("dashboard.tunnelRunning")
+                        ? t("dashboard.tunnelRunning")
                         : formatVpnStatus(coreStatus().vpnStatus)
                 }
                 tone={
@@ -65,128 +106,197 @@ export function DashboardPage() {
               />
             </View>
             <Text class="text-xs text-muted-foreground">
-              {t("dashboard.currentConfig", {
-                profile: ctrl.configLabel(),
-                url: coreStatus().controllerUrl,
-              })}
+              {t("dashboard.currentProfileOnly", { profile: ctrl.configLabel() })}
             </Text>
           </View>
 
-          <ActionButton
-            testID="dashboard-core-toggle"
-            label={
-              coreTransition() === "starting"
-                ? t("status.starting")
-                : coreTransition() === "stopping"
-                  ? t("status.stopping")
-                  : coreStatus().running
-                    ? t("dashboard.stopProxy")
-                    : t("dashboard.startProxy")
-            }
-            icon={
-              coreTransition() === "starting"
-                ? "play"
-                : coreTransition() === "stopping"
-                  ? "stop"
-                  : coreStatus().running
-                    ? "stop"
-                    : "play"
-            }
-            variant={
-              coreTransition() === "starting"
-                ? "primary"
-                : coreTransition() === "stopping"
-                  ? "danger"
-                  : coreStatus().running
-                    ? "danger"
-                    : "primary"
-            }
-            disabled={isCoreBusy()}
-            busy={isCoreBusy()}
-            onPress={() => void toggleCoreRunning()}
-          />
+          <View class="items-end gap-1">
+            <View class="flex-row items-center gap-3.5">
+              <View class="flex-row items-center gap-1">
+                <Icon name="arrowDown" size={12} tone="primary" />
+                <Text class="text-[13px] font-semibold text-foreground tabular-nums">
+                  {formatSpeed(telemetry().down)}
+                </Text>
+              </View>
+              <View class="flex-row items-center gap-1">
+                <Icon name="arrowUp" size={12} tone="success" />
+                <Text class="text-[13px] font-semibold text-foreground tabular-nums">
+                  {formatSpeed(telemetry().up)}
+                </Text>
+              </View>
+            </View>
+            <Text class="text-[11px] text-muted-foreground tabular-nums">
+              {t("dashboard.sessionTotal", {
+                bytes: formatBytes(telemetry().downTotal + telemetry().upTotal),
+              })}
+            </Text>
+          </View>
         </View>
+
+        <If when={Boolean(coreStatus().lastError)}>
+          <View class="rounded-(--radius) border border-destructive/30 bg-destructive/10 px-3 py-2">
+            <Text class="text-xs text-destructive">{coreStatus().lastError ?? ""}</Text>
+          </View>
+        </If>
 
         <If when={ctrl.subscriptionCards().length > 0}>
           <View class="gap-2">
             <Each of={ctrl.subscriptionCards()} key={(c) => c.id}>
               {(c) => (
-                <SubscriptionUsageBar label={c().name} badge={c().badge} info={c().info} pct={c().pct} meta={c().meta} />
+                <SubscriptionUsageBar
+                  label={c().name}
+                  badge={c().badge}
+                  info={c().info}
+                  pct={c().pct}
+                  meta={c().meta}
+                />
               )}
             </Each>
           </View>
         </If>
       </Card>
 
-      <View class="grid grid-cols-2 lg:grid-cols-4 auto-rows-fr gap-3">
-        <MetricTile
-          label={t("dashboard.metricDownload")}
-          value={formatSpeed(telemetry().down)}
-          sub={t("dashboard.metricUploadSub", { speed: formatSpeed(telemetry().up) })}
-          icon="arrowDown"
-        />
-        <MetricTile
-          label={t("dashboard.metricTotal")}
-          value={formatBytes(telemetry().downTotal + telemetry().upTotal)}
-          sub={t("dashboard.metricTotalSub", {
-            down: formatBytes(telemetry().downTotal),
-            up: formatBytes(telemetry().upTotal),
-          })}
-          icon="activity"
-        />
-        <MetricTile
-          label={t("dashboard.metricConnections")}
-          value={String(telemetry().activeConnections)}
-          sub={t("dashboard.metricPortSub", { port: appSettings().mixedPort })}
-          icon="network"
-        />
-        <MetricTile
-          label={t("dashboard.metricMemory")}
-          value={formatBytes(telemetry().memory)}
-          sub={formatVpnStatus(coreStatus().vpnStatus)}
-          icon="shield"
-        />
-      </View>
-
-      <ThroughputChartCard
-        downSpeed={telemetry().down}
-        upSpeed={telemetry().up}
-        data={ctrl.chartData()}
-        maxY={ctrl.maxChartY()}
-      />
-
-      <Card>
-        <SectionHeader
-          title={t("dashboard.extensionTitle")}
-          subtitle={t("dashboard.extensionSub")}
-          right={
-            <StatusPill
-              label={
-                coreTransition() === "starting"
-                  ? t("status.connecting")
-                  : coreTransition() === "stopping"
-                    ? t("status.disconnecting")
-                    : formatVpnStatus(coreStatus().vpnStatus)
-              }
-              tone={
-                coreTransition() !== null
-                  ? "warning"
-                  : coreStatus().running
-                    ? "success"
-                    : "neutral"
-              }
+      {/* 2. Active Traffic / Streaming Alerts Banner */}
+      <If when={trafficAlerts().length > 0}>
+        <Card class="p-4 gap-2.5 border-warning/35 bg-warning/8">
+          <View class="flex-row items-center justify-between gap-2">
+            <View class="flex-row items-center gap-2">
+              <Icon name="bolt" size={14} tone="warning" />
+              <Text class="text-[13px] font-semibold text-foreground">
+                {t("dashboard.alertsBannerTitle", { count: trafficAlerts().length })}
+              </Text>
+            </View>
+            <ActionButton
+              label={t("dashboard.viewAllTraffic")}
+              variant="ghost"
+              size="sm"
+              onPress={() => {
+                trafficSubTab.set("ranking");
+                activeTab.set("traffic");
+              }}
             />
-          }
-        />
-        <ToggleRow
-          title={t("dashboard.onDemandTitle")}
-          description={t("dashboard.onDemandDesc")}
-          checked={appSettings().vpnOnDemand}
-          onChange={(checked) => void updateAppSettings({ vpnOnDemand: checked })}
-        />
-      </Card>
+          </View>
 
+          <View>
+            <Each of={trafficAlerts().slice(0, 2)} key={(a) => a.id}>
+              {(alert, idx) => (
+                <View>
+                  <If when={idx() > 0}>
+                    <Divider />
+                  </If>
+                  <View class="py-2 flex-row items-center justify-between gap-3 flex-wrap">
+                    <View class="flex-1 min-w-[220px] gap-0.5">
+                      <View class="flex-row items-center gap-2 flex-wrap">
+                        <StatusPill
+                          label={alertKindLabel(alert().kind)}
+                          tone={alert().severity === "high" ? "destructive" : "warning"}
+                        />
+                        <Text class="text-xs font-semibold text-foreground">
+                          {alert().titleTarget}
+                        </Text>
+                        <Text class="text-[11px] text-muted-foreground tabular-nums">
+                          {formatBytes(alert().windowBytes)} · {formatSpeed(alert().avgBps)}
+                        </Text>
+                      </View>
+                      <Text class="text-[11px] font-mono text-primary">
+                        {alert().suggestedRule}
+                      </Text>
+                    </View>
+                    <View class="flex-row items-center gap-1.5">
+                      <ActionButton
+                        label={t("traffic.applyRuleSuggested")}
+                        variant="primary"
+                        size="sm"
+                        onPress={() => void applyTrafficRule(alert().suggestedRule, alert().id)}
+                      />
+                      <ActionButton
+                        label={t("traffic.alertDismiss")}
+                        size="sm"
+                        onPress={() => void dismissTrafficAlert({ id: alert().id })}
+                      />
+                    </View>
+                  </View>
+                </View>
+              )}
+            </Each>
+          </View>
+        </Card>
+      </If>
+
+      {/* 3. Two-Column Glance: Top Proxy Consumers + Policy Groups */}
       <View class="flex-row flex-wrap gap-4">
+        <Card class="flex-1 min-w-[300px]">
+          <SectionHeader
+            title={t("dashboard.topProxyTitle")}
+            right={
+              <View class="flex-row items-center gap-2">
+                <If when={supportsProcessRouting}>
+                  <SegmentedControl<TopProxyDim>
+                    compact
+                    options={[
+                      { value: "process", label: t("traffic.colProcess") },
+                      { value: "host", label: t("traffic.colHost") },
+                    ]}
+                    value={topDim}
+                    onChange={(v) => topDim.set(v)}
+                  />
+                </If>
+                <ActionButton
+                  label={t("dashboard.viewAllTraffic")}
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => {
+                    trafficSubTab.set("ranking");
+                    activeTab.set("traffic");
+                  }}
+                />
+              </View>
+            }
+          />
+          <If
+            when={topProxyItems().length > 0}
+            else={
+              <Text class="text-xs text-muted-foreground py-3">
+                {t("dashboard.topProxyEmpty")}
+              </Text>
+            }
+          >
+            <View>
+              <Each of={topProxyItems()} key={(item) => item.name}>
+                {(item, idx) => (
+                  <View>
+                    <If when={idx() > 0}>
+                      <Divider />
+                    </If>
+                    <View class="min-h-[46px] flex-row items-center justify-between gap-2.5 py-2">
+                      <View class="flex-1 min-w-0 gap-0.5">
+                        <View class="flex-row items-center gap-1.5">
+                          <Text class="line-clamp-1 text-xs font-semibold text-foreground">
+                            {item().name}
+                          </Text>
+                          <If when={Boolean(formatServiceTag(item()))}>
+                            <StatusPill label={formatServiceTag(item())} tone="primary" />
+                          </If>
+                        </View>
+                        <Text class="text-[11px] text-muted-foreground tabular-nums">
+                          {formatBytes(item().proxyBytes)} ({item().proxyPct.toFixed(0)}%)
+                          {item().lastPolicy ? ` · ${item().lastPolicy}` : ""}
+                        </Text>
+                      </View>
+                      <ActionButton
+                        label={t("traffic.quickDirect")}
+                        size="sm"
+                        busy={applyingKey() === item().name}
+                        onPress={() => void handleQuickDirect(item())}
+                      />
+                    </View>
+                  </View>
+                )}
+              </Each>
+            </View>
+          </If>
+        </Card>
+
         <Card class="flex-1 min-w-[260px]">
           <SectionHeader
             title={t("dashboard.groupsGlance")}
@@ -202,7 +312,7 @@ export function DashboardPage() {
           <If
             when={ctrl.topGroups().length > 0}
             else={
-              <Text class="text-xs text-muted-foreground py-2">
+              <Text class="text-xs text-muted-foreground py-3">
                 {t("dashboard.groupsEmpty")}
               </Text>
             }
@@ -223,57 +333,11 @@ export function DashboardPage() {
                           {g().name}
                         </Text>
                         <Text class="text-[11px] text-muted-foreground">
-                          {t("dashboard.groupNodesCount", {
-                            type: g().type,
-                            count: g().all.length,
-                          })}
+                          {t("proxies.nodeCount", { count: g().all.length })}
                         </Text>
                       </View>
                       <StatusPill label={g().now || "-"} tone="primary" />
                     </Button>
-                  </View>
-                )}
-              </Each>
-            </View>
-          </If>
-        </Card>
-
-        <Card class="flex-1 min-w-[260px]">
-          <SectionHeader
-            title={t("dashboard.overridesGlance")}
-            right={
-              <ActionButton
-                label={t("dashboard.manageOverrides")}
-                variant="ghost"
-                size="sm"
-                onPress={() => activeTab.set("profiles")}
-              />
-            }
-          />
-          <If
-            when={ctrl.enabledOverrides().length > 0}
-            else={
-              <Text class="text-xs text-muted-foreground py-2">
-                {t("dashboard.overridesEmpty")}
-              </Text>
-            }
-          >
-            <View>
-              <Each of={ctrl.enabledOverrides()} key={(o) => o.id}>
-                {(o, idx) => (
-                  <View>
-                    <If when={idx() > 0}>
-                      <Divider />
-                    </If>
-                    <View class="flex-row items-center justify-between px-1 py-2.5">
-                      <View class="flex-1 gap-0.5">
-                        <Text class="text-xs font-semibold text-foreground">{o().name}</Text>
-                        <Text class="text-[11px] text-muted-foreground">
-                          {o().description || t("dashboard.customOverrideDesc")}
-                        </Text>
-                      </View>
-                      <StatusPill label={t("status.enabled")} tone="success" />
-                    </View>
                   </View>
                 )}
               </Each>
