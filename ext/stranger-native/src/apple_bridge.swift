@@ -574,6 +574,17 @@ private func currentAppExecutablePath() -> String {
     return ""
 }
 
+private func isStrangerExecutableDestination(_ dest: String) -> Bool {
+    if dest.hasSuffix("/Contents/MacOS/Stranger") || dest.hasSuffix("/stranger-macos-host") {
+        return true
+    }
+    // NSH dev signed host binaries (e.g. .../.nsh/signed/nsh-app-...-macos-host)
+    if dest.contains("/.nsh/signed/") && dest.hasSuffix("-macos-host") {
+        return true
+    }
+    return false
+}
+
 private func isOwnedCliEntry(at linkURL: URL, expectedTarget: String, expectedSha: String) -> Bool {
     let fm = FileManager.default
     guard let attrs = try? fm.attributesOfItem(atPath: linkURL.path),
@@ -587,7 +598,7 @@ private func isOwnedCliEntry(at linkURL: URL, expectedTarget: String, expectedSh
         if !expectedTarget.isEmpty && dest == expectedTarget {
             return true
         }
-        return dest.hasSuffix("/Contents/MacOS/Stranger") || dest.hasSuffix("/stranger-macos-host")
+        return isStrangerExecutableDestination(dest)
     }
     // Legacy copied binary migration support
     if let data = try? Data(contentsOf: linkURL) {
@@ -637,6 +648,10 @@ private func createBookmarkBase64(for dirURL: URL) -> String {
     return ""
 }
 
+private func isAppSandboxed() -> Bool {
+    ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+}
+
 private func resolveBookmarkedDir(_ bookmarkB64: String) -> URL? {
     guard !bookmarkB64.isEmpty, let data = Data(base64Encoded: bookmarkB64) else {
         return nil
@@ -649,6 +664,11 @@ private func resolveBookmarkedDir(_ bookmarkB64: String) -> URL? {
         bookmarkDataIsStale: &stale
     ) {
         return url
+    }
+    // Never fall back to a non-security-scoped URL inside App Sandbox: it yields a URL
+    // whose startAccessingSecurityScopedResource() fails and causes EPERM on lstat().
+    if isAppSandboxed() {
+        return nil
     }
     if let url = try? URL(
         resolvingBookmarkData: data,
@@ -842,8 +862,8 @@ public func stranger_apple_link_cli_with_bookmark(
 /// Returns:
 /// - `1`: symlink exists (writes symlink destination to `outTargetBuf`)
 /// - `2`: legacy regular file exists (caller should offer one-click update to symlink)
-/// - `0`: confirmed missing
-/// - `-1`: cannot determine (e.g. sandboxed without bookmark)
+/// - `0`: confirmed missing (ENOENT / ENOTDIR)
+/// - `-1`: cannot determine (e.g. EPERM / sandboxed without valid security-scoped bookmark)
 @_cdecl("stranger_apple_check_cli_with_bookmark")
 public func stranger_apple_check_cli_with_bookmark(
     _ bookmarkPtr: UnsafePointer<CChar>?,
@@ -854,15 +874,19 @@ public func stranger_apple_check_cli_with_bookmark(
     #if os(macOS)
     let b64 = bookmarkPtr.map { String(cString: $0) } ?? ""
     let fallbackPath = installPathPtr.map { String(cString: $0) } ?? ""
+    let sandboxed = isAppSandboxed()
 
     let inspect: (URL) -> Int32 = { linkURL in
-        let fm = FileManager.default
-        guard let attrs = try? fm.attributesOfItem(atPath: linkURL.path),
-              let fileType = attrs[.type] as? FileAttributeType else {
-            return 0
+        var st = stat()
+        if lstat(linkURL.path, &st) != 0 {
+            let err = errno
+            if err == ENOENT || err == ENOTDIR {
+                return 0
+            }
+            return -1
         }
-        if fileType == .typeSymbolicLink {
-            if let dest = try? fm.destinationOfSymbolicLink(atPath: linkURL.path) {
+        if (st.st_mode & S_IFMT) == S_IFLNK {
+            if let dest = try? FileManager.default.destinationOfSymbolicLink(atPath: linkURL.path) {
                 _ = writeCString(dest, to: outTargetBuf, capacity: outTargetLen)
             }
             return 1
@@ -877,18 +901,17 @@ public func stranger_apple_check_cli_with_bookmark(
                 dirURL.stopAccessingSecurityScopedResource()
             }
         }
-        return inspect(dirURL.appendingPathComponent(strangerCliBinaryName))
+        let rc = inspect(dirURL.appendingPathComponent(strangerCliBinaryName))
+        if rc == 0 && sandboxed && !accessed {
+            return -1
+        }
+        return rc
     }
 
     if !fallbackPath.isEmpty {
-        let rc = inspect(URL(fileURLWithPath: fallbackPath))
-        if rc != 0 {
-            return rc
-        }
-        let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
-        return isSandboxed ? -1 : 0
+        return inspect(URL(fileURLWithPath: fallbackPath))
     }
-    return 0
+    return sandboxed && !b64.isEmpty ? -1 : 0
     #else
     return 0
     #endif
@@ -910,6 +933,7 @@ public func stranger_apple_uninstall_cli_with_bookmark(
     let expectedSha = expectedShaPtr.map { String(cString: $0) } ?? ""
     let installPath = installPathPtr.map { String(cString: $0) } ?? ""
     let dirPath = dirPathPtr.map { String(cString: $0) } ?? ""
+    let sandboxed = isAppSandboxed()
 
     let removeInsideDir: (URL) -> (Int32, String) = { dirURL in
         let accessed = dirURL.startAccessingSecurityScopedResource()
@@ -920,8 +944,13 @@ public func stranger_apple_uninstall_cli_with_bookmark(
         }
         let fm = FileManager.default
         let linkURL = dirURL.appendingPathComponent(strangerCliBinaryName)
-        guard (try? fm.attributesOfItem(atPath: linkURL.path)) != nil else {
-            return (0, "")
+        var st = stat()
+        if lstat(linkURL.path, &st) != 0 {
+            let err = errno
+            if err == ENOENT || err == ENOTDIR {
+                return (0, "")
+            }
+            return (-6, "无权访问 \(linkURL.path)")
         }
         guard isOwnedCliEntry(at: linkURL, expectedTarget: expectedTarget, expectedSha: expectedSha) else {
             return (-4, "目标路径 \(linkURL.path) 不是由 Stranger 安装的 CLI，已中止删除以防误删")
@@ -940,13 +969,14 @@ public func stranger_apple_uninstall_cli_with_bookmark(
         if rc == 0 {
             return 0
         }
-        _ = writeCString(err, to: errBuf, capacity: errLen)
-        return rc
+        if !(sandboxed && rc == -6) {
+            _ = writeCString(err, to: errBuf, capacity: errLen)
+            return rc
+        }
     }
 
     // 2. Unsandboxed dev fallback: direct path removal
-    let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
-    if !isSandboxed && !installPath.isEmpty {
+    if !sandboxed && !installPath.isEmpty {
         let parentURL = URL(fileURLWithPath: installPath).deletingLastPathComponent()
         let (rc, err) = removeInsideDir(parentURL)
         if rc == 0 {

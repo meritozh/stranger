@@ -523,7 +523,9 @@ fn run(cli: &Cli) -> Result<(Value, String), CliErr> {
         // so ONLY the symlink + receipt are removed (never touching Stranger.app itself).
         #[cfg(feature = "nsh")]
         {
-            let before_path = cli_install::load_receipt().map(|r| r.install_path);
+            let before_path = cli_install::load_receipt()
+                .map(|r| r.install_path)
+                .or_else(|| cli_install::status().install_path);
             let st = cli_install::uninstall().map_err(CliErr::runtime)?;
             let out = json!({
                 "ok": true,

@@ -17,7 +17,7 @@ for entry in "${CANDIDATES[@]}"; do
   if [ -L "$entry" ]; then
     DEST="$(readlink "$entry" || true)"
     case "$DEST" in
-      */Contents/MacOS/Stranger|*/stranger-macos-host)
+      */Contents/MacOS/Stranger|*/stranger-macos-host|*/.nsh/signed/*-macos-host)
         rm -f "$entry"
         echo "✓ Removed symlink ${entry} -> ${DEST}"
         REMOVED=1
