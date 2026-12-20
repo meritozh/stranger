@@ -8,37 +8,36 @@ import {
   TabBar,
 } from "nsh/mobile";
 import { createProfilesController } from "../features/profiles";
-import { registerTrafficNavigator, useAppLifecycle } from "../store/appStore";
+import {
+  registerTrafficNavigator,
+  trafficAlertCount,
+  useAppLifecycle,
+} from "../store/appStore";
 import { GLASS_REGULAR, Icon, ToastBanner, triggerSelectionHaptic } from "../ui";
 import {
   activeMobileStack,
-  connectionsStack,
   dashboardStack,
   isPushedYamlEditor,
   MOBILE_PRIMARY_TABS,
-  openMoreRoute,
-  moreStack,
+  navigateMobile,
   primaryTabIndex,
   profilesStack,
   proxiesStack,
   selectPrimaryTab,
+  settingsStack,
   syncActiveTabFromMobile,
+  trafficStack,
 } from "./nav";
-import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { DashboardPage } from "./pages/DashboardPage";
-import { LogsPage } from "./pages/LogsPage";
-import { MoreHubPage } from "./pages/MoreHubPage";
 import { ProfilesPage } from "./pages/ProfilesPage";
 import { ProxiesPage } from "./pages/ProxiesPage";
-import { RulesPage } from "./pages/RulesPage";
 import { SettingsPage } from "./pages/SettingsPage";
-import { ToolboxPage } from "./pages/ToolboxPage";
 import { TrafficPage } from "./pages/TrafficPage";
 import { YamlEditorPage } from "./pages/YamlEditorPage";
 
 export function MobileApp() {
   const insets = safeAreaInsets();
-  registerTrafficNavigator(() => openMoreRoute("traffic"));
+  registerTrafficNavigator(() => navigateMobile("traffic"));
   useAppLifecycle();
 
   if (mobileAvailable) {
@@ -87,8 +86,8 @@ export function MobileApp() {
         </If>
 
         <If when={primaryTabIndex() === 2}>
-          <NavStack state={connectionsStack} class="flex-1">
-            {() => <ConnectionsPage />}
+          <NavStack state={trafficStack} class="flex-1">
+            {() => <TrafficPage />}
           </NavStack>
         </If>
 
@@ -109,27 +108,8 @@ export function MobileApp() {
         </If>
 
         <If when={primaryTabIndex() === 4}>
-          <NavStack
-            state={moreStack}
-            class="flex-1"
-            onChange={() => syncActiveTabFromMobile()}
-          >
-            {(route) => {
-              switch (route.name) {
-                case "more-hub":
-                  return <MoreHubPage />;
-                case "traffic":
-                  return <TrafficPage />;
-                case "rules":
-                  return <RulesPage />;
-                case "logs":
-                  return <LogsPage />;
-                case "toolbox":
-                  return <ToolboxPage />;
-                case "settings":
-                  return <SettingsPage />;
-              }
-            }}
+          <NavStack state={settingsStack} class="flex-1">
+            {() => <SettingsPage />}
           </NavStack>
         </If>
       </View>
@@ -151,17 +131,25 @@ export function MobileApp() {
                 <Each of={MOBILE_PRIMARY_TABS} key={(tItem) => tItem.id}>
                   {(tab, idx) => {
                     const active = () => primaryTabIndex() === idx();
+                    const hasAlerts = () =>
+                      tab().id === "traffic" && trafficAlertCount() > 0;
                     return (
                       <Tab
+                        testID={`mobile-tab-${tab().id}`}
                         selected={active()}
                         onPress={() => handlePrimaryTabSelect(idx())}
                         class="flex-1 min-h-[44px] items-center justify-center gap-0.5 rounded-full"
                       >
-                        <Icon
-                          name={tab().icon}
-                          size={16}
-                          tone={active() ? "primary" : "muted"}
-                        />
+                        <View class="flex-row items-center gap-0.5">
+                          <Icon
+                            name={tab().icon}
+                            size={16}
+                            tone={active() ? "primary" : "muted"}
+                          />
+                          <If when={hasAlerts()}>
+                            <View class="size-1.5 rounded-full bg-warning" />
+                          </If>
+                        </View>
                         <Text
                           class={`text-[10px] font-semibold ${
                             active() ? "text-primary" : "text-muted-foreground"

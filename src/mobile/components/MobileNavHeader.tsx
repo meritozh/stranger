@@ -4,11 +4,10 @@ import { t } from "nsh/i18n";
 import {
   coreStatus,
   coreTransition,
-  handleToolbarRefresh,
   isCoreBusy,
   toggleCoreRunning,
 } from "../../store/appStore";
-import { IconButton, ToolbarStatusButton, triggerSelectionHaptic } from "../../ui";
+import { ToolbarStatusButton, triggerSelectionHaptic } from "../../ui";
 
 type HeaderItem = NonNullable<
   NonNullable<NavPageProps["ios"]>["headerRightItems"]
@@ -55,12 +54,6 @@ export function standardMobileHeaderRightItems(
         void toggleCoreRunning();
       },
     },
-    {
-      key: "refresh-status",
-      symbol: "arrow.clockwise",
-      label: t("nav.refreshStatus"),
-      onPress: handleToolbarRefresh,
-    },
     ...extraItems,
   ];
 }
@@ -69,11 +62,6 @@ export function StandardHeaderActionsFallback(props: { extraRight?: JSX.Element 
   return (
     <View class="flex-row items-center gap-2">
       {props.extraRight}
-      <IconButton
-        icon="refresh"
-        accessibilityLabel={t("nav.refreshStatus")}
-        onPress={handleToolbarRefresh}
-      />
       <ToolbarStatusButton
         testID="toolbar-core-toggle"
         running={coreStatus().running}

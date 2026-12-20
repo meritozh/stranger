@@ -1,13 +1,9 @@
-import { safeAreaInsets, Scroll, Text, View } from "nsh";
+import { safeAreaInsets, Scroll, signal, Text, View } from "nsh";
 import { Button, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import { ProxyNodeCard } from "../../components/ProxyNodeCard";
-import { ProxyProvidersCard } from "../../components/ProxyProvidersCard";
-import {
-  createProxiesController,
-  type ProxySortBy,
-  type ProxyViewStyle,
-} from "../../features/proxies";
+import { SiteProbeModal } from "../../components/SiteProbeModal";
+import { createProxiesController, type ProxySortBy } from "../../features/proxies";
 import {
   busyAction,
   coreStatus,
@@ -20,13 +16,11 @@ import {
 } from "../../store/appStore";
 import {
   ActionButton,
-  animateLayout,
   Card,
   EmptyState,
   Icon,
   mobileScrollbarBottomInset,
   mobileScrollBottomPadding,
-  SegmentedControl,
   SelectField,
   StatusPill,
   TextField,
@@ -39,25 +33,26 @@ import {
 export function ProxiesPage() {
   const insets = safeAreaInsets();
   const ctrl = createProxiesController();
+  const showProbeModal = signal(false);
 
   return (
     <NavPage
-      title={t("nav.proxies")}
+      title={t("nav.desktopProxies")}
       headerLargeTitle
       ios={{ headerRightItems: standardMobileHeaderRightItems() }}
       headerRight={<StandardHeaderActionsFallback />}
     >
-      <Scroll
-        class="flex-1 bg-background"
-        keyboardDismissMode="on-drag"
-        refreshing={ctrl.refreshing()}
-        onRefresh={() => void ctrl.handleRefresh()}
-        contentClass="px-4 pt-2 gap-4"
-        contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
-        scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
-      >
-        <Card class="p-3.5 gap-3">
-          <View class="gap-2.5">
+      <View class="flex-1 min-h-0 bg-background">
+        <Scroll
+          class="flex-1"
+          keyboardDismissMode="on-drag"
+          refreshing={ctrl.refreshing()}
+          onRefresh={() => void ctrl.handleRefresh()}
+          contentClass="px-4 pt-2 gap-4"
+          contentStyle={{ paddingBottom: mobileScrollBottomPadding(insets().bottom) }}
+          scrollbarInset={{ bottom: mobileScrollbarBottomInset(insets().bottom) }}
+        >
+          <Card class="p-3 gap-2.5">
             <TextField
               search
               returnKeyType="search"
@@ -78,144 +73,122 @@ export function ProxiesPage() {
                 class="flex-1 min-w-0"
                 widthClass="w-full"
               />
-              <SegmentedControl<ProxyViewStyle>
-                compact
-                options={[
-                  { value: "grid", label: t("proxies.viewGrid") },
-                  { value: "list", label: t("proxies.viewList") },
-                ]}
-                value={ctrl.viewStyle}
-                onChange={(v) => {
-                  animateLayout("ease");
-                  ctrl.viewStyle.set(v);
-                }}
+              <ActionButton
+                testID="proxies-probe-btn"
+                label={t("proxies.probeBtn")}
+                icon="globe"
+                size="sm"
+                onPress={() => showProbeModal.set(true)}
               />
             </View>
-            <View class="flex-row items-center justify-between gap-2">
-              <StatusPill
-                label={
-                  proxiesSource() === "live"
-                    ? t("proxies.sourceLive")
-                    : t("proxies.sourceConfig")
+          </Card>
+
+          <If
+            when={ctrl.groups().length > 0}
+            else={
+              <EmptyState
+                icon="network"
+                title={
+                  coreStatus().running
+                    ? t("proxies.emptyRunningTitle")
+                    : t("proxies.emptyStoppedTitle")
                 }
-                tone={proxiesSource() === "live" ? "success" : "primary"}
+                description={
+                  coreStatus().running
+                    ? t("proxies.emptyRunningDesc")
+                    : t("proxies.emptyStoppedDesc")
+                }
+                actionLabel={
+                  coreTransition() === "starting"
+                    ? t("status.starting")
+                    : coreTransition() === "stopping"
+                      ? t("status.stopping")
+                      : coreStatus().running
+                        ? t("proxies.reload")
+                        : t("proxies.startNow")
+                }
+                actionDisabled={isCoreBusy()}
+                actionBusy={isCoreBusy()}
+                onAction={() =>
+                  coreStatus().running ? void refreshProxies() : void toggleCoreRunning()
+                }
               />
-            </View>
-          </View>
-        </Card>
+            }
+          >
+            <View class="gap-4">
+              <Each of={ctrl.groups()} key={(g) => g.name}>
+                {(group) => {
+                  const isCollapsed = () => Boolean(ctrl.collapsed()[group().name]);
+                  const nodes = () => ctrl.filteredNodes(group().all);
+                  const testing = () => busyAction() === `delay:${group().name}`;
 
-        <ProxyProvidersCard
-          providers={ctrl.providerList}
-          updatingName={ctrl.updatingProvider}
-          onUpdateProvider={(name) => void ctrl.handleUpdateProvider(name)}
-        />
-
-        <If
-          when={ctrl.groups().length > 0}
-          else={
-            <EmptyState
-              icon="network"
-              title={
-                coreStatus().running
-                  ? t("proxies.emptyRunningTitle")
-                  : t("proxies.emptyStoppedTitle")
-              }
-              description={
-                coreStatus().running
-                  ? t("proxies.emptyRunningDesc")
-                  : t("proxies.emptyStoppedDesc")
-              }
-              actionLabel={
-                coreTransition() === "starting"
-                  ? t("status.starting")
-                  : coreTransition() === "stopping"
-                    ? t("status.stopping")
-                    : coreStatus().running
-                      ? t("proxies.reload")
-                      : t("proxies.startNow")
-              }
-              actionDisabled={isCoreBusy()}
-              actionBusy={isCoreBusy()}
-              onAction={() =>
-                coreStatus().running ? void refreshProxies() : void toggleCoreRunning()
-              }
-            />
-          }
-        >
-          <View class="gap-4">
-            <Each of={ctrl.groups()} key={(g) => g.name}>
-              {(group) => {
-                const isCollapsed = () => Boolean(ctrl.collapsed()[group().name]);
-                const nodes = () => ctrl.filteredNodes(group().all);
-                const testing = () => busyAction() === `delay:${group().name}`;
-
-                return (
-                  <Card class="p-4 gap-3">
-                    <View class="gap-2">
-                      <View class="flex-row items-center justify-between gap-2">
-                        <Button
-                          onPress={() => ctrl.toggleCollapse(group().name)}
-                          class="flex-1 min-w-0 min-h-[40px] flex-row items-center gap-2"
-                        >
-                          <Icon
-                            name={isCollapsed() ? "chevronRight" : "chevronDown"}
-                            size={15}
-                            tone="muted"
-                          />
-                          <Text class="flex-1 min-w-0 line-clamp-1 text-[15px] font-semibold text-foreground">
-                            {group().name}
-                          </Text>
-                        </Button>
-                        <ActionButton
-                          label={t("proxies.testSpeed")}
-                          icon="bolt"
-                          size="sm"
-                          disabled={proxiesSource() !== "live"}
-                          busy={testing()}
-                          onPress={() => void testGroupNodesDelay(group().name)}
-                        />
-                      </View>
-                      <View class="flex-row items-center gap-2 flex-wrap pl-6">
-                        <StatusPill label={group().type} tone="neutral" />
-                        <If when={group().now}>
-                          <StatusPill label={group().now} tone="primary" />
-                        </If>
-                        <Text class="text-xs text-muted-foreground">
-                          {t("proxies.nodeCount", { count: nodes().length })}
-                        </Text>
-                      </View>
-                    </View>
-
-                    <If when={!isCollapsed()}>
-                      <View
-                        class={
-                          ctrl.viewStyle() === "grid"
-                            ? "grid grid-cols-2 auto-rows-fr gap-2.5"
-                            : ""
-                        }
-                      >
-                        <Each of={nodes()} key={(n) => n}>
-                          {(nodeName) => (
-                            <ProxyNodeCard
-                              groupName={group().name}
-                              nodeName={nodeName}
-                              currentNow={() => group().now}
-                              selectable={group().selectable}
-                              getDelay={ctrl.getDelay}
-                              gridRow={ctrl.viewStyle() === "grid"}
-                              layout="mobile"
+                  return (
+                    <Card class="p-4 gap-3">
+                      <View class="gap-1.5">
+                        <View class="flex-row items-center justify-between gap-2">
+                          <Button
+                            onPress={() => ctrl.toggleCollapse(group().name)}
+                            class="flex-1 min-w-0 min-h-[38px] flex-row items-center gap-2"
+                          >
+                            <Icon
+                              name={isCollapsed() ? "chevronRight" : "chevronDown"}
+                              size={15}
+                              tone="muted"
                             />
-                          )}
-                        </Each>
+                            <Text class="flex-1 min-w-0 line-clamp-1 text-[15px] font-semibold text-foreground">
+                              {group().name}
+                            </Text>
+                          </Button>
+                          <ActionButton
+                            label={t("proxies.testSpeed")}
+                            icon="bolt"
+                            size="sm"
+                            disabled={proxiesSource() !== "live"}
+                            busy={testing()}
+                            onPress={() => void testGroupNodesDelay(group().name)}
+                          />
+                        </View>
+                        <View class="flex-row items-center gap-2 flex-wrap pl-6">
+                          <If when={group().now}>
+                            <StatusPill label={group().now} tone="primary" />
+                          </If>
+                          <Text class="text-xs text-muted-foreground tabular-nums">
+                            {t("proxies.nodeCount", { count: nodes().length })}
+                          </Text>
+                        </View>
                       </View>
-                    </If>
-                  </Card>
-                );
-              }}
-            </Each>
-          </View>
-        </If>
-      </Scroll>
+
+                      <If when={!isCollapsed()}>
+                        <View class="grid grid-cols-2 auto-rows-fr gap-2.5">
+                          <Each of={nodes()} key={(n) => n}>
+                            {(nodeName) => (
+                              <ProxyNodeCard
+                                groupName={group().name}
+                                nodeName={nodeName}
+                                currentNow={() => group().now}
+                                selectable={group().selectable}
+                                getDelay={ctrl.getDelay}
+                                gridRow
+                                layout="mobile"
+                              />
+                            )}
+                          </Each>
+                        </View>
+                      </If>
+                    </Card>
+                  );
+                }}
+              </Each>
+            </View>
+          </If>
+        </Scroll>
+
+        <SiteProbeModal
+          open={showProbeModal}
+          onClose={() => showProbeModal.set(false)}
+          layout="mobile"
+        />
+      </View>
     </NavPage>
   );
 }

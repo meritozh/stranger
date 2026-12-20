@@ -7,8 +7,10 @@ import { SiteProbeCard } from "./ToolboxCards";
 export function SiteProbeModal(props: {
   open: () => boolean;
   onClose: () => void;
+  layout?: "desktop" | "mobile";
 }) {
   const ctrl = createToolboxController();
+  const isDesktop = () => (props.layout ?? "desktop") === "desktop";
 
   effect(() => {
     if (props.open() && ctrl.probeItems().length === 0 && !ctrl.probeBusy()) {
@@ -28,7 +30,11 @@ export function SiteProbeModal(props: {
         subtitle={t("proxies.probeModalSub")}
       />
 
-      <Scroll style={{ maxHeight: 380 }} contentClass="gap-2.5">
+      <Scroll
+        class={isDesktop() ? "" : "flex-1 min-h-0"}
+        style={isDesktop() ? { maxHeight: 380 } : undefined}
+        contentClass="gap-2.5"
+      >
         <If
           when={ctrl.probeItems().length > 0}
           else={
@@ -41,27 +47,56 @@ export function SiteProbeModal(props: {
         >
           <View class="grid grid-cols-2 auto-rows-fr gap-2.5">
             <Each of={ctrl.probeItems()} key={(item) => item.name}>
-              {(item) => <SiteProbeCard item={item} layout="desktop" />}
+              {(item) => (
+                <SiteProbeCard item={item} layout={isDesktop() ? "desktop" : "mobile"} />
+              )}
             </Each>
           </View>
         </If>
       </Scroll>
 
-      <View class="flex-row items-center justify-end gap-2 pt-1">
-        <ActionButton
-          label={t("common.close")}
-          size="sm"
-          onPress={props.onClose}
-        />
-        <ActionButton
-          label={t("proxies.probeRetest")}
-          icon="bolt"
-          variant="primary"
-          size="sm"
-          busy={ctrl.probeBusy()}
-          onPress={() => void ctrl.runSiteProbes()}
-        />
-      </View>
+      <If
+        when={isDesktop()}
+        else={
+          <View class="flex-row items-center gap-2 pt-1">
+            <View class="flex-1">
+              <ActionButton
+                fullWidth
+                label={t("common.close")}
+                size="sm"
+                onPress={props.onClose}
+              />
+            </View>
+            <View class="flex-1">
+              <ActionButton
+                fullWidth
+                label={t("proxies.probeRetest")}
+                icon="bolt"
+                variant="primary"
+                size="sm"
+                busy={ctrl.probeBusy()}
+                onPress={() => void ctrl.runSiteProbes()}
+              />
+            </View>
+          </View>
+        }
+      >
+        <View class="flex-row items-center justify-end gap-2 pt-1">
+          <ActionButton
+            label={t("common.close")}
+            size="sm"
+            onPress={props.onClose}
+          />
+          <ActionButton
+            label={t("proxies.probeRetest")}
+            icon="bolt"
+            variant="primary"
+            size="sm"
+            busy={ctrl.probeBusy()}
+            onPress={() => void ctrl.runSiteProbes()}
+          />
+        </View>
+      </If>
     </ModalDialog>
   );
 }

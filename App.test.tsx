@@ -1,23 +1,19 @@
 import { describe, expect, open, test } from "nsh/test";
 
 describe("Stranger App", () => {
-  test("mobile shell uses NavStack push/pop, hides TabBar on pushed YAML editor, and switches locales live", async () => {
+  test("mobile shell uses 5 symmetric tabs, pushes YAML editor, collapses advanced settings, and switches locales live", async () => {
     const app = await open("./App.tsx", {
       platform: "ios",
       modules: { "nsh/mobile": { isAvailable: false } },
     });
-    expect(app.shows("Live Throughput") || app.shows("实时网络吞吐")).toBe(true);
+    expect(app.shows("Top Proxy Traffic (24h)") || app.shows("代理流量消耗排行（24h）")).toBe(
+      true,
+    );
+    expect(app.shows("More")).toBe(false);
+    expect(app.shows("更多")).toBe(false);
 
-    // Go to More hub -> push Settings via NavStack
-    if (app.shows("More")) {
-      await app.press("More");
-      await app.waitFor("Settings");
-      await app.press("Settings");
-    } else {
-      await app.press("更多");
-      await app.waitFor("设置");
-      await app.press("设置");
-    }
+    // Settings is now a direct primary tab (no More hub)
+    await app.press("id:mobile-tab-settings");
 
     // Switch live to Simplified Chinese via Select dropdown and verify pure Chinese UI
     if (app.shows("Language")) {
@@ -27,29 +23,43 @@ describe("Stranger App", () => {
     }
     await app.waitFor("简体中文");
     await app.press("简体中文");
-    await app.waitFor("网络扩展与本地控制器");
-    expect(app.shows("界面语言")).toBe(true);
+    await app.waitFor("通用");
+    expect(app.shows("网络与同步")).toBe(true);
+    expect(app.shows("局域网扫码同步（macOS → iOS）")).toBe(true);
+    expect(app.shows("排障与版本更新")).toBe(true);
+    // Advanced kernel items are collapsed by default until toggled open
+    expect(app.shows("高级设置")).toBe(true);
+    expect(app.shows("独立 HTTP 端口（0=关闭）")).toBe(false);
+    await app.press("id:settings-advanced-toggle");
+    await app.waitFor("DNS 与隧道进阶");
     expect(app.shows("域名嗅探（Sniffer）")).toBe(true);
     expect(app.shows("GeoIP / GeoSite 自动更新")).toBe(true);
     expect(app.shows("切换节点时自动断开旧连接")).toBe(true);
-    expect(app.shows("端口与内核进阶参数")).toBe(true);
-    expect(app.shows("局域网扫码同步（macOS → iOS）")).toBe(true);
-    expect(app.shows("异常流量与流媒体监控")).toBe(true);
-    expect(app.shows("排障与版本更新")).toBe(true);
-    expect(app.shows("远程控制器")).toBe(false);
+    expect(app.shows("独立 HTTP 端口（0=关闭）")).toBe(true);
     expect(app.shows("保存网络参数")).toBe(true);
     expect(app.shows("保存控制器设置")).toBe(true);
 
-    // Native stack back from Settings -> MoreHub, then push Logs, then back to MoreHub
-    await app.back();
-    await app.waitFor("运行日志");
-    await app.press("运行日志");
-    await app.waitFor("清空日志");
-    await app.back();
-    await app.waitFor("分流规则");
+    // Open DNS modal inside expanded Advanced section
+    await app.press("配置 DNS");
+    await app.waitFor("DNS 覆写配置");
+    await app.press("取消");
+
+    // Proxies tab exposes streamlined toolbar + streaming probe trigger
+    await app.press("id:mobile-tab-proxies");
+    await app.waitFor("id:proxies-probe-btn");
+    expect(app.shows("连通性检测")).toBe(true);
+
+    // Traffic tab merges Top Usage ranking + minimalist Connections sub-tab
+    await app.press("id:mobile-tab-traffic");
+    await app.waitFor("消耗排行");
+    expect(app.shows("按主机")).toBe(true);
+    expect(app.shows("按服务")).toBe(true);
+    await app.press("实时连接");
+    await app.waitFor("id:connections-toolbar");
+    expect(app.shows("断开全部")).toBe(true);
 
     // Switch to Profiles tab and push full-screen YamlEditorPage (bottom tabs hidden while pushed)
-    await app.press("配置");
+    await app.press("id:mobile-tab-profiles");
     await app.waitFor("编辑 YAML");
     await app.waitFor("当前启用");
     expect(app.shows("Base")).toBe(false);
@@ -65,9 +75,6 @@ describe("Stranger App", () => {
     // Switch to unified Custom YAML tab and verify patch creation modal
     await app.press("自定义 YAML");
     await app.waitFor("新建 YAML 补丁");
-    expect(
-      Boolean(app.texts().find((s) => s.startsWith("自定义 YAML 补丁"))),
-    ).toBe(true);
     await app.press("新建 YAML 补丁");
     await app.waitFor("新建自定义 YAML 补丁");
     await app.press("取消");
@@ -80,36 +87,14 @@ describe("Stranger App", () => {
       await app.waitFor("新建 YAML 补丁");
     }
 
-    // Verify Traffic & Rules via More hub, back pops stack
-    await app.press("更多");
-    await app.waitFor("流量统计");
-    await app.press("流量统计");
-    await app.waitFor("区间总流量");
-    expect(app.shows("按服务")).toBe(true);
-    expect(app.shows("流媒体")).toBe(true);
-    expect(app.shows("MATCH 代理")).toBe(true);
-    expect(app.shows("流媒体流量")).toBe(true);
-    await app.back();
-    await app.waitFor("分流规则");
-
-    await app.press("分流规则");
-    await app.waitFor("分流规则测试器");
-    await app.back();
-    await app.waitFor("设置");
-
-    // Open Settings via More hub, verify DNS Modal, then switch live to English & restore System
-    await app.press("设置");
-    await app.waitFor("配置 DNS");
-    await app.press("配置 DNS");
-    await app.waitFor("DNS 覆写配置");
-    await app.press("取消");
-
+    // Switch live to English & restore System
+    await app.press("id:mobile-tab-settings");
+    await app.waitFor("label:界面语言");
     await app.press("label:界面语言");
     await app.waitFor("English");
     await app.press("English");
-    await app.waitFor("Network Extension & Local Controller");
+    await app.waitFor("General");
     expect(app.shows("Language")).toBe(true);
-    expect(app.shows("Save Network Options")).toBe(true);
 
     await app.press("label:Language");
     await app.waitFor("System");

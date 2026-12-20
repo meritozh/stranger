@@ -14,7 +14,6 @@ import {
   DropdownMenu,
   EmptyState,
   IconButton,
-  SectionHeader,
   SegmentedControl,
   StatusPill,
   ToggleSwitch,
@@ -48,7 +47,7 @@ export function ConfigWorkspace(props: {
     },
   ];
 
-  const desktopToolbarMoreItems = (): ContextMenuEntry[] => {
+  const toolbarMoreItems = (): ContextMenuEntry[] => {
     const items: ContextMenuEntry[] = [];
     if (props.ctrl.subTab() === "profiles") {
       items.push(
@@ -82,84 +81,36 @@ export function ConfigWorkspace(props: {
   return (
     <View class="gap-4">
       <Card class="p-3.5 gap-3">
-        <If
-          when={isDesktop()}
-          else={
-            <View testID="config-toolbar" class="w-full gap-3">
-              <View class="w-full flex-row items-center justify-between flex-wrap gap-2">
-                <SegmentedControl<ProfilesSubTab>
-                  compact
-                  fullWidth
-                  options={tabOptions()}
-                  value={props.ctrl.subTab}
-                  onChange={(v) => props.ctrl.subTab.set(v)}
-                />
-              </View>
-
-              <View class="w-full flex-row items-center gap-2 flex-wrap">
-                <If when={props.ctrl.subTab() === "profiles"}>
-                  <ActionButton
-                    label={t("profiles.importSub")}
-                    icon="plus"
-                    variant="primary"
-                    size="sm"
-                    onPress={() => props.ctrl.showUrlModal.set(true)}
-                  />
-                  <ActionButton
-                    label={t("profiles.importFile")}
-                    size="sm"
-                    busy={props.ctrl.busy() === "import-file"}
-                    onPress={() => void props.ctrl.handleImportLocalFile()}
-                  />
-                  <ActionButton
-                    label={t("profiles.newLocalYaml")}
-                    size="sm"
-                    onPress={() => props.ctrl.openCreateProfileModal()}
-                  />
-                  <If when={profiles().some((p) => p.kind === "remote")}>
-                    <ActionButton
-                      label={t("profiles.updateAll")}
-                      icon="refresh"
-                      size="sm"
-                      busy={props.ctrl.busy() === "update-all"}
-                      onPress={() => void props.ctrl.handleUpdateAllProfiles()}
-                    />
-                  </If>
-                </If>
-
-                <If when={props.ctrl.subTab() === "yaml"}>
-                  <ActionButton
-                    label={t("profiles.newOverride")}
-                    icon="plus"
-                    variant="primary"
-                    size="sm"
-                    onPress={() => props.ctrl.openCreateOverrideModal()}
-                  />
-                </If>
-
-                <ActionButton
-                  testID="config-preview-merged-btn"
-                  label={t("profiles.previewMerged")}
-                  size="sm"
-                  onPress={() => void props.ctrl.openMergedPreview()}
-                />
-              </View>
-            </View>
+        <View
+          testID="config-toolbar"
+          class={
+            isDesktop()
+              ? "w-full flex-row items-center justify-between gap-2.5 flex-wrap"
+              : "w-full gap-2.5"
           }
         >
-          <View
-            testID="config-toolbar"
-            class="w-full flex-row items-center justify-between gap-2.5 flex-wrap"
-          >
-            <SegmentedControl<ProfilesSubTab>
-              compact
-              options={tabOptions()}
-              value={props.ctrl.subTab}
-              onChange={(v) => props.ctrl.subTab.set(v)}
-            />
+          <SegmentedControl<ProfilesSubTab>
+            compact
+            fullWidth={!isDesktop()}
+            options={tabOptions()}
+            value={props.ctrl.subTab}
+            onChange={(v) => props.ctrl.subTab.set(v)}
+          />
 
-            <View class="flex-row items-center gap-2">
+          <View
+            class={`flex-row items-center gap-2 ${
+              isDesktop() ? "" : "justify-between"
+            }`}
+          >
+            <View class="flex-row items-center gap-2 flex-1">
               <If when={props.ctrl.subTab() === "profiles"}>
+                <ActionButton
+                  label={t("profiles.importSub")}
+                  icon="plus"
+                  variant="primary"
+                  size="sm"
+                  onPress={() => props.ctrl.showUrlModal.set(true)}
+                />
                 <If when={profiles().some((p) => p.kind === "remote")}>
                   <ActionButton
                     label={t("profiles.updateAll")}
@@ -169,13 +120,6 @@ export function ConfigWorkspace(props: {
                     onPress={() => void props.ctrl.handleUpdateAllProfiles()}
                   />
                 </If>
-                <ActionButton
-                  label={t("profiles.importSub")}
-                  icon="plus"
-                  variant="primary"
-                  size="sm"
-                  onPress={() => props.ctrl.showUrlModal.set(true)}
-                />
               </If>
 
               <If when={props.ctrl.subTab() === "yaml"}>
@@ -187,30 +131,24 @@ export function ConfigWorkspace(props: {
                   onPress={() => props.ctrl.openCreateOverrideModal()}
                 />
               </If>
-
-              <DropdownMenu
-                items={desktopToolbarMoreItems}
-                trigger={
-                  <IconButton
-                    testID="config-more-btn"
-                    icon="ellipsis"
-                    accessibilityLabel={t("profiles.moreActions")}
-                  />
-                }
-              />
             </View>
+
+            <DropdownMenu
+              items={toolbarMoreItems}
+              trigger={
+                <IconButton
+                  testID="config-more-btn"
+                  icon="ellipsis"
+                  accessibilityLabel={t("profiles.moreActions")}
+                />
+              }
+            />
           </View>
-        </If>
+        </View>
       </Card>
 
       {/* Tab 1: Profiles */}
       <If when={props.ctrl.subTab() === "profiles"}>
-        <If when={!isDesktop()}>
-          <Card class="p-3.5">
-            <Text class="text-xs text-muted-foreground">{t("profiles.profilesHint")}</Text>
-          </Card>
-        </If>
-
         <If
           when={profiles().length > 0}
           else={
@@ -291,16 +229,6 @@ export function ConfigWorkspace(props: {
                                 tone="success"
                               />
                             </If>
-                            <If when={!isDesktop()}>
-                              <StatusPill
-                                label={
-                                  p().kind === "remote"
-                                    ? t("profiles.kindRemote")
-                                    : t("profiles.kindLocal")
-                                }
-                                tone="neutral"
-                              />
-                            </If>
                             <If when={p().kind === "remote" && (p().updateIntervalHours ?? 0) > 0}>
                               <StatusPill
                                 label={t("profiles.subMetaAuto", {
@@ -318,11 +246,6 @@ export function ConfigWorkspace(props: {
                               time: formatTimeAgo(p().updatedAt),
                             })}
                           </Text>
-                          <If when={!isDesktop() && p().url}>
-                            <Text class="line-clamp-1 text-[11px] text-muted-foreground">
-                              {p().url}
-                            </Text>
-                          </If>
                         </View>
 
                         <If when={isDesktop()}>
@@ -363,46 +286,43 @@ export function ConfigWorkspace(props: {
                       </If>
 
                       <If when={!isDesktop()}>
-                        <View class="flex-row items-center gap-2 flex-wrap">
-                          <If when={!active()}>
+                        <View class="flex-row items-center justify-between gap-2">
+                          <View class="flex-row items-center gap-2 flex-wrap flex-1">
+                            <If when={!active()}>
+                              <ActionButton
+                                label={t("profiles.useProfile")}
+                                variant="primary"
+                                size="sm"
+                                busy={props.ctrl.busy() === `act:${p().id}`}
+                                onPress={() => void props.ctrl.handleActivateProfile(p().id)}
+                              />
+                            </If>
+                            <If when={p().kind === "remote"}>
+                              <ActionButton
+                                label={t("profiles.updateSub")}
+                                icon="refresh"
+                                size="sm"
+                                busy={props.ctrl.busy() === `upd:${p().id}`}
+                                onPress={() => void props.ctrl.handleUpdateProfile(p().id)}
+                              />
+                            </If>
                             <ActionButton
-                              label={t("profiles.useProfile")}
-                              variant="primary"
+                              label={t("common.editYaml")}
                               size="sm"
-                              busy={props.ctrl.busy() === `act:${p().id}`}
-                              onPress={() => void props.ctrl.handleActivateProfile(p().id)}
+                              onPress={() =>
+                                void props.ctrl.openEditor("profile", p().id, p().name)
+                              }
                             />
-                          </If>
-                          <If when={p().kind === "remote"}>
-                            <ActionButton
-                              label={t("profiles.updateSub")}
-                              icon="refresh"
-                              size="sm"
-                              busy={props.ctrl.busy() === `upd:${p().id}`}
-                              onPress={() => void props.ctrl.handleUpdateProfile(p().id)}
-                            />
-                            <ActionButton
-                              label={t("profiles.editSubOptions")}
-                              icon="settings"
-                              size="sm"
-                              onPress={() => props.ctrl.openSubOptionsModal(p())}
-                            />
-                          </If>
-                          <ActionButton
-                            label={t("common.editYaml")}
-                            size="sm"
-                            onPress={() =>
-                              void props.ctrl.openEditor("profile", p().id, p().name)
+                          </View>
+                          <DropdownMenu
+                            items={profileMenuItems}
+                            trigger={
+                              <IconButton
+                                icon="ellipsis"
+                                accessibilityLabel={t("profiles.moreActions")}
+                              />
                             }
                           />
-                          <If when={profiles().length > 1}>
-                            <ActionButton
-                              label={t("common.delete")}
-                              variant="danger"
-                              size="sm"
-                              onPress={() => void props.ctrl.handleDeleteProfile(p().id)}
-                            />
-                          </If>
                         </View>
                       </If>
                     </View>
@@ -416,24 +336,11 @@ export function ConfigWorkspace(props: {
 
       {/* Tab 2: Custom YAML Patches */}
       <If when={props.ctrl.subTab() === "yaml"}>
-        <If when={!isDesktop()}>
-          <Card class="p-3.5">
-            <Text class="text-xs text-muted-foreground">{t("profiles.overridesHint")}</Text>
-          </Card>
-        </If>
-
-        <Card class={isDesktop() ? "p-0 overflow-hidden" : "gap-3"}>
-          <If when={!isDesktop()}>
-            <SectionHeader
-              title={t("profiles.yamlRulesSectionTitle", { count: overrides().length })}
-              subtitle={t("profiles.yamlRulesSectionSub")}
-              stackRightOnMobile
-            />
-          </If>
+        <Card class="p-0 overflow-hidden">
           <If
             when={overrides().length > 0}
             else={
-              <View class={isDesktop() ? "p-4" : ""}>
+              <View class="p-4">
                 <EmptyState
                   icon="layers"
                   title={t("profiles.yamlEmptyTitle")}
@@ -486,100 +393,41 @@ export function ConfigWorkspace(props: {
                       <If when={idx() > 0}>
                         <Divider />
                       </If>
-                      <If
-                        when={isDesktop()}
-                        else={
-                          <View class="py-3 gap-2.5">
-                            <View class="flex-row items-center justify-between gap-3">
-                              <View class="flex-1 gap-0.5">
-                                <View class="flex-row items-center gap-2 flex-wrap">
-                                  <Text class="text-[13px] font-semibold text-foreground">
-                                    {o().name}
-                                  </Text>
-                                  <If when={o().enabled}>
-                                    <StatusPill label={t("status.enabled")} tone="success" />
-                                  </If>
-                                </View>
-                                <Text class="text-xs text-muted-foreground">
-                                  {o().description || t("dashboard.customOverrideDesc")}
-                                </Text>
-                              </View>
-                              <ToggleSwitch
-                                checked={o().enabled}
-                                accessibilityLabel={o().name}
-                                onChange={(checked) =>
-                                  void props.ctrl.handleToggleOverride(o().id, checked)
-                                }
-                              />
-                            </View>
-                            <View class="flex-row items-center gap-2 flex-wrap">
-                              <ActionButton
-                                label={t("common.editYaml")}
-                                size="sm"
-                                onPress={() =>
-                                  void props.ctrl.openEditor("override", o().id, o().name)
-                                }
-                              />
-                              <If when={idx() > 0}>
-                                <ActionButton
-                                  label={t("common.moveUp")}
-                                  size="sm"
-                                  onPress={() => void props.ctrl.handleMoveOverride(o().id, "up")}
-                                />
-                              </If>
-                              <If when={idx() + 1 < overrides().length}>
-                                <ActionButton
-                                  label={t("common.moveDown")}
-                                  size="sm"
-                                  onPress={() => void props.ctrl.handleMoveOverride(o().id, "down")}
-                                />
-                              </If>
-                              <ActionButton
-                                label={t("common.delete")}
-                                variant="danger"
-                                size="sm"
-                                onPress={() => void props.ctrl.handleDeleteOverride(o().id)}
-                              />
-                            </View>
-                          </View>
-                        }
-                      >
-                        <View class="px-4 py-3 flex-row items-center justify-between gap-3">
-                          <View class="flex-1 min-w-0 gap-0.5">
-                            <Text class="line-clamp-1 text-[13px] font-semibold text-foreground">
-                              {o().name}
-                            </Text>
-                            <Text class="line-clamp-1 text-xs text-muted-foreground">
-                              {o().description || t("dashboard.customOverrideDesc")}
-                            </Text>
-                          </View>
-                          <View class="flex-row items-center gap-2">
-                            <ActionButton
-                              label={t("common.editYaml")}
-                              size="sm"
-                              onPress={() =>
-                                void props.ctrl.openEditor("override", o().id, o().name)
-                              }
-                            />
-                            <ToggleSwitch
-                              checked={o().enabled}
-                              accessibilityLabel={o().name}
-                              onChange={(checked) =>
-                                void props.ctrl.handleToggleOverride(o().id, checked)
-                              }
-                            />
-                            <DropdownMenu
-                              items={overrideMenuItems}
-                              trigger={
-                                <IconButton
-                                  icon="ellipsis"
-                                  accessibilityLabel={t("profiles.moreActions")}
-                                />
-                              }
-                            />
-                          </View>
+                      <View class="px-4 py-3 flex-row items-center justify-between gap-3">
+                        <View class="flex-1 min-w-0 gap-0.5">
+                          <Text class="line-clamp-1 text-[13px] font-semibold text-foreground">
+                            {o().name}
+                          </Text>
+                          <Text class="line-clamp-1 text-xs text-muted-foreground">
+                            {o().description || t("dashboard.customOverrideDesc")}
+                          </Text>
                         </View>
-                      </If>
+                        <View class="flex-row items-center gap-2">
+                          <ActionButton
+                            label={t("common.editYaml")}
+                            size="sm"
+                            onPress={() =>
+                              void props.ctrl.openEditor("override", o().id, o().name)
+                            }
+                          />
+                          <ToggleSwitch
+                            checked={o().enabled}
+                            accessibilityLabel={o().name}
+                            onChange={(checked) =>
+                              void props.ctrl.handleToggleOverride(o().id, checked)
+                            }
+                          />
+                          <DropdownMenu
+                            items={overrideMenuItems}
+                            trigger={
+                              <IconButton
+                                icon="ellipsis"
+                                accessibilityLabel={t("profiles.moreActions")}
+                              />
+                            }
+                          />
+                        </View>
+                      </View>
                     </View>
                   );
                 }}

@@ -28,7 +28,7 @@ export function ProxyNodeCard(props: {
     if (props.gridRow) {
       return isDesktop()
         ? "min-w-0 w-full h-full min-h-[58px]"
-        : "min-w-0 w-full h-full min-h-[62px]";
+        : "min-w-0 w-full h-full min-h-[60px]";
     }
     return isDesktop() ? "w-full" : "w-full min-h-[54px]";
   };
@@ -73,19 +73,9 @@ export function ProxyNodeCard(props: {
         </If>
       </View>
       <View class="flex-row items-center justify-between gap-2">
-        <View class="flex-1 min-w-0">
-          <Text class="line-clamp-1 text-[11px] text-muted-foreground">
-            {raw()?.type ?? "Proxy"}
-            {!isDesktop() && raw()?.server ? ` · ${raw()?.server}` : ""}
-          </Text>
-          <If when={!isDesktop() ? raw()?.dialerProxy : undefined}>
-            {(dp) => (
-              <Text class="line-clamp-1 text-[10px] text-primary">
-                {t("proxies.viaRelay", { proxy: dp() })}
-              </Text>
-            )}
-          </If>
-        </View>
+        <Text class="flex-1 min-w-0 line-clamp-1 text-[11px] text-muted-foreground">
+          {raw()?.type ?? "Proxy"}
+        </Text>
         <If when={proxiesSource() === "live"}>
           <Button
             onPress={() => void testSingleNodeDelay(props.nodeName())}

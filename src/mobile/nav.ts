@@ -2,20 +2,19 @@ import { computed, signal } from "nsh";
 import { createNavStack, type NavStackState } from "nsh/base";
 import type { TranslationKey } from "nsh/i18n";
 import type { YamlEditorTarget } from "../features/profiles";
-import { activeTab, rules, telemetry, trafficAlertCount } from "../store/appStore";
+import { activeTab, trafficSubTab } from "../store/appStore";
 import type { TabId } from "../types";
 import type { IconName } from "../ui";
 
-export type PrimaryTabId = "dashboard" | "proxies" | "connections" | "profiles" | "more";
-export type MoreSubRouteName = "traffic" | "rules" | "logs" | "toolbox" | "settings";
+export type PrimaryTabId = "dashboard" | "proxies" | "traffic" | "profiles" | "settings";
 
 export type DashboardRoute = { name: "dashboard" };
 export type ProxiesRoute = { name: "proxies" };
-export type ConnectionsRoute = { name: "connections" };
+export type TrafficRoute = { name: "traffic" };
 export type ProfilesRoute =
   | { name: "profiles" }
   | { name: "yaml-editor"; target: YamlEditorTarget };
-export type MoreRoute = { name: "more-hub" } | { name: MoreSubRouteName };
+export type SettingsRoute = { name: "settings" };
 
 export const MOBILE_PRIMARY_TABS: Array<{
   id: PrimaryTabId;
@@ -33,17 +32,17 @@ export const MOBILE_PRIMARY_TABS: Array<{
   },
   {
     id: "proxies",
-    labelKey: "nav.mobileProxies",
+    labelKey: "nav.desktopProxies",
     icon: "network",
     symbol: "globe",
     selectedSymbol: "globe",
   },
   {
-    id: "connections",
-    labelKey: "nav.mobileConnections",
-    icon: "activity",
-    symbol: "waveform.path.ecg",
-    selectedSymbol: "waveform.path.ecg",
+    id: "traffic",
+    labelKey: "nav.desktopTraffic",
+    icon: "barChart",
+    symbol: "chart.bar",
+    selectedSymbol: "chart.bar.fill",
   },
   {
     id: "profiles",
@@ -53,66 +52,19 @@ export const MOBILE_PRIMARY_TABS: Array<{
     selectedSymbol: "square.stack.3d.up.fill",
   },
   {
-    id: "more",
-    labelKey: "nav.mobileMore",
-    icon: "ellipsis",
-    symbol: "ellipsis.circle",
-    selectedSymbol: "ellipsis.circle.fill",
-  },
-];
-
-export interface MoreMenuItem {
-  id: MoreSubRouteName;
-  labelKey: TranslationKey;
-  subtitleKey: TranslationKey;
-  icon: IconName;
-  count?: () => number | null;
-}
-
-export const MORE_MONITOR_ITEMS: MoreMenuItem[] = [
-  {
-    id: "traffic",
-    labelKey: "nav.traffic",
-    subtitleKey: "nav.moreSubtitleTraffic",
-    icon: "barChart",
-    count: () => trafficAlertCount() || null,
-  },
-  {
-    id: "rules",
-    labelKey: "nav.rules",
-    subtitleKey: "nav.moreSubtitleRules",
-    icon: "filter",
-    count: () => rules().length || null,
-  },
-  {
-    id: "logs",
-    labelKey: "nav.logs",
-    subtitleKey: "nav.moreSubtitleLogs",
-    icon: "terminal",
-    count: () => telemetry().logs.length || null,
-  },
-];
-
-export const MORE_SYSTEM_ITEMS: MoreMenuItem[] = [
-  {
-    id: "toolbox",
-    labelKey: "nav.toolbox",
-    subtitleKey: "nav.moreSubtitleTools",
-    icon: "wrench",
-  },
-  {
     id: "settings",
-    labelKey: "nav.settings",
-    subtitleKey: "nav.moreSubtitleSettings",
+    labelKey: "nav.mobileSettings",
     icon: "settings",
+    symbol: "gearshape",
+    selectedSymbol: "gearshape.fill",
   },
 ];
 
 export const dashboardStack = createNavStack<DashboardRoute>([{ name: "dashboard" }]);
 export const proxiesStack = createNavStack<ProxiesRoute>([{ name: "proxies" }]);
-export const connectionsStack = createNavStack<ConnectionsRoute>([{ name: "connections" }]);
+export const trafficStack = createNavStack<TrafficRoute>([{ name: "traffic" }]);
 export const profilesStack = createNavStack<ProfilesRoute>([{ name: "profiles" }]);
-export const moreStack = createNavStack<MoreRoute>([{ name: "more-hub" }]);
+export const settingsStack = createNavStack<SettingsRoute>([{ name: "settings" }]);
 
 export const primaryTabIndex = signal(0);
 
@@ -129,23 +81,17 @@ export function activeMobileStack(): NavStackState<any> {
     case 1:
       return proxiesStack;
     case 2:
-      return connectionsStack;
+      return trafficStack;
     case 3:
       return profilesStack;
     default:
-      return moreStack;
+      return settingsStack;
   }
 }
 
 export function syncActiveTabFromMobile() {
   const idx = primaryTabIndex();
   const tab = MOBILE_PRIMARY_TABS[idx]?.id ?? "dashboard";
-  if (tab === "more") {
-    const routes = moreStack.routes();
-    const top = routes[routes.length - 1];
-    activeTab.set(top && top.name !== "more-hub" ? top.name : "dashboard");
-    return;
-  }
   activeTab.set(tab);
 }
 
@@ -160,22 +106,6 @@ export function selectPrimaryTab(index: number) {
   syncActiveTabFromMobile();
 }
 
-export function openMoreRoute(name: MoreSubRouteName) {
-  primaryTabIndex.set(4);
-  const routes = moreStack.routes();
-  const top = routes[routes.length - 1];
-  if (top?.name === name) {
-    syncActiveTabFromMobile();
-    return;
-  }
-  if (routes.length === 1 && routes[0]?.name === "more-hub") {
-    moreStack.push({ name });
-  } else {
-    moreStack.setRoutes([{ name: "more-hub" }, { name }]);
-  }
-  syncActiveTabFromMobile();
-}
-
 export function navigateMobile(target: TabId) {
   if (target === "dashboard") {
     primaryTabIndex.set(0);
@@ -183,15 +113,23 @@ export function navigateMobile(target: TabId) {
   } else if (target === "proxies") {
     primaryTabIndex.set(1);
     proxiesStack.popToRoot();
+  } else if (target === "traffic") {
+    primaryTabIndex.set(2);
+    trafficSubTab.set("ranking");
+    trafficStack.popToRoot();
   } else if (target === "connections") {
     primaryTabIndex.set(2);
-    connectionsStack.popToRoot();
+    trafficSubTab.set("connections");
+    trafficStack.popToRoot();
   } else if (target === "profiles") {
     primaryTabIndex.set(3);
     profilesStack.popToRoot();
+  } else if (target === "settings") {
+    primaryTabIndex.set(4);
+    settingsStack.popToRoot();
   } else {
-    openMoreRoute(target);
-    return;
+    primaryTabIndex.set(0);
+    dashboardStack.popToRoot();
   }
   syncActiveTabFromMobile();
 }

@@ -15,8 +15,8 @@ Stranger follows Apple's Human Interface Guidelines for macOS 27 and iOS 27:
 4. **4-Layer Dual-Platform Architecture (`src/store` + `src/features` -> `src/ui` + `src/components` -> `src/desktop` & `src/mobile` -> `App.tsx`)**:
    - **Shared Domain & Feature Controllers (`src/store/appStore.ts`, `src/api/native.ts`, `src/types.ts`, `src/features/*`)**: Platform-agnostic signals, lifecycle, polling, formatting, and controller logic (`create*Controller`) with zero JSX and zero platform UI shell imports.
    - **Reusable UI Primitives & Domain Components (`src/ui/`, `src/components/`)**: Parameterized purely by explicit `layout` / `wide` props rather than internal `platform.desktop` UI branching.
-   - **macOS Desktop Shell (`src/desktop/`)**: `Window` + `Tray` (`nsh/desktop`), edge-to-edge `NSVisualEffectMaterial.sidebar` column, custom hidden `TitleBar` (`52pt`), floating Liquid Glass toolbar controls, `DataTable` views, and right-click context menus.
-   - **iOS Mobile Shell (`src/mobile/`)**: Persistent per-tab `NavStack` / `NavPage` (`nsh/base`) stacks with native `headerLargeTitle` root pages, `ios.headerRightItems` trailing controls, native swipe-back / back transitions, pushed full-screen `YamlEditorPage` (`hidesBottomBarWhenPushed`), native `nsh/mobile` `TabBar` (`UITabBar` Liquid Glass) overlaid over safe-area-padded `Scroll`/`List` canvases, native `nsh-system-controls` `SegmentedControl` (`UISegmentedControl` Liquid Glass) and `Switch` (`UISwitch` Liquid Glass), `BackHandler` integration, native UIKit `pageSheet` modals, and `Haptics.selection()` feedback.
+   - **macOS Desktop Shell (`src/desktop/`)**: `Window` + `Tray` (`nsh/desktop`), edge-to-edge `NSVisualEffectMaterial.sidebar` column with 5 primary pages (`Overview`, `Proxies`, `Traffic`, `Profiles`, `Settings`), custom hidden `TitleBar` (`52pt`), floating Liquid Glass mode & toggle controls, inline-action traffic/connections lists, and Liquid Glass dropdown & right-click context menus.
+   - **iOS Mobile Shell (`src/mobile/`)**: 5 symmetric primary tabs (`Home`, `Proxies`, `Traffic`, `Profiles`, `Settings`) with persistent per-tab `NavStack` / `NavPage` (`nsh/base`) stacks, native `headerLargeTitle` root pages, `ios.headerRightItems` trailing status toggle, pushed full-screen `YamlEditorPage` (`hidesBottomBarWhenPushed`), native `nsh/mobile` `TabBar` (`UITabBar` Liquid Glass) overlaid over safe-area-padded `Scroll`/`List` canvases, native `nsh-system-controls` `SegmentedControl` (`UISegmentedControl` Liquid Glass) and `Switch` (`UISwitch` Liquid Glass), `BackHandler` integration, native UIKit `pageSheet` modals, and `Haptics.selection()` feedback.
 
 ## Motion Tokens (`src/ui/motion.ts`)
 
@@ -34,15 +34,15 @@ Stranger follows Apple's Human Interface Guidelines for macOS 27 and iOS 27:
 | All `Button` / `IconButton` | Hover & Press | `transition-transform duration-150 active:scale-(--press-scale)` + native `NSGlassEffectView` interactive bloom | Instant opacity press, no scale |
 | `Switch` (`SwitchRow`) | Checked ↔ Unchecked | iOS/Android native `nsh-system-controls` `Switch` (`UISwitch` Liquid Glass / Material 3); macOS custom spring + Liquid Glass lens | System Reduced Motion / Instant snap |
 | `SegmentedControl` & `TabBar` | Selection changes | iOS native `nsh-system-controls` `SegmentedControl` (`UISegmentedControl` Liquid Glass) & `nsh/mobile` `TabBar` (`UITabBar`); macOS `nsh/base` `Tabs` spring pill | System Reduced Motion / Instant jump |
-| iOS `More` Hub / `Profiles` Stack | Push, Back & Swipe-Back | `NavStack` + `NavPage` native UIKit `UINavigationController` slide & interactive swipe-back (`hidesBottomBarWhenPushed` on `YamlEditorPage`) | System Reduced Motion cross-dissolve |
+| iOS `Profiles` Stack | Push, Back & Swipe-Back | `NavStack` + `NavPage` native UIKit `UINavigationController` slide & interactive swipe-back (`hidesBottomBarWhenPushed` on `YamlEditorPage`) | System Reduced Motion cross-dissolve |
 | iOS `pageSheet` / `BottomSheet` | Open, drag & swipe-dismiss | Native UIKit `pageSheet` / `Sheet` interactive swipe-to-dismiss (`base`) | Instant dismiss |
-| Mobile `List` (`Connections` / `Traffic` / `Logs`) | Pull-to-refresh & scroll | Native `UIRefreshControl` spinner + recycled scroll (`base`) | System default |
+| Mobile `List` (`Traffic` / `Connections`) | Pull-to-refresh & scroll | Native `UIRefreshControl` spinner + recycled scroll (`base`) | System default |
 | macOS Sidebar | Collapse ↔ Expand | `LayoutAnimation.easeInEaseOut()` (`base`) | Instant toggle |
 | Active Screen | Tab switch | `createMotion` subtle fade + 4pt rise (`fast`, ease-out) | Instant cross-fade (0pt) |
-| Dashboard Throughput Chart | Live 1.5s telemetry | `nsh/base/plot` native Rust canvas redraw (no artificial pulse) | Identical (data-driven) |
+| Settings Advanced Disclosure & Connection Row Detail | Expand ↔ Collapse | `LayoutAnimation.easeInEaseOut()` (`base`) | Instant toggle |
 | Proxies Policy Group | Expand ↔ Collapse | `LayoutAnimation.easeInEaseOut()` + chevron `transition-transform duration-200` | Instant toggle |
 | Proxy Node Card | Hover & Select | `transition-colors duration-150` border/fill tint | Instant |
-| Dialogs / Connection Inspector | Open / Close | `Dialog animation="fade"` + `createMotion` gentle scale `0.97 -> 1` & fade (`base`) | Fade only, no scale |
+| Dialogs / Probe Modal / Dropdown Menus | Open / Close | `Dialog animation="fade"` / `Menu` gentle scale `0.95 -> 1` & fade (`base`) | Fade only, no scale |
 | Toast HUD Pill | Show / Dismiss | `createMotion` rise 8pt + fade (`fast`) | Fade only |
 | Config Page Tab Strip | Switch between Profiles and Custom YAML | `SegmentedControl` native spring indicator pill (`base`) + `Haptics.selection()` | Instant jump |
 | Profiles & Custom YAML Patch Lists | Activate profile, toggle / reorder / delete YAML patches, open YAML editor | `LayoutAnimation.easeInEaseOut()` (`base`) + `ToggleSwitch` native spring knob + `ModalDialog` / iOS `NavStack` push | Instant update |
