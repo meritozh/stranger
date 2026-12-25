@@ -1,86 +1,86 @@
 {
-  "name": "Stranger",
-  "id": "io.augite.stranger",
-  "version": "1.0.0",
-  "build": 2,
-  "updater": {
-    "github": "meritozh/stranger"
-  },
-  "icon": "apple/build/app-icon.png",
-  "theme": "theme.json",
+  "build": 1,
   "dependencies": {
+    "nsh-icon": "^0.2.5",
+    "nsh-icon-lucide": "^0.2.5",
+    "nsh-system-controls": "^0.3.0",
     "stranger-native": {
       "path": "ext/stranger-native"
+    }
+  },
+  "icon": "apple/build/app-icon.png",
+  "id": "io.augite.stranger",
+  "ios": {
+    "entitlements": {
+      "com.apple.developer.networking.networkextension": [
+        "packet-tunnel-provider"
+      ],
+      "com.apple.security.application-groups": [
+        "group.io.augite.stranger"
+      ]
     },
-    "nsh-system-controls": "^0.3.0",
-    "nsh-icon": "^0.2.5",
-    "nsh-icon-lucide": "^0.2.5"
+    "extensions": [
+      {
+        "entitlements": {
+          "com.apple.developer.networking.networkextension": [
+            "packet-tunnel-provider"
+          ],
+          "com.apple.security.application-groups": [
+            "group.io.augite.stranger"
+          ]
+        },
+        "path": "apple/build/ios-iphoneos/PacketTunnel.appex",
+        "simulatorPath": "apple/build/ios-iphonesimulator/PacketTunnel.appex"
+      }
+    ],
+    "infoPlist": {
+      "NSAppTransportSecurity": {
+        "NSAllowsLocalNetworking": true
+      },
+      "NSCameraUsageDescription": "Stranger 需要使用相机扫描来自 macOS 端的局域网配置同步二维码。",
+      "NSLocalNetworkUsageDescription": "Stranger 需要访问局域网以连接本地控制器或接收来自 macOS 的配置同步。",
+      "StrangerAppGroup": "group.io.augite.stranger"
+    }
   },
   "macos": {
+    "entitlements": {
+      "com.apple.developer.networking.networkextension": [
+        "packet-tunnel-provider"
+      ],
+      "com.apple.security.app-sandbox": true,
+      "com.apple.security.application-groups": [
+        "group.io.augite.stranger"
+      ],
+      "com.apple.security.files.bookmarks.app-scope": true,
+      "com.apple.security.files.user-selected.read-write": true,
+      "com.apple.security.network.client": true,
+      "com.apple.security.network.server": true
+    },
+    "extensions": [
+      {
+        "entitlements": {
+          "com.apple.developer.networking.networkextension": [
+            "packet-tunnel-provider"
+          ],
+          "com.apple.security.app-sandbox": true,
+          "com.apple.security.application-groups": [
+            "group.io.augite.stranger"
+          ],
+          "com.apple.security.network.client": true,
+          "com.apple.security.network.server": true
+        },
+        "path": "apple/build/macos/PacketTunnel.appex"
+      }
+    ],
     "infoPlist": {
       "LSApplicationCategoryType": "public.app-category.utilities",
       "StrangerAppGroup": "group.io.augite.stranger"
-    },
-    "entitlements": {
-      "com.apple.security.app-sandbox": true,
-      "com.apple.security.network.client": true,
-      "com.apple.security.network.server": true,
-      "com.apple.security.files.user-selected.read-write": true,
-      "com.apple.security.files.bookmarks.app-scope": true,
-      "com.apple.security.application-groups": [
-        "group.io.augite.stranger"
-      ],
-      "com.apple.developer.networking.networkextension": [
-        "packet-tunnel-provider"
-      ]
-    },
-    "extensions": [
-      {
-        "path": "apple/build/macos/PacketTunnel.appex",
-        "entitlements": {
-          "com.apple.security.app-sandbox": true,
-          "com.apple.security.network.client": true,
-          "com.apple.security.network.server": true,
-          "com.apple.security.application-groups": [
-            "group.io.augite.stranger"
-          ],
-          "com.apple.developer.networking.networkextension": [
-            "packet-tunnel-provider"
-          ]
-        }
-      }
-    ]
+    }
   },
-  "ios": {
-    "infoPlist": {
-      "StrangerAppGroup": "group.io.augite.stranger",
-      "NSLocalNetworkUsageDescription": "Stranger 需要访问局域网以连接本地控制器或接收来自 macOS 的配置同步。",
-      "NSCameraUsageDescription": "Stranger 需要使用相机扫描来自 macOS 端的局域网配置同步二维码。",
-      "NSAppTransportSecurity": {
-        "NSAllowsLocalNetworking": true
-      }
-    },
-    "entitlements": {
-      "com.apple.security.application-groups": [
-        "group.io.augite.stranger"
-      ],
-      "com.apple.developer.networking.networkextension": [
-        "packet-tunnel-provider"
-      ]
-    },
-    "extensions": [
-      {
-        "path": "apple/build/ios-iphoneos/PacketTunnel.appex",
-        "simulatorPath": "apple/build/ios-iphonesimulator/PacketTunnel.appex",
-        "entitlements": {
-          "com.apple.security.application-groups": [
-            "group.io.augite.stranger"
-          ],
-          "com.apple.developer.networking.networkextension": [
-            "packet-tunnel-provider"
-          ]
-        }
-      }
-    ]
-  }
+  "name": "Stranger",
+  "theme": "theme.json",
+  "updater": {
+    "github": "meritozh/stranger"
+  },
+  "version": "2.0.0"
 }
