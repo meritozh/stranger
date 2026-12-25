@@ -25,7 +25,7 @@ nav:
   backToMore: More
   moreSubtitleTraffic: Per-host usage rankings and historical breakdown
   moreSubtitleRules: Custom priority rules and domain matcher
-  moreSubtitleLogs: Live mihomo kernel logs and diagnostics
+  moreSubtitleLogs: Live meow-rs kernel logs and diagnostics
   moreSubtitleTools: Egress IP check, DNS lookup, and latency probes
   moreSubtitleSettings: Appearance, tunnel options, DNS override, and controller
   desktopHome: Overview
@@ -184,7 +184,7 @@ dashboard:
   throughputSub: Download and upload throughput trend (KB/s)
   throughputA11y: Live download and upload speed chart
   extensionTitle: Network Extension
-  extensionSub: System-wide TUN routing via Apple Network Extension and embedded mihomo core
+  extensionSub: System-wide TUN routing via Apple Network Extension and embedded meow-rs Rust core
   onDemandTitle: Connect On Demand
   onDemandDesc: Automatically keep the tunnel active across Wi-Fi, Ethernet, and Cellular
   groupsGlance: Policy Groups
@@ -356,7 +356,7 @@ logs:
   clearLogs: Clear Logs
   storageStatus: "Memory %{count}/%{max} · Disk %{disk}/%{maxDisk}"
   emptyTitle: No Logs Yet
-  emptyDesc: Start the network extension to stream live mihomo kernel logs, rule matches, and diagnostics here.
+  emptyDesc: Start the network extension to stream live meow-rs kernel logs, rule matches, and diagnostics here.
 
 rules:
   testerTitle: Rule Matcher
@@ -380,7 +380,7 @@ rules:
 
 toolbox:
   cacheTitle: Core Cache Maintenance
-  cacheSub: Clear mihomo Fake-IP or DNS caches when switching networks or troubleshooting resolution
+  cacheSub: Clear meow-rs Fake-IP or DNS caches when switching networks or troubleshooting resolution
   flushFakeIp: Flush Fake-IP Cache
   flushDns: Flush DNS Cache
   copyTerminalProxy: Copy Terminal Proxy Env
@@ -391,7 +391,7 @@ toolbox:
   ipProxied: Proxied Egress
   ipError: "Error: %{err}"
   dnsTitle: DNS Diagnostics
-  dnsSub: Query DNS records and resolution latency via mihomo's built-in DNS engine
+  dnsSub: Query DNS records and resolution latency via meow-rs's built-in DNS engine
   dnsPlaceholder: Enter domain, e.g. google.com
   dnsAction: Query DNS
   dnsNoAnswer: "Status %{status}, no answer records."
@@ -454,7 +454,7 @@ settings:
   dnsOverrideDesc: "Override core DNS (%{mode} · %{ns} primary / %{fb} fallback)"
   dnsConfigure: Configure DNS
   dnsModalTitle: DNS Override Configuration
-  dnsModalSub: When enabled, overrides the dns section compiled into mihomo runtime config
+  dnsModalSub: When enabled, overrides the dns section compiled into meow-rs runtime config
   dnsEnhancedMode: Enhanced Mode
   dnsFakeIpRange: Fake-IP Range
   dnsIpv6Label: DNS IPv6
@@ -466,7 +466,7 @@ settings:
   dnsResetDefault: Reset Recommended
   dnsSaveApply: Save & Apply
   logLevelLabel: Log Level
-  logLevelDesc: Control verbosity of mihomo logs recorded in Runtime Logs
+  logLevelDesc: Control verbosity of meow-rs logs recorded in Runtime Logs
   saveNetwork: Save Network Options
   appearanceTitle: Appearance & Language
   themeLabel: Appearance
@@ -483,8 +483,8 @@ settings:
   logEntriesOpt: "%{count} entries"
   logMaxDiskLabel: Rotating Disk Cap
   logDiskOpt: "%{mb} MB"
-  aboutTitle: Stranger 1.0.0 · Native Network Utility
-  aboutDesc: "Powered by Apple Network Extension & mihomo core · Core repo: github.com/%{repo}"
+  aboutTitle: Stranger 2.0.0 · Native Network Utility
+  aboutDesc: "Powered by Apple Network Extension & embedded meow-rs Rust core"
   desktopTitle: Desktop & Menu Bar
   desktopSub: Control macOS launch at login and window close behavior
   launchAtLoginTitle: Launch at Login

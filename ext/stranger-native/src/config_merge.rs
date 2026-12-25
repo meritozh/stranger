@@ -86,15 +86,7 @@ pub(crate) fn apply_ios_runtime_sanitization(root: &mut Mapping) {
         Value::String("off".into()),
     );
     // Keep iOS NEPacketTunnelProvider well under the 50 MB Jetsam ceiling
-    // and match PacketTunnelProvider.swift's iOS utun MTU & safe readv I/O path.
-    root.insert(
-        Value::String("geodata-loader".into()),
-        Value::String("memconservative".into()),
-    );
-    root.insert(
-        Value::String("geosite-matcher".into()),
-        Value::String("succinct".into()),
-    );
+    // and match PacketTunnelProvider.swift's iOS utun MTU & lwIP stack.
     root.insert(Value::String("geo-auto-update".into()), Value::Bool(false));
 
     let dns_key = Value::String("dns".into());
@@ -116,15 +108,16 @@ pub(crate) fn apply_ios_runtime_sanitization(root: &mut Mapping) {
     let tun_key = Value::String("tun".into());
     if let Some(Value::Mapping(tun_map)) = root.get_mut(&tun_key) {
         tun_map.insert(
+            Value::String("stack".into()),
+            Value::String("lwip".into()),
+        );
+        tun_map.insert(
             Value::String("mtu".into()),
             Value::Number(serde_yaml::Number::from(4064)),
         );
-        tun_map.insert(Value::String("recvmsgx".into()), Value::Bool(false));
-        tun_map.insert(Value::String("sendmsgx".into()), Value::Bool(false));
-        tun_map.insert(
-            Value::String("processors-per-channel".into()),
-            Value::Number(serde_yaml::Number::from(1)),
-        );
+        tun_map.remove(Value::String("recvmsgx".into()));
+        tun_map.remove(Value::String("sendmsgx".into()));
+        tun_map.remove(Value::String("processors-per-channel".into()));
     }
 }
 
@@ -778,11 +771,11 @@ pub fn render_runtime_config(settings: &AppSettings) -> Result<MergePreview, Str
         &settings.geox_url,
     );
 
-    // Always run via Apple NEPacketTunnelProvider (userspace gVisor stack);
-    // utun fd lifecycle & system routing are owned by PacketTunnelProvider.
+    // Always run via Apple NEPacketTunnelProvider (userspace lwIP stack in meow-rs);
+    // PacketFlow & system routing are owned by PacketTunnelProvider.
     let mut tun = Mapping::new();
     tun.insert(Value::String("enable".into()), Value::Bool(true));
-    tun.insert(Value::String("stack".into()), Value::String("gvisor".into()));
+    tun.insert(Value::String("stack".into()), Value::String("lwip".into()));
     tun.insert(Value::String("auto-route".into()), Value::Bool(false));
     tun.insert(
         Value::String("auto-detect-interface".into()),
@@ -1506,14 +1499,6 @@ rules:
             Value::String("off".into())
         );
         assert_eq!(
-            root[Value::String("geodata-loader".into())],
-            Value::String("memconservative".into())
-        );
-        assert_eq!(
-            root[Value::String("geosite-matcher".into())],
-            Value::String("succinct".into())
-        );
-        assert_eq!(
             root[Value::String("geo-auto-update".into())],
             Value::Bool(false)
         );
@@ -1537,16 +1522,12 @@ rules:
             Value::Number(serde_yaml::Number::from(1024))
         );
         assert_eq!(
+            root[Value::String("tun".into())]["stack"],
+            Value::String("lwip".into())
+        );
+        assert_eq!(
             root[Value::String("tun".into())]["mtu"],
             Value::Number(serde_yaml::Number::from(4064))
-        );
-        assert_eq!(
-            root[Value::String("tun".into())]["recvmsgx"],
-            Value::Bool(false)
-        );
-        assert_eq!(
-            root[Value::String("tun".into())]["sendmsgx"],
-            Value::Bool(false)
         );
     }
 

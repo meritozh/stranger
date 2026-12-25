@@ -104,7 +104,7 @@ export function createSettingsController() {
     }
   };
 
-  let currentVersion = "1.0.0";
+  let currentVersion = "2.0.0";
   try {
     const info = shellInfo();
     if (info?.version) currentVersion = info.version;

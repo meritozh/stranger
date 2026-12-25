@@ -2,20 +2,45 @@ import Foundation
 import NetworkExtension
 import os.log
 
-#if canImport(LibMihomo)
-import LibMihomo
+#if canImport(LibMeow)
+import LibMeow
 #endif
+
+private final class PacketWriterBox {
+    weak var flow: NEPacketTunnelFlow?
+
+    init(flow: NEPacketTunnelFlow) {
+        self.flow = flow
+    }
+
+    func write(packet: Data, proto: NSNumber) {
+        flow?.writePackets([packet], withProtocols: [proto])
+    }
+}
+
+private func strangerWritePacketCallback(
+    ctx: UnsafeMutableRawPointer?,
+    data: UnsafePointer<UInt8>?,
+    len: Int
+) {
+    guard let ctx = ctx, let data = data, len > 0 else { return }
+    let box = Unmanaged<PacketWriterBox>.fromOpaque(ctx).takeUnretainedValue()
+    let version = data.pointee >> 4
+    let proto: NSNumber = (version == 6) ? NSNumber(value: AF_INET6) : NSNumber(value: AF_INET)
+    let packet = Data(bytes: data, count: len)
+    box.write(packet: packet, proto: proto)
+}
 
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     private let logger = OSLog(subsystem: "io.augite.stranger.PacketTunnel", category: "tunnel")
     private var activeConfigPath: String = ""
     private var activeHomeDir: String = ""
-    private var activeTunFd: Int = -1
     private var activeControllerAddr: String = "127.0.0.1:9090"
     private var activeControllerSecret: String = ""
     private var activeIpv6Enabled: Bool = true
     private var activeExcludedCidrs: [String] = []
-    private var gcTimer: DispatchSourceTimer?
+    private var isPacketLoopActive: Bool = false
+    private var retainedWriterCtx: UnsafeMutableRawPointer?
 
     private func resolveAppGroup(options: [String: NSObject]?) -> String {
         if let g = options?["appGroup"] as? String, !g.isEmpty {
@@ -56,37 +81,39 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         )
     }
 
-    private func verifyTunListenerActive() {
-        let rawAddr = activeControllerAddr.trimmingCharacters(in: .whitespacesAndNewlines)
-        let hostPort = rawAddr.isEmpty ? "127.0.0.1:9090" : rawAddr
-        let urlStr = hostPort.hasPrefix("http://") || hostPort.hasPrefix("https://")
-            ? "\(hostPort)/configs"
-            : "http://\(hostPort)/configs"
-        guard let url = URL(string: urlStr) else { return }
-
-        var req = URLRequest(url: url)
-        req.timeoutInterval = 2.0
-        if !activeControllerSecret.isEmpty {
-            req.setValue("Bearer \(activeControllerSecret)", forHTTPHeaderField: "Authorization")
-        }
-
+    private func verifyCoreActive() {
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(600)) { [weak self] in
             guard let self = self else { return }
-            let task = URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
-                guard let self = self,
-                      let data = data,
-                      let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let tun = obj["tun"] as? [String: Any] else {
-                    return
-                }
-                let enabled = (tun["enable"] as? Bool) ?? false
-                if !enabled {
-                    let msg = "mihomo TUN 监听未激活（tun.enable=false，fd=\(self.activeTunFd)），流量无法进入代理核心"
-                    os_log("%{public}@", log: self.logger, type: .error, msg)
-                    self.writeLastError(msg)
+            #if canImport(LibMeow)
+            if stranger_core_is_running() == 0 {
+                let msg = "meow-rs 核心或 lwIP TUN 栈未激活，流量无法进入代理核心"
+                os_log("%{public}@", log: self.logger, type: .error, msg)
+                self.writeLastError(msg)
+            }
+            #endif
+        }
+    }
+
+    private func startPacketReadLoop() {
+        packetFlow.readPackets { [weak self] packets, _ in
+            guard let self = self, self.isPacketLoopActive else { return }
+            #if canImport(LibMeow)
+            for pkt in packets {
+                pkt.withUnsafeBytes { raw in
+                    if let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self), raw.count > 0 {
+                        _ = stranger_core_tun_ingest(base, raw.count)
+                    }
                 }
             }
-            task.resume()
+            #endif
+            self.startPacketReadLoop()
+        }
+    }
+
+    private func releaseWriterContext() {
+        if let ptr = retainedWriterCtx {
+            retainedWriterCtx = nil
+            Unmanaged<PacketWriterBox>.fromOpaque(ptr).release()
         }
     }
 
@@ -95,7 +122,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler: @escaping (Error?) -> Void
     ) {
         let appGroupId = resolveAppGroup(options: options)
-        os_log("Starting Stranger PacketTunnel (appGroup=%{public}@)...", log: logger, type: .default, appGroupId)
+        os_log("Starting Stranger PacketTunnel (meow-rs, appGroup=%{public}@)...", log: logger, type: .default, appGroupId)
 
         let groupURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupId
@@ -151,45 +178,29 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
 
-            let fd = self.resolveTunnelFileDescriptor()
-            self.activeTunFd = fd
-            let ifName = self.tunnelInterfaceName(for: fd) ?? "unknown"
-            os_log("Resolved utun fd=%d (if=%{public}@), home=%{public}@", log: self.logger, type: .default, fd, ifName, self.activeHomeDir)
-
-            guard fd > 0 else {
-                let msg = "无法获取 PacketTunnel utun 文件描述符 (fd=\(fd))，代理隧道无法接管流量"
-                os_log("%{public}@", log: self.logger, type: .error, msg)
-                self.writeLastError(msg)
-                completionHandler(self.makeTunnelError(msg, code: 2))
-                return
-            }
-
             do {
-                let yaml = try String(contentsOfFile: self.activeConfigPath, encoding: .utf8)
-                let hints = self.parseRuntimeHints(from: yaml)
-                if let addr = hints.controllerAddr, !addr.isEmpty {
-                    self.activeControllerAddr = addr
-                }
-                if let sec = hints.secret {
-                    self.activeControllerSecret = sec
+                if let yaml = try? String(contentsOfFile: self.activeConfigPath, encoding: .utf8) {
+                    let hints = self.parseRuntimeHints(from: yaml)
+                    if let addr = hints.controllerAddr, !addr.isEmpty {
+                        self.activeControllerAddr = addr
+                    }
+                    if let sec = hints.secret {
+                        self.activeControllerSecret = sec
+                    }
                 }
                 try self.startCore(
                     homeDir: self.activeHomeDir,
-                    yaml: yaml,
-                    tunFd: fd,
+                    configPath: self.activeConfigPath,
                     controllerAddr: self.activeControllerAddr,
                     controllerSecret: self.activeControllerSecret
                 )
-                self.forceGC()
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
-                    self?.forceGC()
-                }
-                self.startMemoryGuard()
-                self.verifyTunListenerActive()
+                self.isPacketLoopActive = true
+                self.startPacketReadLoop()
+                self.verifyCoreActive()
                 completionHandler(nil)
             } catch {
-                os_log("Failed to start mihomo core: %{public}@", log: self.logger, type: .error, error.localizedDescription)
-                self.writeLastError("启动 mihomo 核心失败: \(error.localizedDescription)")
+                os_log("Failed to start meow-rs core: %{public}@", log: self.logger, type: .error, error.localizedDescription)
+                self.writeLastError("启动 meow-rs 核心失败: \(error.localizedDescription)")
                 completionHandler(error)
             }
         }
@@ -200,9 +211,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         completionHandler: @escaping () -> Void
     ) {
         os_log("Stopping Stranger PacketTunnel (reason=%ld)", log: logger, type: .info, reason.rawValue)
-        gcTimer?.cancel()
-        gcTimer = nil
+        isPacketLoopActive = false
         stopCore()
+        releaseWriterContext()
         completionHandler()
     }
 
@@ -229,23 +240,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                         completionHandler?("{\"ok\":false,\"error\":\"tunnel released\"}".data(using: .utf8))
                         return
                     }
-                    let refreshedFd = self.resolveTunnelFileDescriptor()
-                    if refreshedFd >= 0 {
-                        self.activeTunFd = refreshedFd
-                    }
                     do {
                         try self.reloadCore(
-                            yaml: yaml,
-                            tunFd: self.activeTunFd,
+                            configPath: self.activeConfigPath,
                             controllerAddr: self.activeControllerAddr,
                             controllerSecret: self.activeControllerSecret
                         )
                         self.writeLastError(nil)
-                        self.forceGC()
-                        self.verifyTunListenerActive()
+                        self.verifyCoreActive()
                         completionHandler?("{\"ok\":true}".data(using: .utf8))
                     } catch {
-                        self.writeLastError("重载 mihomo 核心失败: \(error.localizedDescription)")
+                        self.writeLastError("重载 meow-rs 核心失败: \(error.localizedDescription)")
                         let msg = "{\"ok\":false,\"error\":\"\(error.localizedDescription)\"}"
                         completionHandler?(msg.data(using: .utf8))
                     }
@@ -276,7 +281,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 completionHandler?(msg.data(using: .utf8))
             }
         case "gc":
-            forceGC()
+            // Rust core has no stop-the-world GC; retain message handler for compatibility.
             completionHandler?("{\"ok\":true}".data(using: .utf8))
         case "traffic":
             completionHandler?(trafficJSON().data(using: .utf8))
@@ -417,107 +422,95 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         return settings
     }
 
-    private func tunnelInterfaceName(for fd: Int) -> String? {
-        guard fd > 0 else { return nil }
-        var buf = [CChar](repeating: 0, count: Int(IFNAMSIZ))
-        var len = socklen_t(buf.count)
-        if getsockopt(Int32(fd), 2 /* SYSPROTO_CONTROL */, 2 /* UTUN_OPT_IFNAME */, &buf, &len) == 0 {
-            let name = String(cString: buf)
-            if !name.isEmpty {
-                return name
-            }
-        }
-        return nil
-    }
-
-    private func resolveTunnelFileDescriptor() -> Int {
-        if let fd = self.packetFlow.value(forKeyPath: "socket.fileDescriptor") as? Int32, fd > 0 {
-            return Int(fd)
-        }
-        for fd: Int32 in 0..<1024 {
-            var buf = [CChar](repeating: 0, count: Int(IFNAMSIZ))
-            var len = socklen_t(buf.count)
-            if getsockopt(fd, 2 /* SYSPROTO_CONTROL */, 2 /* UTUN_OPT_IFNAME */, &buf, &len) == 0 {
-                let name = String(cString: buf)
-                if name.hasPrefix("utun") {
-                    return Int(fd)
-                }
-            }
-        }
-        return -1
-    }
-
-    private func startMemoryGuard() {
-        #if os(iOS)
-        let interval: Int = 15
-        #else
-        let interval: Int = 120
-        #endif
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        timer.schedule(deadline: .now() + .seconds(interval), repeating: .seconds(interval))
-        timer.setEventHandler { [weak self] in
-            self?.forceGC()
-        }
-        timer.resume()
-        gcTimer = timer
-    }
-
     private func startCore(
         homeDir: String,
-        yaml: String,
-        tunFd: Int,
+        configPath: String,
         controllerAddr: String,
         controllerSecret: String
     ) throws {
-        #if canImport(LibMihomo)
-        var err: NSError?
-        LibmihomoStart(homeDir, yaml, tunFd, controllerAddr, controllerSecret, &err)
-        if let err = err {
-            throw err
+        #if canImport(LibMeow)
+        releaseWriterContext()
+        let box = PacketWriterBox(flow: packetFlow)
+        let ctx = Unmanaged.passRetained(box).toOpaque()
+        retainedWriterCtx = ctx
+
+        var errBuf = [CChar](repeating: 0, count: 1024)
+        let rc = homeDir.withCString { cHome in
+            configPath.withCString { cCfg in
+                controllerAddr.withCString { cCtrl in
+                    controllerSecret.withCString { cSec in
+                        stranger_core_start(
+                            cHome,
+                            cCfg,
+                            cCtrl,
+                            cSec,
+                            ctx,
+                            strangerWritePacketCallback,
+                            &errBuf,
+                            errBuf.count
+                        )
+                    }
+                }
+            }
+        }
+        if rc != 0 {
+            releaseWriterContext()
+            let errMsg = String(cString: errBuf)
+            throw makeTunnelError(errMsg.isEmpty ? "stranger_core_start failed (code=\(rc))" : errMsg, code: Int(rc))
         }
         #else
-        os_log("LibMihomo.xcframework not linked in this build", log: logger, type: .default)
+        os_log("LibMeow.xcframework not linked in this build", log: logger, type: .default)
         #endif
     }
 
     private func reloadCore(
-        yaml: String,
-        tunFd: Int,
+        configPath: String,
         controllerAddr: String,
         controllerSecret: String
     ) throws {
-        #if canImport(LibMihomo)
-        var err: NSError?
-        LibmihomoReload(yaml, tunFd, controllerAddr, controllerSecret, &err)
-        if let err = err {
-            throw err
+        #if canImport(LibMeow)
+        var errBuf = [CChar](repeating: 0, count: 1024)
+        let rc = configPath.withCString { cCfg in
+            controllerAddr.withCString { cCtrl in
+                controllerSecret.withCString { cSec in
+                    stranger_core_reload(cCfg, cCtrl, cSec, &errBuf, errBuf.count)
+                }
+            }
+        }
+        if rc != 0 {
+            let errMsg = String(cString: errBuf)
+            throw makeTunnelError(errMsg.isEmpty ? "stranger_core_reload failed (code=\(rc))" : errMsg, code: Int(rc))
         }
         #endif
     }
 
     private func stopCore() {
-        #if canImport(LibMihomo)
-        LibmihomoStop()
-        #endif
-    }
-
-    private func forceGC() {
-        #if canImport(LibMihomo)
-        LibmihomoForceGC()
+        #if canImport(LibMeow)
+        stranger_core_stop()
         #endif
     }
 
     private func trafficJSON() -> String {
-        #if canImport(LibMihomo)
-        return LibmihomoTrafficJSON()
+        #if canImport(LibMeow)
+        var buf = [CChar](repeating: 0, count: 512)
+        let n = stranger_core_traffic_json(&buf, buf.count)
+        if n > 0 {
+            return String(cString: buf)
+        }
+        return "{}"
         #else
         return "{}"
         #endif
     }
 
     private func coreVersion() -> String {
-        #if canImport(LibMihomo)
-        return LibmihomoVersion()
+        #if canImport(LibMeow)
+        var buf = [CChar](repeating: 0, count: 128)
+        let n = stranger_core_version(&buf, buf.count)
+        if n > 0 {
+            return String(cString: buf)
+        }
+        return "unknown"
         #else
         return "stub"
         #endif

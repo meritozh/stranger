@@ -316,15 +316,6 @@ export function SettingsPage() {
                       keyboardType="url"
                       class="w-full"
                     />
-                    <If when={!isIOS}>
-                      <TextField
-                        label={t("settings.coreRepo")}
-                        value={ctrl.coreRepoText()}
-                        onChange={(v) => ctrl.coreRepoText.set(v)}
-                        placeholder="meritozh/stranger-core"
-                        class="w-full"
-                      />
-                    </If>
                   </View>
 
                   <View class="flex-row justify-end">
@@ -593,7 +584,7 @@ export function SettingsPage() {
                     <StatusPill
                       label={
                         coreStatus().coreVersion
-                          ? `mihomo v${(coreStatus().coreVersion ?? "").replace(/^v/, "")}`
+                          ? `meow-rs v${(coreStatus().coreVersion ?? "").replace(/^v/, "")}`
                           : formatVpnStatus(coreStatus().vpnStatus)
                       }
                       tone={coreStatus().controllerReachable ? "success" : "neutral"}

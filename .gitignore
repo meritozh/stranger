@@ -2,4 +2,5 @@
 target/
 apple/build/
 apple/Frameworks/
+apple/stranger-core/target/
 .DS_Store

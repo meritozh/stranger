@@ -1,6 +1,6 @@
 [hooks]
 pre_build = [
-  "./scripts/fetch-core.sh",
+  "./scripts/build-core.sh",
   "./scripts/build-extensions.sh",
 ]
 pre_build_macos = [

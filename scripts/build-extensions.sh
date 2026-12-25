@@ -8,6 +8,7 @@ for arg in "$@"; do
     -h|--help)
       echo "Usage: $0 [--force|-f]"
       echo "Builds macOS, iOS device, and iOS simulator PacketTunnel.appex extensions."
+      echo "Links statically against apple/Frameworks/LibMeow.xcframework (built via scripts/build-core.sh)."
       echo "Skips targets whose output is already newer than all source and framework inputs."
       exit 0
       ;;
@@ -18,7 +19,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${ROOT_DIR}/apple/PacketTunnel/PacketTunnelProvider.swift"
 PLIST_IOS="${ROOT_DIR}/apple/PacketTunnel/Info-iOS.plist"
 PLIST_MAC="${ROOT_DIR}/apple/PacketTunnel/Info-macOS.plist"
-XCFRAMEWORK="${ROOT_DIR}/apple/Frameworks/LibMihomo.xcframework"
+XCFRAMEWORK="${ROOT_DIR}/apple/Frameworks/LibMeow.xcframework"
 SCRIPT_SELF="${ROOT_DIR}/scripts/build-extensions.sh"
 
 find_slice() {
@@ -40,9 +41,12 @@ is_up_to_date() {
   [ "$SCRIPT_SELF" -nt "$OUT_BIN" ] && return 1
 
   if [ -n "$SLICE_DIR" ] && [ -d "$SLICE_DIR" ]; then
-    local FW_BIN
-    FW_BIN="$(find "$SLICE_DIR" -type f -name 'LibMihomo' 2>/dev/null | head -n 1 || true)"
-    if [ -n "$FW_BIN" ] && [ "$FW_BIN" -nt "$OUT_BIN" ]; then
+    local LIB_FILE="${SLICE_DIR}/libstranger_core.a"
+    local HDR_FILE="${SLICE_DIR}/Headers/stranger_core.h"
+    if [ -f "$LIB_FILE" ] && [ "$LIB_FILE" -nt "$OUT_BIN" ]; then
+      return 1
+    fi
+    if [ -f "$HDR_FILE" ] && [ "$HDR_FILE" -nt "$OUT_BIN" ]; then
       return 1
     fi
   fi
@@ -70,25 +74,35 @@ build_ios_slice() {
   fi
 
   local EXTRA_FLAGS=()
-  if [ -n "$SLICE_DIR" ] && [ -d "$SLICE_DIR" ]; then
-    EXTRA_FLAGS+=(-F "$SLICE_DIR" -framework LibMihomo -framework Foundation -framework NetworkExtension -lresolv)
-    echo "→ Building ${OUT_SUBDIR}/PacketTunnel.appex WITH LibMihomo ($(basename "$SLICE_DIR"))..."
+  if [ -n "$SLICE_DIR" ] && [ -f "${SLICE_DIR}/libstranger_core.a" ]; then
+    EXTRA_FLAGS+=(
+      -I "${SLICE_DIR}/Headers"
+      "${SLICE_DIR}/libstranger_core.a"
+      -framework Foundation
+      -framework NetworkExtension
+      -framework Security
+      -framework SystemConfiguration
+      -lc++
+      -lresolv
+    )
+    echo "→ Building ${OUT_SUBDIR}/PacketTunnel.appex WITH LibMeow ($(basename "$SLICE_DIR"))..."
   else
     EXTRA_FLAGS+=(-framework Foundation -framework NetworkExtension)
-    echo "→ Building ${OUT_SUBDIR}/PacketTunnel.appex without LibMihomo (run scripts/fetch-core.sh)..."
+    echo "→ Building ${OUT_SUBDIR}/PacketTunnel.appex without LibMeow (run scripts/build-core.sh)..."
   fi
 
   xcrun -sdk "$SDK" swiftc \
+    -O \
     -target "$TARGET" \
     -module-name PacketTunnel \
     -application-extension \
     -Xlinker -e -Xlinker _NSExtensionMain \
-    -Xlinker -rpath -Xlinker @executable_path/Frameworks \
-    -Xlinker -rpath -Xlinker @executable_path/../../Frameworks \
+    -Xlinker -dead_strip \
     "${EXTRA_FLAGS[@]}" \
     "$SRC" \
     -o "$OUT_BIN"
 
+  strip -x "$OUT_BIN"
   cp "$PLIST_IOS" "$OUT_PLIST"
   echo "✓ Built ${APPEX_DIR}"
 }
@@ -108,25 +122,35 @@ build_macos_slice() {
   fi
 
   local EXTRA_FLAGS=()
-  if [ -n "$SLICE_DIR" ] && [ -d "$SLICE_DIR" ]; then
-    EXTRA_FLAGS+=(-F "$SLICE_DIR" -framework LibMihomo -framework Foundation -framework NetworkExtension -lresolv)
-    echo "→ Building macos/PacketTunnel.appex WITH LibMihomo ($(basename "$SLICE_DIR"))..."
+  if [ -n "$SLICE_DIR" ] && [ -f "${SLICE_DIR}/libstranger_core.a" ]; then
+    EXTRA_FLAGS+=(
+      -I "${SLICE_DIR}/Headers"
+      "${SLICE_DIR}/libstranger_core.a"
+      -framework Foundation
+      -framework NetworkExtension
+      -framework Security
+      -framework SystemConfiguration
+      -lc++
+      -lresolv
+    )
+    echo "→ Building macos/PacketTunnel.appex WITH LibMeow ($(basename "$SLICE_DIR"))..."
   else
     EXTRA_FLAGS+=(-framework Foundation -framework NetworkExtension)
-    echo "→ Building macos/PacketTunnel.appex without LibMihomo (run scripts/fetch-core.sh)..."
+    echo "→ Building macos/PacketTunnel.appex without LibMeow (run scripts/build-core.sh)..."
   fi
 
   xcrun -sdk macosx swiftc \
+    -O \
     -target arm64-apple-macos15.0 \
     -module-name PacketTunnel \
     -application-extension \
     -Xlinker -e -Xlinker _NSExtensionMain \
-    -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
-    -Xlinker -rpath -Xlinker @executable_path/../../../../Frameworks \
+    -Xlinker -dead_strip \
     "${EXTRA_FLAGS[@]}" \
     "$SRC" \
     -o "$OUT_BIN"
 
+  strip -x "$OUT_BIN"
   cp "$PLIST_MAC" "$OUT_PLIST"
   echo "✓ Built ${APPEX_DIR}"
 }

@@ -25,7 +25,7 @@ nav:
   backToMore: 更多
   moreSubtitleTraffic: 按主机统计流量排行与历史消耗
   moreSubtitleRules: 自定义高优先级分流规则与域名测试
-  moreSubtitleLogs: 查看 mihomo 内核实时日志与诊断信息
+  moreSubtitleLogs: 查看 meow-rs 内核实时日志与诊断信息
   moreSubtitleTools: 出口 IP 检测、DNS 查询与连通性测速
   moreSubtitleSettings: 外观语言、隧道参数、DNS 覆写与控制器
   desktopHome: 首页
@@ -184,7 +184,7 @@ dashboard:
   throughputSub: 下行与上行实时速率趋势（KB/s）
   throughputA11y: 实时上下行速率图
   extensionTitle: 网络扩展隧道
-  extensionSub: 通过系统网络扩展与内置 mihomo 核心实现全系统流量接管
+  extensionSub: 通过系统网络扩展与内置 meow-rs Rust 核心实现全系统流量接管
   onDemandTitle: 按需连接
   onDemandDesc: 切换无线局域网、以太网或蜂窝网络时自动保持隧道在线
   groupsGlance: 策略组快览
@@ -356,7 +356,7 @@ logs:
   clearLogs: 清空日志
   storageStatus: "内存 %{count}/%{max} 条 · 磁盘 %{disk}/%{maxDisk}"
   emptyTitle: 暂无运行日志
-  emptyDesc: 启动网络扩展后，mihomo 内核的实时运行日志、规则匹配与诊断记录将显示在这里。
+  emptyDesc: 启动网络扩展后，meow-rs 内核的实时运行日志、规则匹配与诊断记录将显示在这里。
 
 rules:
   testerTitle: 分流规则测试器
@@ -380,7 +380,7 @@ rules:
 
 toolbox:
   cacheTitle: 内核缓存维护
-  cacheSub: 切换网络或遇到域名解析错乱时，可一键清理 Mihomo 缓存
+  cacheSub: 切换网络或遇到域名解析错乱时，可一键清理 meow-rs 缓存
   flushFakeIp: 清空 Fake-IP 缓存
   flushDns: 清空 DNS 缓存
   copyTerminalProxy: 复制终端代理命令
@@ -391,7 +391,7 @@ toolbox:
   ipProxied: 代理出口
   ipError: "错误：%{err}"
   dnsTitle: DNS 解析诊断
-  dnsSub: 通过 mihomo 内置 DNS 引擎查询域名解析结果与耗时
+  dnsSub: 通过 meow-rs 内置 DNS 引擎查询域名解析结果与耗时
   dnsPlaceholder: 输入域名，如 google.com
   dnsAction: 查询 DNS
   dnsNoAnswer: "状态码 %{status}，无解析记录。"
@@ -454,7 +454,7 @@ settings:
   dnsOverrideDesc: "启用自定义 DNS（%{mode} · %{ns} 个主上游 / %{fb} 个备用上游）"
   dnsConfigure: 配置 DNS
   dnsModalTitle: DNS 覆写配置
-  dnsModalSub: 启用后将直接覆写最终提交给 mihomo 内核的 dns 配置块
+  dnsModalSub: 启用后将直接覆写最终提交给 meow-rs 内核的 dns 配置块
   dnsEnhancedMode: 增强模式
   dnsFakeIpRange: Fake-IP 网段
   dnsIpv6Label: DNS IPv6 解析
@@ -466,7 +466,7 @@ settings:
   dnsResetDefault: 恢复推荐值
   dnsSaveApply: 保存并应用
   logLevelLabel: 日志等级
-  logLevelDesc: 控制 mihomo 内核输出到「运行日志」的详细程度
+  logLevelDesc: 控制 meow-rs 内核输出到「运行日志」的详细程度
   saveNetwork: 保存网络参数
   appearanceTitle: 外观与语言
   themeLabel: 主题外观
@@ -483,8 +483,8 @@ settings:
   logEntriesOpt: "%{count} 条"
   logMaxDiskLabel: 磁盘轮转上限
   logDiskOpt: "%{mb} MB"
-  aboutTitle: Stranger 1.0.0 · 原生网络工具
-  aboutDesc: "基于 Apple Network Extension 与 mihomo 核心构建 · 核心仓库：github.com/%{repo}"
+  aboutTitle: Stranger 2.0.0 · 原生网络工具
+  aboutDesc: "基于 Apple Network Extension 与内置 meow-rs Rust 核心构建"
   desktopTitle: 桌面行为与菜单栏
   desktopSub: 控制 macOS 开机启动与窗口关闭行为
   launchAtLoginTitle: 开机自动启动

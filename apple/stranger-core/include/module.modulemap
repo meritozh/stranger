@@ -1,0 +1,4 @@
+module LibMeow {
+    header "stranger_core.h"
+    export *
+}

@@ -53,7 +53,7 @@ pub fn build_core_status(settings: &AppSettings) -> CoreStatus {
     let mut last_error = storage::read_tunnel_last_error();
     if last_error.is_none() && tunnel_running && controller_reachable && tun_enabled == Some(false) {
         last_error = Some(
-            "mihomo TUN 监听未激活（tun.enable=false），流量无法进入代理核心".into(),
+            "代理核心 TUN 监听未激活（tun.enable=false），流量无法进入代理核心".into(),
         );
     }
 
@@ -530,6 +530,70 @@ pub fn apply_config_sync(settings: &AppSettings, sync_restore: bool) -> Result<b
     Ok(reachable || tunnel_running)
 }
 
+fn download_first_valid(urls: &[String], max_bytes: u64, min_bytes: usize) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(6))
+        .timeout_read(Duration::from_secs(25))
+        .build();
+    let mut last_err = String::from("无可用下载地址");
+    for url in urls {
+        let trimmed = url.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match agent.get(trimmed).set("User-Agent", "stranger/1.0").call() {
+            Ok(resp) => {
+                let mut bytes = Vec::new();
+                if let Err(e) = resp.into_reader().take(max_bytes).read_to_end(&mut bytes) {
+                    last_err = format!("{trimmed}: 读取失败: {e}");
+                    continue;
+                }
+                if bytes.len() >= min_bytes {
+                    return Ok(bytes);
+                }
+                last_err = format!("{trimmed}: 文件大小异常 ({} bytes)", bytes.len());
+            }
+            Err(e) => {
+                last_err = format!("{trimmed}: {e}");
+            }
+        }
+    }
+    Err(last_err)
+}
+
+fn update_geo_databases(settings: &AppSettings) -> Result<Value, String> {
+    let dir = storage::data_dir();
+    let mut updated = Vec::new();
+
+    let mut mmdb_urls = Vec::new();
+    if !settings.geox_url.mmdb.trim().is_empty() {
+        mmdb_urls.push(settings.geox_url.mmdb.trim().to_string());
+    }
+    mmdb_urls.push("https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb".into());
+    mmdb_urls.push("https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/country.mmdb".into());
+
+    let mmdb_bytes = download_first_valid(&mmdb_urls, 32 * 1024 * 1024, 16 * 1024)
+        .map_err(|e| format!("更新 Country.mmdb 失败: {e}"))?;
+    storage::write_atomic(&dir.join("Country.mmdb"), &mmdb_bytes)?;
+    updated.push("Country.mmdb");
+
+    let mut geosite_urls = Vec::new();
+    if !settings.geox_url.geosite.trim().is_empty() {
+        geosite_urls.push(settings.geox_url.geosite.trim().to_string());
+    }
+    geosite_urls.push("https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat".into());
+    geosite_urls.push("https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat".into());
+
+    if let Ok(geosite_bytes) = download_first_valid(&geosite_urls, 32 * 1024 * 1024, 16 * 1024) {
+        storage::write_atomic(&dir.join("geosite.dat"), &geosite_bytes)?;
+        updated.push("geosite.dat");
+    }
+
+    let _ = apply_config_if_running(settings);
+    Ok(json!({ "ok": true, "updated": updated }))
+}
+
 fn is_mutating_route(route: &str) -> bool {
     matches!(
         route,
@@ -613,10 +677,7 @@ fn dispatch_inner(route: &str, body: &str) -> Result<String, String> {
             serde_json::to_value(build_core_status(&settings)).map_err(|e| e.to_string())?
         }
         "/geo/update" => {
-            if mihomo_client::get_version(&settings).is_none() {
-                return Err("请先启动代理核心后再更新 GeoIP / GeoSite 数据库".into());
-            }
-            mihomo_client::post_json(&settings, "/configs/geo", json!({}), 45)?
+            update_geo_databases(&settings)?
         }
         "/core/mode" => {
             let mode = payload
