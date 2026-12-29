@@ -19,7 +19,7 @@ Stages the platform-appropriate 1024x1024 app icon at apple/build/app-icon.png:
            with an Apple HIG downward drop shadow (cached at apple/build/macos/app-icon.png).
   - ios:   raw full-bleed opaque 1024x1024 PNG from assets/app-icon.png.
 
-Defaults to $APPLE_SHIP_PLATFORM if set, otherwise macos.
+Defaults to $SHIPIT_PLATFORM if set, otherwise macos.
 EOF
 }
 
@@ -48,7 +48,7 @@ for arg in "$@"; do
   esac
 done
 
-PLATFORM="${PLATFORM:-${APPLE_SHIP_PLATFORM:-macos}}"
+PLATFORM="${PLATFORM:-${SHIPIT_PLATFORM:-macos}}"
 case "$PLATFORM" in
   macos|ios) ;;
   *)

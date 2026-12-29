@@ -505,7 +505,7 @@ mod tests {
             None
         ));
         assert!(is_owned_cli_symlink(
-            "/Users/alice/Develop/stranger/target/apple-ship/macos-dev/Stranger.app/Contents/MacOS/Stranger",
+            "/Users/alice/Develop/stranger/target/shipit/macos-dev/Stranger.app/Contents/MacOS/Stranger",
             None
         ));
         assert!(is_owned_cli_symlink(

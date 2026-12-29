@@ -26,7 +26,7 @@ nsh check
 nsh test
 
 # 4. 打包签名（启用真实 NEPacketTunnelProvider 需使用含 NetworkExtension 权限的证书与描述文件）
-#    （使用 `apple-ship deploy --platform macos|ios` 时会自动通过 apple-ship.toml 执行 build-core.sh / build-extensions.sh 与图标 hook）
+#    （使用 `shipit ship --platform macos|ios --channel development --install` 时会自动通过 shipit.toml 执行 build-core.sh / build-extensions.sh 与图标 hook）
 ./scripts/prepare-icon.sh macos
 nsh package --target macos --arch arm64 \
   --sign "Apple Development: Your Name (TEAMID)" \

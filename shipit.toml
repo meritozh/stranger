@@ -1,4 +1,4 @@
-[hooks]
+[app.hooks]
 pre_build = [
   "./scripts/build-core.sh",
   "./scripts/build-extensions.sh",
@@ -10,11 +10,11 @@ pre_build_ios = [
   "./scripts/prepare-icon.sh ios",
 ]
 
-[capabilities]
+[app.capabilities]
 app_groups = ["group.io.augite.stranger"]
 network_extension = true
 
-[[extensions]]
+[[app.extensions]]
 bundle_id = "io.augite.stranger.PacketTunnel"
 name = "Stranger Tunnel"
 info_plists = [
